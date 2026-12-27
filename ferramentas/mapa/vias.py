@@ -40,11 +40,12 @@ def numero(t, padrao=0.0):
         return padrao
 
 
-def atributos(t):
+def atributos(t, comp=1e9):
     hw = t["highway"]
     liga = hw.endswith("_link")
     c = CLASSE.get(hw.replace("_link", ""))
-    if c is None or t.get("tunnel") == "yes" or t.get("access") in ("no",):
+    # túnel de vdd sai, mas passagem de boi e bueiro de 10 m não pode cortar a rodovia no meio
+    if c is None or (t.get("tunnel") == "yes" and comp > 45) or t.get("access") in ("no",):
         return None
     if hw == "service" and t.get("service") in ("driveway", "parking_aisle", "drive-through", "emergency_access"):
         return None
@@ -59,7 +60,7 @@ def atributos(t):
 def monta_grafo(vias, cobertura):
     uso, fios = Counter(), []
     for _, ids, pts, t in vias:
-        at = atributos(t)
+        at = atributos(t, float(np.hypot(*np.diff(np.asarray(pts), axis=0).T).sum()))
         if at is None or not any((int(x // BLOCO), int(y // BLOCO)) in cobertura for x, y in pts):
             continue
         if t.get("oneway") == "-1":
@@ -215,6 +216,7 @@ def cidade(ar, predios):
     alvo = [a for a in ar if not a["urb"] and not a["ponte"] and 1 <= a["c"] <= 4 and a["sup"] not in (4, 5)]
     pts, dono = [], []
     for i, a in enumerate(alvo):
+        a.setdefault("s", np.r_[0, np.cumsum(np.hypot(*np.diff(a["p"], axis=0).T))])
         n = max(1, int(a["s"][-1] / 25))
         for t in (np.arange(n) + .5) / n:
             pts.append([np.interp(t * a["s"][-1], a["s"], a["p"][:, 0]), np.interp(t * a["s"][-1], a["s"], a["p"][:, 1])])

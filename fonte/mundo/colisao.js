@@ -11,23 +11,28 @@ function encher(n, caixa, larg = N, cel = CEL) {
   return { conta, lista };
 }
 
-/** col: posição de cada triângulo pisável dentro da lista de índices. */
-export function gradeVias(buf, idx, col) {
-  const f = new Float32Array(buf);
-  const tri = new Float32Array(col.length * 9), tipo = new Uint8Array(col.length * 2), u8 = new Uint8Array(buf);
-  for (let k = 0; k < col.length; k++) {
-    for (let q = 0; q < 3; q++) { const o = idx[col[k] + q] * 8; tri[k * 9 + q * 3] = f[o]; tri[k * 9 + q * 3 + 1] = f[o + 1]; tri[k * 9 + q * 3 + 2] = f[o + 2]; }
-    const o = idx[col[k]] * 32;
-    tipo[k * 2] = u8[o + 24];
-    tipo[k * 2 + 1] = u8[o + 25];
+/** pecas: [buffer de vértices, índices, onde começa cada triângulo pisável]. O que cai fora do bloco é problema do vizinho. */
+export function gradeVias(pecas) {
+  const n = pecas.reduce((t, p) => t + p[2].length, 0), tri = new Float32Array(n * 9), tipo = new Uint8Array(n * 2);
+  let k = 0;
+  for (const [buf, idx, col] of pecas) {
+    const f = new Float32Array(buf), u8 = new Uint8Array(buf);
+    for (const c of col) {
+      const a = idx[c] * 8, b = idx[c + 1] * 8, d = idx[c + 2] * 8;
+      if (Math.max(f[a], f[b], f[d]) < -1 || Math.max(f[a + 2], f[b + 2], f[d + 2]) < -1 || Math.min(f[a], f[b], f[d]) > 1025 || Math.min(f[a + 2], f[b + 2], f[d + 2]) > 1025) continue;
+      tri.set([f[a], f[a + 1], f[a + 2], f[b], f[b + 1], f[b + 2], f[d], f[d + 1], f[d + 2]], k * 9);
+      tipo[k * 2] = u8[a * 4 + 24];
+      tipo[k * 2 + 1] = u8[a * 4 + 25];
+      k++;
+    }
   }
-  const g = encher(col.length, (k) => { const o = k * 9; return [Math.min(tri[o], tri[o + 3], tri[o + 6]), Math.min(tri[o + 2], tri[o + 5], tri[o + 8]), Math.max(tri[o], tri[o + 3], tri[o + 6]), Math.max(tri[o + 2], tri[o + 5], tri[o + 8])]; });
-  return { tri, tipo, ...g };
+  const g = encher(k, (q) => { const o = q * 9; return [Math.min(tri[o], tri[o + 3], tri[o + 6]), Math.min(tri[o + 2], tri[o + 5], tri[o + 8]), Math.max(tri[o], tri[o + 3], tri[o + 6]), Math.max(tri[o + 2], tri[o + 5], tri[o + 8])]; });
+  return { tri: tri.slice(0, k * 9), tipo: tipo.slice(0, k * 2), ...g };
 }
 
 /** paredes e muretas: [x0, z0, x1, z1, base, topo]; troncos: [x, z, raio] */
 export function gradeParedes(segs, troncos) {
-  const g = encher(segs.length / 6, (k) => { const o = k * 6; return [Math.min(segs[o], segs[o + 2]) - 0.1, Math.min(segs[o + 1], segs[o + 3]) - 0.1, Math.max(segs[o], segs[o + 2]) + 0.1, Math.max(segs[o + 1], segs[o + 3]) + 0.1]; }, 128, 8);
+  const g = encher(segs.length / 6, (k) => { const o = k * 6; if (Math.max(segs[o], segs[o + 2]) < -3 || Math.max(segs[o + 1], segs[o + 3]) < -3 || Math.min(segs[o], segs[o + 2]) > 1027 || Math.min(segs[o + 1], segs[o + 3]) > 1027) return null; return [Math.min(segs[o], segs[o + 2]) - 0.1, Math.min(segs[o + 1], segs[o + 3]) - 0.1, Math.max(segs[o], segs[o + 2]) + 0.1, Math.max(segs[o + 1], segs[o + 3]) + 0.1]; }, 128, 8);
   const t = encher(troncos.length / 3, (k) => { const o = k * 3; return [troncos[o] - troncos[o + 2], troncos[o + 1] - troncos[o + 2], troncos[o] + troncos[o + 2], troncos[o + 1] + troncos[o + 2]]; }, 128, 8);
   return { segs, conta: g.conta, lista: g.lista, troncos, tconta: t.conta, tlista: t.lista };
 }

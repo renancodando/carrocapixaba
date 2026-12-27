@@ -10,7 +10,7 @@ import { empacotar } from '../pacote.mjs';
 import { sorteador } from '../../fonte/base/matematica.js';
 
 const [, , pasta, ...so] = process.argv, PY = process.env.PYTHON ?? 'python3', RAIZ = new URL('../../', import.meta.url).pathname;
-const C = { pintura: 0, pintura2: 1, vidro: 2, preto: 3, metal: 4, farol: 5, lanterna: 6, seta: 7, re: 8, interior: 9, brilho: 10, pneu: 11, placa: 12, disco: 13, roda: 14 };
+const C = { pintura: 0, pintura2: 1, vidro: 2, preto: 3, metal: 4, farol: 5, lanterna: 6, seta: 7, re: 8, interior: 9, brilho: 10, pneu: 11, placa: 12, disco: 13, roda: 14, giroV: 15, giroA: 16, letreiro: 17 };
 const lum = (c) => c[0] * 0.3 + c[1] * 0.55 + c[2] * 0.15, vivo = (c) => (Math.max(...c) - Math.min(...c)) / (Math.max(...c) + 0.01);
 const vermelho = (c) => c[0] > 0.12 && c[1] < c[0] * 0.22, laranja = (c) => c[0] > 0.2 && c[1] > c[0] * 0.12 && c[1] < c[0] * 0.62 && c[2] < c[1] * 0.6;
 const porMat = (m, resto) => (t) => { const v = m[t.m]; return v === undefined ? resto : typeof v === 'function' ? v(t) : v; };
@@ -83,6 +83,7 @@ const CARROS = {
     }, placas: [0.4, 0.62] },
   // Uno com escada em cima é o carro mais rápido do Brasil, isso é ciência
   firma: { escada: true },
+  viatura: { giroflex: true },
   tucano: { arq: '7674a3bd168a451daf73fc0a33d39589', frente: '+z', compr: 4.48, roda: (t) => /[FB][LR]_wheel/.test(t.no) && !/brakes/.test(t.no), tris: 13000, transito: true, classe: suv(), semLogo: true, placas: [0.46, 0.76] },
   sertao: { arq: '30bc2e09de66426bb67be72c95fa2476', frente: '+z', compr: 4.32, roda: (t) => /[FB][LR]_wheel/.test(t.no) && !/brakes/.test(t.no), tris: 13000, transito: true, classe: suv(), semLogo: true, placas: [0.59, 0.84] },
   busao: { arq: '14fe03d792914d51b6c6250b393c44fd', frente: '+x', compr: 12.2, roda: (t) => [3, 4].includes(t.m), tris: 13000, transito: true,
@@ -224,6 +225,10 @@ function serializar(partes, esc = 1) {
 }
 
 CARROS.firma = { ...CARROS.milzinho, escada: true };
+{
+  const base = CARROS.sertao.classe;
+  CARROS.viatura = { ...CARROS.sertao, giroflex: true, classe: (t) => { const k = base(t); return k === C.pintura && t.y > 0.4 && t.y < 0.56 ? C.pintura2 : k; } };
+}
 await MeshoptEncoder.ready;
 await MeshoptSimplifier.ready;
 const ids = so.length ? so : Object.keys(CARROS), rapido = process.env.RAPIDO;
@@ -289,11 +294,19 @@ for (const id of ids) {
     const q = [[-0.2, -0.065], [0.2, -0.065], [0.2, 0.065], [-0.2, 0.065]].map(([a, b]) => corpo.vert([a * s, y + b * h, s * (zc + b * h * inc)], [0, -inc * h, s * h], C.placa, [a > 0 ? 1 : 0, b > 0 ? 0 : 1, 0], 0.4, 0));
     corpo.idx.push(q[0], q[1], q[2], q[0], q[2], q[3]);
   });
+  const caixa = (c, e, cl = C.metal, cor = [0.62, 0.62, 0.6], rug = 0.42, met = 1) => { for (let a = 0; a < 3; a++) for (const s of [1, -1]) { const u = (a + 1) % 3, w = (a + 2) % 3, n = [0, 0, 0]; n[a] = s; const q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => { const p = [...c]; p[a] += s * e[a]; p[u] += i * e[u]; p[w] += j * e[w]; return corpo.vert(p, n, cl, cor, rug, met); }); corpo.idx.push(q[0], q[1], q[2], q[0], q[2], q[3]); } };
   if (cfg.escada) {
-    const caixa = (c, e) => { for (let a = 0; a < 3; a++) for (const s of [1, -1]) { const u = (a + 1) % 3, w = (a + 2) % 3, n = [0, 0, 0]; n[a] = s; const q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => { const p = [...c]; p[a] += s * e[a]; p[u] += i * e[u]; p[w] += j * e[w]; return corpo.vert(p, n, C.metal, [0.62, 0.62, 0.6], 0.42, 1); }); corpo.idx.push(q[0], q[1], q[2], q[0], q[2], q[3]); } };
     for (const x of [-0.19, 0.19]) caixa([x, alt + 0.13, -0.35], [0.018, 0.034, 1.72]);
     for (let k = 0; k < 11; k++) caixa([0, alt + 0.13, -1.95 + k * 0.32], [0.18, 0.014, 0.014]);
     for (const z of [-1.05, 0.12]) { caixa([0, alt + 0.075, z], [0.6, 0.016, 0.02]); for (const x of [-0.58, 0.58]) caixa([x, alt + 0.02, z], [0.02, 0.06, 0.02]); }
+  }
+  if (cfg.giroflex) {
+    const y = alt + 0.05, z = 0.05;
+    caixa([0, y - 0.015, z], [0.56, 0.016, 0.13], C.preto, [0.06, 0.06, 0.06], 0.5, 0);
+    for (const s of [1, -1]) { caixa([s * 0.34, y + 0.045, z], [0.2, 0.045, 0.115], s > 0 ? C.giroV : C.giroA, [1, 1, 1], 0.1, 0); caixa([s * 0.42, y - 0.05, z], [0.03, 0.03, 0.05], C.preto, [0.06, 0.06, 0.06], 0.5, 0); }
+    caixa([0, y + 0.04, z], [0.13, 0.04, 0.1], C.preto, [0.06, 0.06, 0.06], 0.4, 0);
+    // nome na porta e na tampa: quem persegue faz questão de aparecer
+    for (const s of [1, -1]) { const yc = alt * 0.485, n = 6, lin = []; for (let k = 0; k <= n; k++) { const zz = 0.62 - (k / n) * 1.24; lin.push([1, -1].map((v) => { const yy = yc + v * 0.085; let x = 0; for (let i = 0; i < corpo.pos.length; i += 3) if (corpo.pos[i] * s > x && Math.abs(corpo.pos[i + 1] - yy) < 0.09 && Math.abs(corpo.pos[i + 2] - zz) < 0.2 && corpo.cl[i / 3] < 2) x = corpo.pos[i] * s; return corpo.vert([s * (x + 0.006), yy, zz], [s, 0, 0], C.letreiro, [s > 0 ? k / n : 1 - k / n, v > 0 ? 0 : 1, 0], 0.4, 0); })); } for (let k = 0; k < n; k++) { const [a, b] = lin[k], [c, d] = lin[k + 1]; corpo.idx.push(a, b, d, a, d, c); } }
   }
   // farol que o modelista resolveu com textura vira lente de verdade
   for (const [x, y, r, inc] of cfg.lentes ?? []) for (const s of [1, -1]) {

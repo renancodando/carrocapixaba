@@ -5,7 +5,11 @@ layout(location = 2) in vec4 aNor;
 layout(location = 3) in vec4 aCor;
 layout(location = 4) in vec2 aUV;
 layout(location = 5) in vec4 iPos;   // posição, giro
+#ifdef SOLTO
+layout(location = 6) in vec4 iQ;     // cone e placa de corrida tombam, precisam do giro inteiro
+#else
 layout(location = 6) in vec4 iMais;  // tom, sinal, placa, alcance
+#endif
 uniform vec3 uBase;
 out vec3 vP;
 out vec3 vN;
@@ -14,6 +18,14 @@ out vec2 vUV;
 out float vSobe;
 flat out vec4 vM; // material, tom, sinal, placa
 void main() {
+#ifdef SOLTO
+  vec3 q = aPos * .001;
+  vP = curvar(q + 2. * cross(iQ.xyz, cross(iQ.xyz, q) + iQ.w * q) + iPos.xyz);
+  vN = aNor.xyz + 2. * cross(iQ.xyz, cross(iQ.xyz, aNor.xyz) + iQ.w * aNor.xyz);
+  vCor = aCor.rgb * aCor.rgb; vUV = aUV * .001 - 8.; vSobe = 1.; vM = vec4(aMat.x, 0, 0, iPos.w);
+  gl_Position = uVP * vec4(vP, 1.);
+}
+#else
   vec3 p = aPos * .001, pe = iPos.xyz + uBase;
   float c = cos(iPos.w), s = sin(iPos.w);
   p.xz = mat2(c, -s, s, c) * p.xz;
@@ -24,6 +36,7 @@ void main() {
   vM = vec4(aMat.x, iMais.xyz);
   gl_Position = length(pe.xz) > iMais.w ? vec4(2, 2, 2, 1) : uVP * vec4(vP, 1.);
 }
+#endif
 //@fragmento
 #ifdef PASSE_SOMBRA
 void main() {}
@@ -48,13 +61,19 @@ void main() {
   Material m = Material(vCor, n, .8, .04, oc, 0.);
   if (t == 1) { m.rug = .42; m.f0 = .32; m.cor *= .75; }
   else if (t == 2) { luz = vec3(1., .86, .68) * 3.2e4 * uAcesas * uEmissao; m.rug = .2; }
+  else if (t == 11) luz = vCor * farol(vP, -normalize(vP), vec3(9.)); // película refletiva: volta a luz pra quem mandou
+#ifdef FAIXA
+  else if (t == 3) { m.cor = texture(tPlacas, vec2(vUV.x, (vUV.y + vM.w * .01 - 1.) * .5)).rgb; luz = m.cor * uSolCor.rgb / PI * max(dot(-n, uSol.xyz), 0.) * .3 + m.cor * farol(vP, -normalize(vP), vec3(3.)); }
+#else
   else if (t == 3) {
     vec2 q = vec2(mod(vM.w, 4.), floor(vM.w / 4.));
     vec2 uv = (q + clamp(vUV, .01, .99)) * .125 + vec2(0, .25);
     vec4 p = textureGrad(tPlacas, uv, dFdx(vUV) * .125, dFdy(vUV) * .125);
     if (gl_FrontFacing) { if (p.a < .5) discard; m.cor = p.rgb * p.rgb * .8; m.rug = .35; luz = m.cor * farol(vP, -normalize(vP), vec3(14.)); }
     else { if (p.a < .5) discard; m.cor = vec3(.2); m.f0 = .3; m.rug = .4; }
-  } else if (t == 4) { // lona: o sol passa por dentro
+  }
+#endif
+  else if (t == 4) { // lona: o sol passa por dentro
     vec3 c = uLona[int(vM.y * 7.99)], c2 = uLona[int(fract(vM.y * 13.7) * 7.99)];
     m.cor = vCor.r > .5 ? c : c2;
     luz = m.cor * uSolCor.rgb / PI * max(dot(-n, uSol.xyz), 0.) * .35;

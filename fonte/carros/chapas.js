@@ -3,6 +3,8 @@ import { criarTextura, gerarMips, preencher } from '../motor/gl.js';
 import { sorteador } from '../base/matematica.js';
 
 export const CHAPAS = 48;
+/** 46 liga o giroflex no shader e 47 é o letreiro da porta */
+export const CHAPA_SIRENE = 46;
 const LETRAS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 
 function pintar(x, i, texto) {
@@ -35,6 +37,12 @@ export class Chapas {
     this.x.textAlign = 'center';
     this.x.textBaseline = 'middle';
     for (let i = 1; i < CHAPAS; i++) pintar(this.x, i, `${l()}${l()}${l()}${n()}${l()}${n()}${n()}`);
+    const a = 1024 / 12, x = this.x, px = 768, py = 11 * a;
+    x.fillStyle = '#0d2f6e';
+    x.fillRect(px, py, 256, a);
+    x.fillStyle = '#f4f5f2';
+    x.font = `800 ${a * 0.72}px "Arial Narrow", "Roboto Condensed", Arial, sans-serif`;
+    x.fillText('POLÍCIA', px + 128, py + a * 0.54, 240);
     this.tex = criarTextura({ formato: 'SRGB8_ALPHA8', larg: 1024, alt: 1024, niveis: 'todos', aniso: nivel.aniso });
     this.trocar(minha);
   }

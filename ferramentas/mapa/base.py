@@ -6,7 +6,7 @@ from pyproj import Transformer
 
 RAIZ = Path(__file__).resolve().parents[2]
 CACHE = Path(os.environ.get("FUGA_CACHE", RAIZ / ".cache-mapa"))
-SAIDA = RAIZ / "publico" / "mapa"
+SAIDA = Path(os.environ.get("FUGA_SAIDA", RAIZ / "publico" / "mapa"))
 
 # UTM 24S em metro puro. Trabalhar em lat/lon aqui é pedir pra sofrer.
 EPSG = 31984

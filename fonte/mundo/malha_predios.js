@@ -1,14 +1,15 @@
 // Casas, prédios, galpões, igrejas, muros e caixas d'água. O desenho da fachada fica por conta do shader.
 import { Montador, triangular, porQuadra } from './montador.js';
 import { sorteador, semente2 } from '../base/matematica.js';
+import { emVia } from './malha_vias.js';
 
 export const P = { casa: 0, alto: 1, medio: 2, galpao: 3, igreja: 4, muro: 5, grade: 6, telha: 7, laje: 8, tanque: 9, metal: 10, reboco: 11 };
 
-// cor de parede que se vê por aqui: muito branco e bege, casa colorida de praia e tijolo sem reboco
-const CASAS = [[232, 226, 214], [240, 236, 226], [221, 208, 184], [236, 214, 160], [206, 160, 120], [214, 190, 176], [168, 196, 200], [186, 206, 172], [226, 178, 152], [198, 104, 78], [238, 238, 236], [172, 118, 92], [210, 200, 190], [142, 170, 190]];
-const TORRES = [[238, 236, 230], [226, 220, 208], [210, 200, 184], [198, 182, 160], [240, 240, 240], [186, 176, 168], [220, 206, 190], [168, 160, 156], [206, 196, 200], [150, 132, 118], [232, 224, 200], [120, 118, 120]];
+// peso na repetição: litoral capixaba é branco, creme e cinza. cor viva é exceção, senão vira cenário de novela
+const CASAS = [[238, 235, 226], [238, 235, 226], [240, 240, 238], [240, 240, 238], [230, 221, 203], [230, 221, 203], [218, 208, 190], [218, 208, 190], [204, 196, 184], [204, 196, 184], [228, 208, 168], [212, 184, 150], [190, 200, 196], [178, 196, 204], [216, 192, 174], [190, 116, 88], [168, 172, 166]];
+const TORRES = [[240, 239, 234], [240, 239, 234], [232, 227, 216], [232, 227, 216], [220, 211, 195], [208, 196, 176], [196, 190, 182], [178, 174, 168], [224, 214, 192], [160, 146, 130], [132, 128, 126], [214, 206, 200]];
 
-export function malhaPredios(b, pr, gs, H, rua) {
+export function malhaPredios(b, pr, gs, H, rua, vs = []) {
   const m = new Montador(24, 9000), paredes = [], grupos = [[], [], []], tanques = [];
   const ocup = new Uint8Array(512 * 512), topo = new Float32Array(256 * 256);
   const vert = (x, y, z, sem, nx, ny, nz, t, u, v, cor, and, larg, alt, ex) => {
@@ -41,11 +42,14 @@ export function malhaPredios(b, pr, gs, H, rua) {
     plano([...c].map((p) => [p[0], y1, p[1]]), s, tampa, cor, 0, [ax, az]);
   };
 
+  const chao = (x, z) => b.s.piso[Math.min(127, Math.max(0, z >> 3)) * 128 + Math.min(127, Math.max(0, x >> 3))];
   const ordem = Array.from(pr.tipo, (_, i) => i);
+  const folga = folgaDaRua(vs);
   const vol = ordem.map((i) => pr.alt[i]);
   ordem.sort((x, y) => vol[y] - vol[x]);
   for (const i of ordem) {
-    const a = pr.ini[i], n = pr.n[i], p = pr.p, t = pr.tipo[i] & 7, reto = !!(pr.tipo[i] & 8), h = pr.alt[i] / 2;
+    const a = pr.ini[i], n = pr.n[i], p = pr.p, t = pr.tipo[i] & 7, reto = !!(pr.tipo[i] & 8);
+    let h = pr.alt[i] / 2;
     const sem = semente2(Math.round((b.bx * 1024 + p[a * 2]) * 4), Math.round((b.by * 1024 - p[a * 2 + 1]) * 4)), rnd = sorteador(sem), s = sem & 65535;
     const xs = [], zs = [];
     let lo = 1e9, hi = -1e9, med = 0, area = 0, cx = 0, cz = 0;
@@ -55,13 +59,19 @@ export function malhaPredios(b, pr, gs, H, rua) {
       lo = Math.min(lo, y); hi = Math.max(hi, y); med += y / n; cx += x / n; cz += z / n;
     }
     for (let k = 0; k < n; k++) { const j = (k + 1) % n; area += xs[k] * zs[j] - xs[j] * zs[k]; }
+    // prédio em cima da ponte ou da pista é erro de cadastro, e o carro que pagava
+    let invade = false;
+    for (let k = 0; k < n && !invade; k++) { const j = (k + 1) % n, q = Math.ceil(Math.hypot(xs[j] - xs[k], zs[j] - zs[k]) / 2.5); for (let e = 0; e < q && !invade; e++) invade = folga(xs[k] + ((xs[j] - xs[k]) * e) / q, zs[k] + ((zs[j] - zs[k]) * e) / q) < -0.7; }
+    if (invade) continue;
     area = Math.abs(area) / 2;
+    const quiosque = area < 280 && chao(cx, cz) === 1 && t !== 1;
+    if (quiosque) h = Math.min(h, 3.1);
     const zero = Math.min(med + 0.15, hi + 0.1), base = lo - 0.7, alto = zero + h, bruto = rnd();
-    const tijolo = t === 0 && bruto > 0.93, cor = (t === 1 || (t === 2 && h > 9) ? TORRES[(rnd() * TORRES.length) | 0] : tijolo ? [164, 96, 66] : CASAS[(rnd() * CASAS.length) | 0]).map((c) => Math.min(255, Math.round(c * (0.93 + rnd() * 0.1))));
+    const tijolo = t === 0 && bruto > 0.95 && !quiosque, cor = (quiosque ? CASAS[2] : t === 1 || (t === 2 && h > 9) ? TORRES[(rnd() * TORRES.length) | 0] : tijolo ? [164, 96, 66] : CASAS[(rnd() * CASAS.length) | 0]).map((c) => Math.min(255, Math.round(c * (0.93 + rnd() * 0.1))));
     const andares = Math.max(1, Math.round(h / (t === 1 ? 3.05 : 3.0))), q = pr.cor[i], tel = [((q >> 11) & 31) * 8 + 4, ((q >> 5) & 63) * 4 + 2, (q & 31) * 8 + 4];
     const ini = m.idx.length;
     // telhado inclinado só qdo a planta é quase um retângulo; o resto vira laje, que aqui é o que mais tem mesmo
-    const obb = retangulo(xs, zs), barro = tel[0] > tel[2] * 1.12 && tel[0] > tel[1] * 1.05, inclina = (reto && obb.l > 2.4 && (t === 0 || t === 3 || t === 4) && (t !== 0 || barro || rnd() < 0.55)) || t === 4;
+    const obb = retangulo(xs, zs), barro = tel[0] > tel[2] * 1.12 && tel[0] > tel[1] * 1.05, inclina = (reto && obb.l > 2.4 && (t === 0 || t === 3 || t === 4) && (t !== 0 || barro || quiosque || rnd() < 0.55)) || t === 4;
     const platibanda = inclina ? 0 : t === 1 ? 1.1 : t === 0 ? 0.25 : 0.7;
     const ex = tijolo ? 1 : 0;
     for (let k = 0; k < n; k++) {
@@ -73,7 +83,7 @@ export function malhaPredios(b, pr, gs, H, rua) {
       paredes.push(xs[k], zs[k], xs[j], zs[j], base, alto);
     }
     if (inclina) {
-      const { cx: ox, cz: oz, ax, az, a: ca, l: cl } = obb, be = t === 3 ? 0.25 : 0.5, A = ca + be, B = cl + be, cai = t === 3 ? 0.14 : t === 4 ? 0.62 : barro ? 0.36 : 0.2, sobe = B * cai, y0 = alto - be * cai + 0.06, y1 = y0 + sobe, quatro = t === 0 && rnd() < 0.55, rec = quatro ? Math.min(B, A * 0.95) : 0, mat = t === 3 || !barro && t === 0 ? P.metal : P.telha;
+      const { cx: ox, cz: oz, ax, az, a: ca, l: cl } = obb, be = t === 3 ? 0.25 : quiosque ? 1.3 : 0.5, A = ca + be, B = cl + be, cai = t === 3 ? 0.14 : t === 4 ? 0.62 : barro ? 0.36 : 0.2, sobe = B * cai, y0 = alto - be * cai + 0.06, y1 = y0 + sobe, quatro = t === 0 && rnd() < 0.55, rec = quatro ? Math.min(B, A * 0.95) : 0, mat = t === 3 || !barro && t === 0 ? P.metal : P.telha;
       const W = (u, v, y) => [ox + ax * u - az * v, y, oz + az * u + ax * v];
       const ct = mat === P.telha && !barro ? [150, 92, 66] : tel;
       plano([W(-A, B, y0), W(A, B, y0), W(A - rec, 0, y1), W(-A + rec, 0, y1)], s, mat, ct, 0, [ax, az]);
@@ -117,7 +127,7 @@ export function malhaPredios(b, pr, gs, H, rua) {
     caixote(x, z, 1, 0, R * 0.7, R * 0.7, y, y + pe, s, P.reboco, [150, 146, 140]);
   }
 
-  muros(gs, H, ocup, parede, plano, paredes, b);
+  muros(gs, H, ocup, parede, plano, paredes, b, chao, folga);
   grupos[2].push([iniC, m.idx.length]);
   // miudeza por último: de longe eu simplesmente não desenho esse grupo
   const qual = new Uint8Array(m.idx.length / 3);
@@ -179,8 +189,19 @@ function ocupar(ocup, topo, xs, zs, id, h) {
   }
 }
 
+/** Metros até a beirada do asfalto mais perto (negativo = em cima da pista). Só enxerga 16 m em volta. */
+function folgaDaRua(vs) {
+  const g = new Map(), r = {};
+  for (const v of vs) for (let q = 0; q < v.L + 3; q += 3) { emVia(v, Math.min(q, v.L), r); const k = (r.x >> 4) * 4096 + (r.z >> 4), l = g.get(k); if (l) l.push(r.x, r.z, v.meia); else g.set(k, [r.x, r.z, v.meia]); }
+  return (x, z) => {
+    let m = 16;
+    for (let i = (x >> 4) - 1; i <= (x >> 4) + 1; i++) for (let j = (z >> 4) - 1; j <= (z >> 4) + 1; j++) { const l = g.get(i * 4096 + j); if (l) for (let k = 0; k < l.length; k += 3) m = Math.min(m, Math.hypot(l[k] - x, l[k + 1] - z) - l[k + 2]); }
+    return m;
+  };
+}
+
 /** Muro na testada dos lotes: rua brasileira sem muro fica com cara de subúrbio americano. */
-function muros(gs, H, ocup, parede, plano, paredes, b) {
+function muros(gs, H, ocup, parede, plano, paredes, b, chao, folga) {
   const tem = (x, z) => x >= 0 && z >= 0 && x < 1024 && z < 1024 && ocup[(z >> 1) * 512 + (x >> 1)] > 0;
   for (let g = 0; g < gs.tipo.length; g++) {
     if (gs.tipo[g] !== 1) continue;
@@ -198,14 +219,17 @@ function muros(gs, H, ocup, parede, plano, paredes, b) {
     while (s < c - 2.5) {
       const lote = Math.min(8 + rnd() * 6, c - s), [x, z, nx, nz] = em(s + lote / 2);
       let dist = 99;
-      for (let d = 0.6; d < 17; d += 1.5) if (tem(x + nx * d, z + nz * d)) { dist = d; break; }
+      for (let d = 0.6; d < 32; d += 1.5) if (tem(x + nx * d, z + nz * d)) { dist = d; break; }
       const jeito = rnd(), hM = 1.9 + rnd() * 0.9, sem = (rnd() * 65535) | 0;
-      const poe = dist > 1.8 && dist < 17 ? jeito < 0.86 : dist > 17 && jeito < 0.22;
+      const areia = chao(x + nx * 5, z + nz * 5) === 1 || chao(x + nx * 14, z + nz * 14) === 1;
+      const poe = !areia && (dist > 1.8 && dist < 17 ? jeito < 0.86 : dist > 17 && dist < 32 && jeito < 0.3); // muro na praia não existe, é crime inclusive
       if (poe) {
-        const cor = jeito < 0.3 ? [214, 206, 192] : jeito < 0.5 ? CASAS[(rnd() * CASAS.length) | 0] : jeito < 0.62 ? [170, 104, 74] : jeito < 0.75 ? [186, 182, 176] : [232, 230, 224], t = jeito > 0.76 ? P.grade : P.muro, passo = Math.min(3.2, lote);
+        const cor = jeito < 0.3 ? [214, 206, 192] : jeito < 0.56 ? CASAS[(rnd() * CASAS.length) | 0] : jeito < 0.6 ? [170, 104, 74] : jeito < 0.75 ? [186, 182, 176] : [232, 230, 224], t = jeito > 0.76 ? P.grade : P.muro, passo = Math.min(3.2, lote);
         for (let q = s; q < s + lote - 0.3; q += passo) {
           const A = em(q), B = em(Math.min(q + passo, s + lote));
           if (tem(A[0] + A[2] * 0.5, A[1] + A[3] * 0.5) || tem(B[0] + B[2] * 0.5, B[1] + B[3] * 0.5) || tem((A[0] + B[0]) / 2, (A[1] + B[1]) / 2)) continue;
+          // na esquina a testada dobra e o muro atravessava a rua. fechou avenida uma vez, nunca mais
+          if (folga(A[0], A[1]) < 0.9 || folga(B[0], B[1]) < 0.9 || folga((A[0] + B[0]) / 2, (A[1] + B[1]) / 2) < 0.9) continue;
           const y0 = Math.min(H.em(A[0], A[1]), H.em(B[0], B[1])), y1 = y0 + hM + 0.15, e = 0.13;
           const C = [A[0] + A[2] * e, A[1] + A[3] * e], D = [B[0] + B[2] * e, B[1] + B[3] * e];
           // u contínuo no lote inteiro pro portão cair num lugar só

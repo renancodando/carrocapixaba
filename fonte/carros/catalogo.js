@@ -113,6 +113,7 @@ export const TRANSITO = {
   milzinho: popular('Milzinho', 830, 86),
   tucano: popular('Tucano', 1480, 190, { cg: 0.62 }),
   sertao: popular('Sertão', 1420, 172, { cg: 0.62 }),
+  viatura: popular('Viatura', 1480, 330, { cg: 0.56, cv: 260, tracao: { eixo: '4', divisao: 0.45, lsd: [60, 0.25, 0.12], centro: 220 }, pneu: { mu: 1.1, deriva: [8, 8], massa: 16, carga: 0.09, terra: 1.25 }, freio: fr(7600, 0.62, 1800, 5200), susp: { freq: [1.8, 1.95], amort: [0.36, 0.58], curso: 0.13, barra: [3.2, 2.4] } }),
   busao: popular('Busão', 12400, 1150, { cg: 1.25, frente: 0.36, tracao: { eixo: 'T', lsd: [10, 0.02, 0.02] }, susp: { freq: [1.1, 1.2], amort: [0.3, 0.45], curso: 0.12, barra: [3.4, 3.2] }, pneu: { mu: 0.8, deriva: [9, 8], massa: 62, carga: 0.08 }, freio: fr(62000, 0.45, 9000, 30000), aero: { cxa: 5.2, asa: [0, 0] }, motor: { curva: [[600, 900], [1300, 1150], [1900, 1080], [2500, 760]], forca: 1150, lenta: 620, corte: 2500, inercia: 1.4, atrito: [60, 0.05], cil: 6 }, cambio: { marchas: [6.6, 4.1, 2.6, 1.6, 1], re: 6, final: 5.2, troca: 0.6, efic: 0.88 } }),
 };
 

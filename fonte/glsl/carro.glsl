@@ -214,6 +214,14 @@ void main() {
     vec3 t = texture(tChapa, (q + clamp(vCor.xy, .004, .996)) * vec2(.25, 1. / 12.)).rgb;
     c = envernizar(fosco(t * .85, n, max(oc, .5)), n, v, oc, .15, .6);
     luz = t * uEmissao * step(vFre.x * n.x + vFre.z * n.z, 0.) * vLz.x * 55.; // luzinha da placa
+  } else if (vC == 17) {
+    vec3 t = texture(tChapa, (vec2(3., 11.) + clamp(vCor.xy, .01, .99)) * vec2(.25, 1. / 12.)).rgb;
+    c = envernizar(fosco(t * .85, n, max(oc, .6)), n, v, oc, .1, .8) + t * farol(vP, v, vec3(2.));
+  } else if (vC >= 15 && vC < 17) { // giroflex: três piscadas de um lado, três do outro
+    float lado = vC == 15 ? 0. : .5, f = fract(uTempo * 1.15 + lado), on = step(45.5, vMs.z) * step(f, .42) * step(.45, fract(f * 7.));
+    vec3 k = vC == 15 ? vec3(1., .02, .02) : vec3(.02, .1, 1.);
+    c = envernizar(fosco(k * .35, n, oc), nl, v, oc, .04, 1.);
+    luz = k * uEmissao * on * 5.5e4;
   } else if (vC == 13) { c = metalico(vec3(.5), n, v, .34, oc); luz = vec3(1., .16, .02) * uEmissao * vLz.x * vLz.x * 2600.; }
   else c = envernizar(metalico(vT1.rgb * vT1.rgb, n, v, .3, oc) * vT1.a + fosco(vT1.rgb * vT1.rgb, n, oc) * (1. - vT1.a), n, v, oc, .1 + suj * .4, .8);
   cor = vec4(neblina(min(c, vec3(80.)), vP) + min(luz, vec3(400.)), vMs.w);

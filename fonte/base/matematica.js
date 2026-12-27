@@ -183,3 +183,9 @@ export function sorteador(semente) {
   };
 }
 export const semente2 = (a, b) => (Math.imul(a, 73856093) ^ Math.imul(b, 19349663)) >>> 0;
+
+/** Giro + inclinação do chão viram quatérnio. */
+export function deitar(giro, nx, ny, nz) {
+  const g = [0, Math.sin(giro / 2), 0, Math.cos(giro / 2)], w = 1 + ny, l = Math.hypot(nz, nx, w) || 1; // menor rotação de (0,1,0) até a normal
+  return qMult([nz / l, 0, -nx / l, w / l], g);
+}

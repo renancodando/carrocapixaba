@@ -9,18 +9,20 @@ import Vegetacao from '../mundo/vegetacao.js';
 import Mar from '../mundo/mar.js';
 import Grama from '../mundo/grama.js';
 import Objetos from '../mundo/objetos.js';
+import Pista from '../mundo/pista.js';
 import Efeitos from '../mundo/efeitos.js';
-import Carros, { deitar } from '../carros/desenhista.js';
+import Carros from '../carros/desenhista.js';
 import { Boneco } from '../carros/boneco.js';
 import { CARROS, fichaDe } from '../carros/catalogo.js';
 import { Carro, PASSO } from '../fisica/carro.js';
 import { paredes, lataria, carros as baterCarros } from '../fisica/batida.js';
-import { qGirar, saturar, limitar } from '../base/matematica.js';
+import { deitar, qGirar, saturar, limitar } from '../base/matematica.js';
 import { deUtm } from '../base/geo.js';
 import { Ambiente } from './ambiente.js';
 import { CameraJogo } from './camera.js';
 import { Transito } from './transito.js';
 import { INICIO } from './lugares.js';
+import { novaProva } from './corrida.js';
 
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -54,10 +56,10 @@ export class Jogo {
     this.rede = new Rede(this.mundo);
     this.amb = new Ambiente(x, z);
     this.camera = new CameraJogo(this.rend.cam, this.mundo);
-    const [veg, mar, grama, objetos, efeitos, carros] = [Vegetacao, Mar, Grama, Objetos, Efeitos, Carros].map((C) => new C(this.mundo, this.nivel, this.rend));
-    Object.assign(this, { objetos, efeitos, carros });
+    const [veg, mar, grama, objetos, pista, efeitos, carros] = [Vegetacao, Mar, Grama, Objetos, Pista, Efeitos, Carros].map((C) => new C(this.mundo, this.nivel, this.rend));
+    Object.assign(this, { objetos, pista, efeitos, carros });
     carros.ceu = this.ceu;
-    this.mundo.camadas = [veg, mar, ...(this.nivel.grama ? [grama] : []), objetos, efeitos, carros];
+    this.mundo.camadas = [veg, mar, ...(this.nivel.grama ? [grama] : []), objetos, pista, efeitos, carros];
     this.mundo.ouvintes = [this.rede, ...this.mundo.camadas];
     this.transito = new Transito(this);
     andar(0.04, 'Ligando a chave');
@@ -82,6 +84,8 @@ export class Jogo {
   }
 
   /* ---------- quem tá na pista ---------- */
+  todos() { return [this.jogador, ...this.outros, ...this.transito.l]; }
+
   criar(id, visual = {}, extra = {}) {
     const meta = this.carros.garagem.pega(id).meta, c = Object.assign(new Carro(fichaDe(id), meta), extra), b = new Boneco(c, id, visual);
     c.boneco = b;
@@ -152,6 +156,19 @@ export class Jogo {
     modo?.comecar?.();
     this.avisar('modo', modo);
   }
+  /** Lista das corridas (json leve, só o cabeçalho de cada uma). */
+  async provas() { return (this.listaProvas ??= await fetch('mapa/corridas.json').then((r) => r.json())); }
+  async correr(id, andar) {
+    const info = (await this.provas()).corridas.find((c) => c.id === id);
+    this.modo?.fim?.();
+    this.modo = null;
+    this.estado = 'carregando';
+    this.comandos.ativo = false;
+    const m = await novaProva(this, info).preparar(andar);
+    this.comecar(m);
+    return m;
+  }
+
   pausar(sim = true) {
     if (sim && this.estado === 'dirigindo') { this.estado = 'pausa'; this.avisar('pausa', true); } else if (!sim && this.estado === 'pausa') { this.estado = 'dirigindo'; this.ultimo = null; this.comandos.soltar(); this.avisar('pausa', false); }
   }
@@ -191,6 +208,7 @@ export class Jogo {
       this.modo?.antes?.(dt);
       this.fisica(dt);
       this.modo?.quadro?.(dt);
+      this.pista.derrubar([c, ...this.outros], dt, (o, k) => this.avisar('evento', { t: 'cone', carro: k, f: k.vel / 6, p: [o.x, o.y, o.z] }));
       if (c.tombado > 2.2 || c.afogado > 3 || c.p[1] < amb.ar.mar - 25) this.voltar();
     } else if (this.estado === 'menu') { c.cmd.mao = 1; c.cmd.acel = 0; this.fisica(Math.min(dt, 0.034)); }
     const f = this.estado === 'pausa' ? 1 : this.acc / PASSO, est = amb.est, info = { acesas: amb.acesas ?? 0, tempo: est.tempo ?? 0, chuva: amb.clima.v.chuva };
@@ -205,6 +223,7 @@ export class Jogo {
     mundo.vel = c.vel > 3 ? c.v : null;
     const e = amb.quadro(dt, cam.pos, mundo, cam.frente);
     this.carros.moveis = [...this.outros.map((o) => o.boneco), ...this.transito.visiveis];
+    Object.assign(this.efeitos, { carros: this.estado === 'dirigindo' ? [c, ...this.outros.filter((o) => !o.dormindo)] : [], agua: amb.clima.molhado, vento: amb.ar.vento });
     mundo.quadro(cam, dt, this.estado === 'menu' ? 6 : 2.2);
     for (const k of mundo.camadas) k.quadro?.(cam, dt, e, this.ceu);
     rend.lente = saturar(amb.clima.v.chuva / 6) * (this.vitrine ? 0.3 : 1);
@@ -239,8 +258,8 @@ export class Jogo {
       lataria(c, mundo);
       this.meio ^= 1;
       if (this.meio) {
-        for (const o of outros) { o.boneco.guardar(); o.piloto?.(PASSO * 2, o); o.passo(PASSO * 2, mundo, ar); paredes(o, mundo); lataria(o, mundo); }
-        for (let i = 0; i < outros.length; i++) { baterCarros(c, outros[i]); for (let j = i + 1; j < outros.length; j++) baterCarros(outros[i], outros[j]); }
+        for (const o of outros) { if (o.dormindo) continue; o.boneco.guardar(); o.piloto?.(PASSO * 2, o); o.passo(PASSO * 2, mundo, ar); paredes(o, mundo); lataria(o, mundo); }
+        for (let i = 0; i < outros.length; i++) { if (outros[i].dormindo) continue; baterCarros(c, outros[i]); for (let j = i + 1; j < outros.length; j++) if (!outros[j].dormindo) baterCarros(outros[i], outros[j]); }
         this.transito.passo(PASSO * 2);
       }
     }

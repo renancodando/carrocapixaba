@@ -252,7 +252,7 @@ export class Mundo {
   chao(x, z, teto, s) {
     const b = this.em(x, z);
     if (!b) return false;
-    const lx = x - b.ox, lz = z - b.oz, n = NORMAL;
+    const lx = x - b.ox, lz = Math.min(z - b.oz, 1023.999), n = NORMAL;
     const y = alturaNoTriangulo(b.alt, b.err, 0.1, lx, lz, n);
     s.y = y; s.nx = n[0]; s.ny = n[1]; s.nz = n[2];
     s.tipo = 255;
@@ -269,6 +269,7 @@ export class Mundo {
       vizinhas(b.muro, x - b.ox, z - b.oz, raio, (ax, az, bx, bz, y0, y1) => fn(ax + b.ox, az + b.oz, bx + b.ox, bz + b.oz, y0, y1), (tx, tz, r) => fnT(tx + b.ox, tz + b.oz, r));
     }
     this.passagem = (this.passagem ?? 0) + 1;
+    if (this.avulsos) for (const [tx, tz, r] of this.avulsos) if (Math.abs(tx - x) < raio + 1 && Math.abs(tz - z) < raio + 1) fnT(tx, tz, r); // pé do pórtico
   }
 
   /** Quanta luz de poste chega aqui (0–1), pra exposição. */

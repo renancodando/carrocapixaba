@@ -1,6 +1,6 @@
 // Desenha tudo que tem roda: jogador, rival, trânsito e carro parado no meio-fio.
 import { gl, programa, criarMalha, desenhar } from '../motor/gl.js';
-import { matrizDeQP, qMult, qGirar } from '../base/matematica.js';
+import { deitar, matrizDeQP, qMult, qGirar } from '../base/matematica.js';
 import { Garagem, dividir, subirPilha } from './modelos.js';
 import { Chapas, CHAPAS } from './chapas.js';
 import { Arredores } from './arredores.js';
@@ -45,6 +45,9 @@ export default class Carros {
   entrou(b) { if (b.carros.length) this.parados.set(b.k, { b, l: null }); }
   saiu(b) { this.parados.delete(b.k); }
 
+  /** Rua fechada pra corrida não tem carro parado no caminho. */
+  livrar(percurso) { this.livre = percurso; for (const g of this.parados.values()) g.l = null; }
+
   /** Só resolve inclinação e modelo de quem chegou perto: chao() não é de graça. */
   estacionar({ b }) {
     const l = [], C = b.carros, s = {};
@@ -52,9 +55,9 @@ export default class Carros {
       const x = C[i] + b.ox, z = C[i + 2] + b.oz, sem = C[i + 4], giro = C[i + 3];
       let r = ((sem * 7919) % 997) / 997, m = PARADOS[0][0];
       for (const [id, p] of PARADOS) { m = id; if ((r -= p) < 0) break; }
-      if (!this.mundo.chao(x, z, C[i + 1] + 2, s)) continue;
+      if (this.livre?.dentro(x, z, 1.4) || !this.mundo.chao(x, z, C[i + 1] + 2, s)) continue;
       const q = deitar(giro, s.nx, s.ny, s.nz), cor = m === 'firma' ? CORES_RUA[0] : CORES_RUA[(sem * 31) % CORES_RUA.length], g = this.garagem.pega(m);
-      const c = { m, pos: [x, s.y, z], q, tinta: tintaDe(cor, m === 'besouro' ? CORES_RUA[0] : [30, 31, 33, 0], (sem % 5) ? ARO.padrao : [40, 41, 43, 255]), luz: PARADA, mais: Uint8Array.from([0, (sem * 17) % 120, 1 + (sem % (CHAPAS - 1)), 0]), azar: C[i + 5], parado: true };
+      const c = { m, pos: [x, s.y, z], q, tinta: tintaDe(cor, m === 'besouro' ? CORES_RUA[0] : [30, 31, 33, 0], (sem % 5) ? ARO.padrao : [40, 41, 43, 255]), luz: PARADA, mais: Uint8Array.from([0, (sem * 17) % 120, 1 + (sem % (CHAPAS - 3)), 0]), azar: C[i + 5], parado: true };
       if (g) c.rodas = g.meta.rodas.map((w, k) => { const p = qGirar(q, w); return { p: [x + p[0], s.y + p[1], z + p[2]], q: k % 2 ? qMult(q, VIRA) : q, e: g.meta.raio[k] / g.meta.raio[0] }; });
       l.push(c);
     }
@@ -104,6 +107,9 @@ export default class Carros {
       g.l ??= this.estacionar(g);
       for (const c of g.l) if (!c.sumiu && c.azar < (this.lotacao ?? 0.75)) this.por(c, cam);
     }
+    // só cabem 6 no TAA: o meu e os 5 mais perto
+    this.moveis.sort((a, b) => (a.pos[0] - cam.pos[0]) ** 2 + (a.pos[2] - cam.pos[2]) ** 2 - (b.pos[0] - cam.pos[0]) ** 2 - (b.pos[2] - cam.pos[2]) ** 2);
+    this.moveis.forEach((c, k) => { c.mais[3] = k < 5 ? k + 2 : 0; });
     for (const c of this.moveis) this.por(c, cam);
     if (this.heroi) this.por(this.heroi, cam);
     for (const g of this.usa) for (const n of ['c0', 'r0', 'c1', 'r1', 'c2', 'c3', 's1', 'sr']) if (g[n]) subirPilha(g[n]);
@@ -159,7 +165,7 @@ export default class Carros {
   transparente(cam) {
     if (!this.usa) return;
     gl.disable(gl.CULL_FACE);
-    if (this.sob.qtd) { this.p.sob.usar(); desenhar(this.sob, 0, 6, this.sob.qtd); }
+    if (this.sob.qtd) { gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ZERO); this.p.sob.usar(); desenhar(this.sob, 0, 6, this.sob.qtd); gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); }
     if (this.facho.qtd) { this.p.facho.usar(); desenhar(this.facho, 0, this.facho.n, this.facho.qtd); }
     const p = this.comum(this.p.vidro.usar());
     for (const g of this.usa) for (const n of ['c0', 'c1']) { const m = g[n]; if (m?.pilha.n) { p.f('uEsc', m.esc); desenhar(m, m.opaco, m.n - m.opaco, m.pilha.n); } }
@@ -172,11 +178,5 @@ export default class Carros {
     }
     gl.enable(gl.CULL_FACE);
   }
-}
-
-/** Giro + inclinação do chão viram quatérnio. */
-export function deitar(giro, nx, ny, nz) {
-  const g = [0, Math.sin(giro / 2), 0, Math.cos(giro / 2)], w = 1 + ny, l = Math.hypot(nz, nx, w) || 1; // menor rotação de (0,1,0) até a normal
-  return qMult([nz / l, 0, -nx / l, w / l], g);
 }
 // RNCWEB

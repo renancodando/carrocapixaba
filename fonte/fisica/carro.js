@@ -65,7 +65,7 @@ export class Carro {
   }
 
   zerar() {
-    Object.assign(this, { rpm: this.f.motor.lenta, marcha: 1, pedido: 1, trocando: 0, embreagem: 0, sopro: 0, gas: 0, freando: 0, dir: 0, cortado: 0, escAtivo: 0, tcsCorte: 1, vel: 0, vlong: 0, vlat: 0, gx: 0, gy: 0, gz: 0, tombado: 0, afogado: 0, km: 0, nitro: 1, soltando: 0, ligado: true, parado: 0, amasso: 0 });
+    Object.assign(this, { rpm: this.f.motor.lenta, wy: 0, marcha: 1, pedido: 1, trocando: 0, embreagem: 0, sopro: 0, gas: 0, freando: 0, dir: 0, cortado: 0, escAtivo: 0, tcsCorte: 1, vel: 0, vlong: 0, vlat: 0, gx: 0, gy: 0, gz: 0, tombado: 0, afogado: 0, km: 0, nitro: 1, soltando: 0, ligado: true, parado: 0, amasso: 0 });
     for (const w of this.rodas) { const i = w.i; Object.assign(w, new Roda(i)); w.comp = this.sag[i]; w.primeira = true; }
   }
 
@@ -116,7 +116,7 @@ export class Carro {
     // ponta do volante: em alta, virar mais que o pico do pneu só gasta borracha
     const mu = this.aderencia ?? 1, pico = (f.pneu.deriva[0] * Math.PI) / 180, giroMax = Math.atan((this.L * mu * 11.5) / Math.max(v * v, 1)) + pico * 1.15;
     const lim = Math.min(max, misturar(max, giroMax, ajudas.direcao * saturar((v - 4) / 7)));
-    let alvo = cmd.est * lim;
+    let alvo = cmd.angulo ?? cmd.est * lim; // rival manda o ângulo da roda direto
     if (v > 5 && this.vlong > 0) alvo += ajudas.direcao * 0.72 * Math.atan2(this.vlat + this.wy * this.zf * 0.35, v) * saturar((v - 5) / 8); // contraesterço sozinho, na medida
     alvo = limitar(alvo, -max, max);
     const vel = (f.direcao.vel ?? 3.4) * (Math.abs(alvo) < Math.abs(this.dir) || alvo * this.dir < 0 ? 1.7 : 1) * dt * (1 - 0.45 * saturar(v / 60));
@@ -127,6 +127,8 @@ export class Carro {
     this.#cambio(dt, v);
     let g = cmd.acel, fr = cmd.freio;
     if (cmd.re !== this.marcha < 0 && this.ajudas.cambio && v < 1.2 && !this.trocando) this.engatar(cmd.re ? -1 : 1);
+    // pediu frente andando de costas (ou o contrário): primeiro para, dps engata. Acelerar com a marcha errada é piada pronta
+    if (this.ajudas.cambio && cmd.re !== this.marcha < 0 && v >= 1.2 && g > 0) { fr = Math.max(fr, 0.85); g = 0; }
     if (this.trocando > 0) g *= f.cambio.casada ? 0.35 : 0;
     // TCS: olha a roda que mais patina e segura o acelerador
     let pat = 0;
@@ -252,6 +254,10 @@ export class Carro {
     this.gz += ((Fx * Z[0] + Fy * Z[1] + Fz * Z[2]) / m / G - this.gz) * g;
     this.km += (this.vel * dt) / 1000;
     this.tombado = Y[1] < 0.35 && this.vel < 4 ? this.tombado + dt : 0;
+    // conta que virou NaN não volta nunca: guarda o último lugar bom e recomeça dali
+    if (!Number.isFinite(p[0] + p[1] + p[2] + v[0] + v[1] + v[2] + w[0] + w[1] + w[2] + q[0] + q[3] + this.rpm)) { const [o, r] = this.salvo; this.por(...o, r); this.quebrou = (this.quebrou ?? 0) + 1; return; }
+    this.guarda = (this.guarda ?? 0) - dt;
+    if (this.guarda < 0 || !this.salvo) { this.guarda = 0.5; this.salvo = [this.origem(), q.slice()]; }
   }
 
   #ar(ar, forca) {

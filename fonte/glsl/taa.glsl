@@ -48,7 +48,9 @@ void main() {
   vec3 agora = soma / peso;
   vec4 P = uInvVP * vec4(uvPerto * 2. - 1., perto * 2. - 1., 1.);
   P.xyz /= P.w;
-  int k = int(id + .5);
+  // alpha quebrado = sombra embaixo de carro: não é do chão nem da lata, então quase não guarda passado
+  float some = id < .98 ? smoothstep(.06, .35, id) : 0.;
+  int k = id < .98 ? (id > .5 ? 1 : 0) : int(id + .5);
   vec4 ant = k > 0 && k < 7 ? uObj[k - 1] * vec4(P.xyz, 1.) : uVPant * vec4(P.xyz, 1.);
   vec4 ja = uVPlisa * vec4(P.xyz, 1.);
   vec2 vel = ja.xy / ja.w * .5 - ant.xy / ant.w * .5, uvA = vUV - vel;
@@ -60,7 +62,7 @@ void main() {
   vec3 lo = max(mn, me - dp * g), hi = min(mx, me + dp * g), cen = (lo + hi) * .5, ext = (hi - lo) * .5 + 1e-4, u = (hy - cen) / ext;
   float a = max(abs(u.x), max(abs(u.y), abs(u.z)));
   if (a > 1.) hy = cen + (hy - cen) / a;
-  float n = min(h.a * mix(1., .55, clamp(a - 1., 0., 1.)) + conf, 18.);
+  float n = min(h.a * mix(1., .55, clamp(a - 1., 0., 1.)) + conf, mix(18., 3.5, some));
   float mistura = clamp(conf / n, .035, 1.);
   cor = vec4(volta(mix(hy, agora, mistura)), n);
 }

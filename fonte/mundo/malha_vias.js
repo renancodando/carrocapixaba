@@ -29,6 +29,22 @@ function direcao(v, s, r) {
 
 const suave = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 
+/**
+ * O relevo é de 8 em 8 m, a cabeceira da ponte não. Perto dela quem manda na altura da rua é o tabuleiro,
+ * senão sobra um degrau de palmo e meio que arranca a suspensão.
+ */
+export function comCabeceiras(H, vs) {
+  const cab = [];
+  for (const v of vs) if (v.ponte) for (const k of [0, v.c.length - 1]) { const x = v.p[k * 2], z = v.p[k * 2 + 1], d = Math.abs(v.z[k] - H.em(x, z)); if (d > 0.01 && d < 2.4) cab.push([x, z, v.z[k], v.meia]); }
+  if (!cab.length) return H;
+  const perto = (x, z) => cab.some((c) => Math.abs(x - c[0]) < c[3] + 22 && Math.abs(z - c[1]) < c[3] + 22), em = (x, z) => {
+    let y = H.em(x, z);
+    for (const c of cab) { const d = Math.hypot(x - c[0], z - c[1]) - c[3]; if (d < 20) y += (c[2] - y) * (1 - suave(d / 20)); }
+    return y;
+  };
+  return { em, no: (i, j) => H.no(i, j), normal(x, z, e = 2) { if (!perto(x, z)) return H.normal(x, z, e); const dx = (em(x + e, z) - em(x - e, z)) / (2 * e), dz = (em(x, z + e) - em(x, z - e)) / (2 * e), l = Math.hypot(dx, 1, dz); return [-dx / l, 1 / l, -dz / l]; } };
+}
+
 /** Quebra-molas e faixa de pedestre do OSM grudados na via certa. */
 export function detalhes(b, vs) {
   const { ot, oxy } = b.s, l = vs.map(() => []);
@@ -50,7 +66,8 @@ export function detalhes(b, vs) {
 
 export const perfilLomba = (d, meio, alt) => (Math.abs(d) >= meio ? 0 : alt * Math.cos((d / meio) * Math.PI * 0.5) ** 2);
 
-export function malhaVias(vs, det, cz, gs, H, chaoBaixo) {
+/** todas: as vias daqui mais as que invadem a divisa, só pra guarda-corpo não fechar a pista dos outros. */
+export function malhaVias(vs, det, cz, gs, H, chaoBaixo, todas = vs) {
   const m = new Montador(32, 6000), col = [], muros = [], pilares = [];
   const vert = (x, y, z, v, u, meia, d0, d1, t, piso, f, c, nx = 0, ny = 1, nz = 0) => {
     const k = m.novo(), o = k * 8, h = o * 2, q = o * 4;
@@ -66,8 +83,10 @@ export function malhaVias(vs, det, cz, gs, H, chaoBaixo) {
 
   /* ---------- fitas de rolamento ---------- */
   vs.forEach((v, iv) => {
-    if (v.t1 - v.t0 < 0.3) return;
     const flags = v.faixas | (v.mao ? 8 : 0) | (v.urbana ? 16 : 0) | (v.rotatoria ? 32 : 0) | (v.ponte ? 64 : 0) | (v.alca ? 128 : 0);
+    // por baixo do cruzamento passa uma tira lisa: qdo o polígono não fecha direito, abria cratera no asfalto
+    if (!v.ponte) for (const [a, b] of [[0, Math.min(v.t0, v.L)], [Math.max(v.t1, 0), v.L]]) if (b - a > 0.4) forro(v, a, b);
+    if (v.t1 - v.t0 < 0.3) { if (v.ponte) ponte(v, flags); return; }
     const esp = [];
     for (const d of det[iv]) {
       if (d.tipo === 4 && d.s > v.t0 + 2.5 && d.s < v.t1 - 2.5) esp.push({ s: d.s, meio: v.classe > 3 ? 0.95 : 1.85, tipo: T.lomba, alt: v.classe > 3 ? 0.08 : 0.1 });
@@ -100,13 +119,13 @@ export function malhaVias(vs, det, cz, gs, H, chaoBaixo) {
         for (let q = 1; q <= n; q++) s.push(cortes[k - 1] + (g * q) / n);
       }
       // entra um tiquinho por baixo do cruzamento pra não aparecer fresta de arredondamento
-      if (a === v.t0 && v.t0 > 0) s[0] -= 0.28;
-      if (b === v.t1 && v.t1 < v.L) s[s.length - 1] += 0.28;
+      if (a === v.t0) s[0] -= 0.28;
+      if (b === v.t1) s[s.length - 1] += 0.28;
       let ant = null;
       anda(() => {
         s.forEach((q, k) => {
           const ponta = k === 0 || k === s.length - 1;
-          if (ponta && (a === v.t0 || b === v.t1)) emVia(v, Math.min(Math.max(q, 0), v.L), r); else direcao(v, q, r);
+          if (ponta && (a === v.t0 || b === v.t1)) { emVia(v, Math.min(Math.max(q, 0), v.L), r); const passa = q < 0 ? q : Math.max(q - v.L, 0); r.x += r.tx * passa; r.z += r.tz * passa; } else direcao(v, q, r);
           const px = -r.tz, pz = r.tx, fim = v.ponte ? 1 : Math.min(v.cruzA ? suave((q - v.t0) / 9) : 1, v.cruzB ? suave((v.t1 - q) / 9) : 1);
           const agora = [], lom = e?.tipo === T.lomba ? perfilLomba(q - e.s, e.meio, e.alt) : 0, enterra = q < v.t0 || q > v.t1 ? 0.025 : 0;
           for (let i = 0; i < nl; i++) {
@@ -123,6 +142,19 @@ export function malhaVias(vs, det, cz, gs, H, chaoBaixo) {
     if (v.ponte) ponte(v, flags);
   });
 
+  function forro(v, a, b) {
+    const n = Math.max(1, Math.ceil((b - a) / 6)), r = {};
+    let ant = null;
+    anda(() => {
+      for (let k = 0; k <= n; k++) {
+        direcao(v, a + ((b - a) * k) / n, r);
+        const agora = [-1, 0, 1].map((u) => { const x = r.x - r.tz * u * v.meia, z = r.z + r.tx * u * v.meia, no = H.normal(x, z); return vert(x, H.em(x, z) - 0.03, z, z, 0, 8, 0, 0, T.cruz, v.piso, 0, 4, no[0], no[1], no[2]); });
+        if (ant) for (let i = 0; i < 2; i++) m.quad(ant[i], ant[i + 1], agora[i + 1], agora[i]);
+        ant = agora;
+      }
+    });
+  }
+
   /* ---------- pontes: laje, guarda-corpo e pilar ---------- */
   function ponte(v, flags) {
     const s = [0], r = {}, grande = /Terceira|Darcy Castello/.test(v.nome);
@@ -132,16 +164,16 @@ export function malhaVias(vs, det, cz, gs, H, chaoBaixo) {
       let ant = null, antS = 0;
       for (const q of s) {
         direcao(v, q, r);
-        const px = -r.tz * lado, pz = r.tx * lado, abre = (v.cruzA && q < 16) || (v.cruzB && q > v.L - 16), y = r.y;
+        const px = -r.tz * lado, pz = r.tx * lado, y = r.y, gx = r.x + px * (v.meia + 0.05), gz = r.z + pz * (v.meia + 0.05), abre = (v.cruzA && q < 16) || (v.cruzB && q > v.L - 16) || noCaminho(v, gx, gz, y);
         // perfil: topo interno, topo externo, base externa da mureta, quina da laje, barriga
         const topo = abre ? 0.04 : 0.86, e = v.meia, perf = [[e, 0.02, -lado, 0], [e + 0.02, topo, 0, 1], [e + 0.11, topo, 0, 1], [e + 0.11, -0.35, lado, 0], [e * 0.72, -fundo(y), 0, -1], [0, -fundo(y), 0, -1]];
         const agora = perf.map(([o, h, nn, ny]) => vert(r.x + px * o, y + h, r.z + pz * o, q, o, v.meia, 0, 0, T.concreto, 1, flags, v.classe, Math.abs(nn) * px * (o === e ? -1 : 1), ny, Math.abs(nn) * pz * (o === e ? -1 : 1)));
         if (ant) {
           for (let i = 0; i < perf.length - 1; i++) lado > 0 ? m.quad(ant[i], ant[i + 1], agora[i + 1], agora[i]) : m.quad(ant[i], agora[i], agora[i + 1], ant[i + 1]);
-          if (!abre && !(v.cruzA && antS < 16)) muros.push(ant.x, ant.z, r.x + px * (e + 0.05), r.z + pz * (e + 0.05), Math.min(ant.y, y) - 0.3, Math.max(ant.y, y) + 1.1);
+          if (!abre && !ant.abre) muros.push(ant.x, ant.z, r.x + px * (e + 0.05), r.z + pz * (e + 0.05), Math.min(ant.y, y) - 0.3, Math.max(ant.y, y) + 1.1);
         }
         ant = agora;
-        Object.assign(ant, { x: r.x + px * (e + 0.05), z: r.z + pz * (e + 0.05), y });
+        Object.assign(ant, { x: gx, z: gz, y, abre });
         antS = q;
       }
     }
@@ -155,6 +187,27 @@ export function malhaVias(vs, det, cz, gs, H, chaoBaixo) {
       caixa(r.x, chao - 5, r.z, alt + 0.1, r.tx, r.tz, grande && alt > 20 ? 2.2 : 0.65, Math.min(v.meia * 0.66, 4.5), v);
       pilares.push(r.x, r.z, Math.max(v.meia * 0.5, 1), chao - 2, alt);
     }
+  }
+  /** Tem outra pista passando aqui, na msm altura? */
+  function noCaminho(v, x, z, y) {
+    const r = {};
+    return todas.some((o) => {
+      if (o.a === v.a && o.b === v.b) return false;
+      const s = projeta(o, x, z, o.meia + 0.15);
+      if (s < 0 || s < 0.05 || s > o.L - 0.05) return false;
+      return Math.abs((o.ponte ? emVia(o, s, r).y : H.em(x, z)) - y) < 1.6;
+    });
+  }
+  /** Metro da via mais perto do ponto, ou -1 se passar de `teto` de distância. */
+  function projeta(o, x, z, teto) {
+    let d = teto, s = -1;
+    for (let j = 1; j < o.c.length; j++) {
+      const ax = o.p[j * 2 - 2], az = o.p[j * 2 - 1], bx = o.p[j * 2] - ax, bz = o.p[j * 2 + 1] - az;
+      if (Math.min(ax, ax + bx) - teto > x || Math.max(ax, ax + bx) + teto < x || Math.min(az, az + bz) - teto > z || Math.max(az, az + bz) + teto < z) continue;
+      const t = Math.min(Math.max(((x - ax) * bx + (z - az) * bz) / (bx * bx + bz * bz || 1), 0), 1), h = Math.hypot(x - ax - bx * t, z - az - bz * t);
+      if (h < d) { d = h; s = o.c[j - 1] + t * (o.c[j] - o.c[j - 1]); }
+    }
+    return s;
   }
   function perto(o, x, z) {
     let d = 1e9;

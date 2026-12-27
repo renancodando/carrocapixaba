@@ -1,10 +1,10 @@
 // Trânsito capixaba: anda na faixa, segura no sinal, dá seta (às vezes). Bateu nele, vira física de verdade.
 import { faseSemaforo, chaveSinal } from '../mundo/objetos.js';
 import { TRANSITO } from '../carros/catalogo.js';
-import { CORES_RUA, deitar, tintaDe } from '../carros/desenhista.js';
+import { CORES_RUA, tintaDe } from '../carros/desenhista.js';
 import { CHAPAS } from '../carros/chapas.js';
 import { carros as bater } from '../fisica/batida.js';
-import { limitar, misturar, qEixo, qGirar, qMult, qNormalizar, saturar } from '../base/matematica.js';
+import { deitar, limitar, misturar, qEixo, qGirar, qMult, qNormalizar, saturar } from '../base/matematica.js';
 
 const FROTA = [['milzinho', 0.27], ['tucano', 0.25], ['sertao', 0.22], ['firma', 0.05], ['mare', 0.06], ['besouro', 0.04], ['itaunas', 0.07], ['busao', 0.04]];
 const VMAX = [80, 60, 60, 50, 40, 20, 20], VIRA = [0, 1, 0, 0], S = {}, S2 = {};
@@ -16,7 +16,7 @@ const HORA = [[0, 0.22], [4, 0.12], [6, 0.6], [7.5, 1], [9.5, 0.75], [12, 0.85],
 class Motorista {
   constructor(jogo, id, v, sentido, s) {
     const cor = CORES_RUA[Math.floor(Math.random() * CORES_RUA.length)], g = jogo.carros.garagem.pega(id);
-    Object.assign(this, { jogo, m: id, meta: g.meta, v, sentido, s, n: 0, vel: 0, calma: 0.82 + Math.random() * 0.32, curva: null, prox: null, giro: 0, rodado: 0, est: 0, freando: 0, pos: [0, 0, 0], q: [0, 0, 0, 1], luz: new Uint8Array(4), mais: Uint8Array.from([0, Math.random() * 90, 1 + Math.floor(Math.random() * (CHAPAS - 1)), 0]), sem: Math.random() * 9, preso: 0, arf: 0 });
+    Object.assign(this, { jogo, m: id, meta: g.meta, v, sentido, s, n: 0, vel: 0, calma: 0.82 + Math.random() * 0.32, curva: null, prox: null, giro: 0, rodado: 0, est: 0, freando: 0, pos: [0, 0, 0], q: [0, 0, 0, 1], luz: new Uint8Array(4), mais: Uint8Array.from([0, Math.random() * 90, 1 + Math.floor(Math.random() * (CHAPAS - 3)), 0]), sem: Math.random() * 9, preso: 0, arf: 0 });
     this.tinta = tintaDe(id === 'busao' ? [[232, 232, 226, 0], [28, 92, 168, 40], [226, 176, 30, 0]][Math.floor(Math.random() * 3)] : id === 'firma' ? CORES_RUA[0] : cor, id === 'besouro' ? CORES_RUA[0] : [30, 31, 33, 0]);
     this.n = Math.floor(Math.random() * jogo.rede.quantas(v));
     this.vel = this.limite() * 0.8;
