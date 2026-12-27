@@ -69,7 +69,6 @@ void main() {
   vec4 macro = texture(tCor, uv);
   macro.rgb = mix(macro.rgb, dot(macro.rgb, vec3(.3, .55, .15)) * vec3(1.05, 1.08, .55), .5);
   vec3 n = normalize(vN);
-  float poste = textureLod(tLuz, uv, 0.).r * 1.7;
   Material m;
   m.n = n; m.oc = mix(macro.a, 1., .15); m.f0 = .04; m.rug = .8; m.espelha = 0.;
   float baixo = .5, poros = .85, plano = 1.;
@@ -77,26 +76,47 @@ void main() {
   bool lateral = abs(normalize(cross(dFdx(vP), dFdy(vP))).y) < .45;
   vec2 deita = lateral ? vec2(v, vP.y + uAltCam) : xz;
   bool rola = t == 0 || t == 1 || t == 8 || t == 9;
+  vec2 pele = textureLod(tLuz, uv, 0.).rg;
+  float areia = 0., poste = pele.r * 1.7;
   if (rola && piso < 1) {
-    // asfalto: massa nova, massa velha, remendo, trilha de pneu e óleo no meio da faixa
+    // asfalto: massa nova, massa velha, remendo, trilha de pneu, piche na trinca e óleo no meio da faixa
     float velho = smoothstep(.3, .7, ruidoV(xz * .021) + (classe < 2 ? -.2 : .12)), bl = smoothstep(.42, .58, ruidoV(xz * .35));
-    vec4 d = detalhe(xz * .5, 0.);
+    vec4 d = graudo(xz * .5, 0.);
 #ifndef SOMBRA_LEVE
-    vec4 e = detalhe(xz * .25, 1.);
+    vec4 e = graudo(mat2(.8, .6, -.6, .8) * xz * .31, 1.);
+    e.zw = mat2(.8, -.6, .6, .8) * e.zw;
     d = mix(d, e, velho * bl);
 #endif
-    float base = mix(.075, .125, velho) * (.88 + .24 * ruidoV(xz * .09));
-    vec3 a = vec3(1., .985, .95) * base;
+    float base = mix(.066, .118, velho) * (.92 + .16 * ruidoV(xz * .09)), liso = 0., piche = 0.;
+    vec3 a = mix(vec3(.97, 1., 1.03), vec3(1.04, 1., .93), velho) * base;
     if (t != 1) {
-      float nf = max(float(fl & 7), 1.), util = meia * 2. / nf, q = fract((u + meia) / util) - .5, trilha = exp(-pow((abs(q) * util - .82) / .34, 2.));
-      a *= 1. + .16 * trilha * velho - .22 * exp(-pow(q * util / .3, 2.)) * (.5 + .5 * ruidoV(vec2(v * .05, 3.)));
-      m.rug -= .1 * trilha;
+      float nf = max(float(fl & 7), 1.), util = meia * 2. / nf, k = floor((u + meia) / util), q = (u + meia) / util - k - .5, larga = min(util * .25, .82);
+      float trilha = exp(-pow((abs(q) * util - larga) / .3, 2.)), risco = ruidoV(vec2(v * .06, u * 3.1)) * .6 + ruidoV(vec2(v * .21, u * 8.)) * .4;
+      // roda de carro lustra a massa velha e emborracha a nova. o cárter pinga no meio
+      a *= 1. + (.2 * velho - .1) * trilha - .3 * exp(-pow(q * util / .32, 2.)) * smoothstep(.3, .75, risco);
+      a *= .93 + .14 * risco;
+      liso = trilha;
+      float cruz = smoothstep(26., 5., min(vD.x, vD.y));
+      a *= 1. - .34 * cruz * trilha * smoothstep(.25, .7, risco);
+#ifndef SOMBRA_LEVE
+      if (perto > 0.) {
+        // freada antiga: cada 37 m tem um susto guardado
+        float fk = floor(v / 37.), fh = acaso1(fk * 3.1 + float(classe) + 2.), fv = v - fk * 37. - 5., fc = 6. + 14. * fract(fh * 17.);
+        if (fh > .7) a *= 1. - .5 * perto * smoothstep(.1, .05, abs(abs(u - (floor(fract(fh * 7.) * nf) + .5) * util + meia - fv * .03 * (fract(fh * 31.) - .5)) - .72)) * smoothstep(0., .8, fv) * smoothstep(fc, fc * .4, fv) * (.6 + .4 * d.x);
+        // minhoca de piche: emenda de faixa e trinca atravessada que o DER selou
+        float lk = floor(v / 9.5), lh = acaso1(lk * 1.7 + float(classe)), aa = max(fw.x, fw.y);
+        float atrav = abs(v - (lk + .5) * 9.5 - (ruidoV(vec2(u * .8, lk * 5.)) - .5) * 2.2 - (ruidoV(vec2(u * 3.7, lk)) - .5) * .3) + step(velho * .5, lh) * 9.;
+        float emenda = abs(abs(u) - (nf > 1.5 ? meia - util : 0.) - .2 - (ruidoV(vec2(v * .3, 7.)) - .5) * .4 - (ruidoV(vec2(v * 2.1, 3.)) - .5) * .09) + step(ruidoV(vec2(v * .037, 11.)) + velho * .15, .52) * 9.;
+        piche = smoothstep(.034 + aa, .018, min(atrav, emenda)) * min(.05 / max(aa, .05), 1.);
+      }
+#endif
       vec2 cel = vec2(floor(v / 23.), floor(u / 2.3)), h = acaso2(cel + float(classe) * 3.7);
       if (h.x > .87 && perto > 0.) {
         vec2 q2 = abs(vec2(fract(v / 23.) * 23. - 4. - h.y * 12., fract(u / 2.3) * 2.3 - 1.15)), c2 = vec2(1. + h.y * 2.5, .5 + h.y * .5);
-        float s = max(q2.x - c2.x, q2.y - c2.y), dentro = smoothstep(.02, -.02, s);
-        a = mix(a, a * (h.y > .5 ? .62 : 1.28), dentro * perto);
-        a *= 1. - .5 * smoothstep(.05, .0, abs(s)) * perto;
+        float s = max(q2.x - c2.x, q2.y - c2.y) + (ruidoV(xz * 5.) - .5) * .06, dentro = smoothstep(.02, -.02, s);
+        a = mix(a, a * (h.y > .5 ? .62 : 1.22), dentro * perto);
+        piche = max(piche * (1. - dentro), smoothstep(.05, .015, abs(s)) * perto);
+        velho *= 1. - dentro;
       }
       // sarjeta de concreto e a sujeirinha que junta nela
       if ((fl & 16) != 0 && (fl & 64) == 0 && classe > 0) {
@@ -107,11 +127,24 @@ void main() {
         float r = length(c3), tampa = smoothstep(.33, .31, r) * perto;
         a = mix(a, vec3(.055, .05, .046) * (.8 + .5 * step(.5, fract((c3.x + c3.y) * 9.))), tampa);
         a *= 1. - .5 * smoothstep(.03, 0., abs(r - .34)) * perto;
+        piche *= 1. - max(sj, tampa);
       } else a = mix(a, macro.rgb * .5, smoothstep(meia - .5, meia, abs(u)) * ruidoV(xz * 1.9) * .6);
+      areia = pele.g * mix(.35, 1.15, smoothstep(meia - 1.7, meia - .05, abs(u)));
+    } else areia = pele.g * .5;
+#ifndef SOMBRA_LEVE
+    float cansou = smoothstep(.6, .74, ruidoV(xz * .05 + 40.)) * velho * smoothstep(60., 25., dist);
+    if (cansou > .01) {
+      vec2 w = xz + .16 * vec2(ruidoV(xz * 2.6), ruidoV(xz * 2.6 + 9.));
+      float r = min(racha(w * 2.6), racha(w * 6.1) + .06), f = smoothstep(.06, .015, r) * cansou;
+      a *= 1. - .62 * f;
+      d.g *= 1. - .6 * f;
     }
-    a *= mix(1., d.x, perto * .9);
-    m.n = torce(n, d.zw * .55 * perto);
-    m.rug = clamp(m.rug + .06 - (d.x - 1.) * .2, .45, .95);
+#endif
+    a *= mix(1., d.x, perto * .95 + .05);
+    m.n = torce(n, d.zw * .6 * perto * (1. - piche));
+    m.rug = clamp(mix(.86, .74, velho) - .13 * liso - (d.x - 1.) * .2, .45, .95);
+    a = mix(a, vec3(.021, .021, .022), piche * .88);
+    m.rug = mix(m.rug, .58, piche);
     baixo = d.y;
     vec2 tt = t == 0 ? pintura(v, u, meia, fl, classe, fw) : vec2(0);
     if (t == 0 && classe > 1 && (fl & 16) != 0 && perto > 0.) {
@@ -174,6 +207,12 @@ void main() {
       a = mix(a, vec3(.5, .3, .05) * (.8 + .3 * smoothstep(.3, .2, length(b)) * smoothstep(20., 8., dist)), f * step(.35, acaso1(q * .37 + 9.)) * .85);
     }
     a = mix(a, macro.rgb * .6, smoothstep(.55, .95, ruidoV(xz * .8) * .7 + u / meia * .3) * .4);
+    if (!lateral && perto > 0.) {
+      vec2 g = xz * 1.4, gc = floor(g), gh = acaso2(gc + 3.);
+      a *= 1. - .45 * smoothstep(.055, .03, length(g - gc - .15 - .7 * gh)) * step(.72, gh.x) * smoothstep(40., 12., dist); // chiclete. todo mundo já pisou
+      a *= 1. - .16 * smoothstep(.5, .8, ruidoV(xz * .27 + 5.));
+    }
+    if (!lateral) areia = pele.g * 1.05;
     m.cor = a;
     m.n = torce(n, d.zw * .7 * perto);
     m.rug = .82;
@@ -185,6 +224,7 @@ void main() {
     a *= 1. - .35 * smoothstep(.04, 0., abs(fract(v) - .5) * .5) * perto;
     a = mix(a, vec3(.12, .095, .07), smoothstep(.1, .0, u) * .6);
     m.cor = a;
+    areia = pele.g * .8 * smoothstep(.3, .05, u);
     plano = .7;
   } else if (t == 4) {
     vec4 d = detalhe(xz * .25, 4.);
@@ -194,11 +234,15 @@ void main() {
     m.rug = .93;
     baixo = d.y;
   } else if (t == 5) {
-    vec4 d = detalhe(xz * .5, 6.);
-    m.cor = mix(vec3(.075, .105, .032), macro.rgb * .55, .4) * mix(1., d.x, perto) * (.8 + .4 * ruidoV(xz * .3));
-    m.n = torce(n, d.zw * perto);
-    m.oc *= .75 + .25 * d.y;
+    vec4 d = detalhe(xz * .5, 6.), d2 = detalhe(mat2(.8, .6, -.6, .8) * xz * .19, 6.);
+    float seca = smoothstep(.35, .75, ruidoV(xz * .23) * .6 + ruidoV(xz * 1.1) * .4), pelada = smoothstep(.66, .74, ruidoV(xz * .6 + 20.) * .7 + ruidoV(xz * 4.) * .3 + pele.g * .16 - d.g * .1);
+    vec3 a = mix(vec3(.06, .098, .026), vec3(.17, .152, .066), seca * .8) * mix(1., d.x * d2.x, perto);
+    a = mix(a, vec3(.2, .155, .105) * mix(1., detalhe(xz * .25, 4.).x, perto), pelada);
+    m.cor = a * (.8 + .4 * ruidoV(xz * .3));
+    m.n = torce(n, (d.zw + d2.zw * .6) * perto * (1.3 - pelada * .7));
+    m.oc *= mix(1., .55 + .45 * d.y, perto * (1. - pelada));
     m.rug = .95;
+    baixo = d.y;
     plano = .3;
   } else {
     vec4 d = detalhe(deita * .25, 13.);
@@ -207,6 +251,13 @@ void main() {
     m.rug = .85;
     plano = n.y > .5 ? 1. : .3;
     if (t == 7 && n.y < -.3) m.oc *= .4;
+  }
+  if (areia > .02) {
+    vec4 g = detalhe(xz * .25, 5.);
+    float cobre = areiaSolta(xz, areia, baixo) * smoothstep(120., 60., dist);
+    m.cor = mix(m.cor, vec3(.47, .385, .275) * mix(1., g.x, perto), cobre);
+    m.rug = mix(m.rug, .93, cobre);
+    m.n = normalize(mix(m.n, torce(n, g.zw * .5 * perto), cobre));
   }
   molhar(m, xz, poros, baixo, plano * smoothstep(.75, .95, n.y + (plano < 1. ? .3 : 0.)));
   float sol = sombraMapa(vP, n) * sombraNuvem(vP);

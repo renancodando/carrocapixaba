@@ -6,21 +6,22 @@ uniform sampler2D tBrilho;
 uniform sampler2D tProf;
 uniform sampler2D tCena;
 uniform vec4 uTx;     // 1/saída, nitidez, força do brilho
+uniform sampler2D tLocal;
 uniform float uSomaBrilho;
+uniform vec2 uLocal;    // 1/soma do borrão, luz média da foto
 uniform vec4 uLente;  // água na lente, obturador, vinheta, preto (fade)
 uniform mat4 uObj[6];
 in vec2 vUV;
 out vec4 cor;
-vec3 agx(vec3 v) {
-  v = mat3(.842479062253094, .0423282422610123, .0423756549057051, .0784335999999992, .878468636469772, .0784336, .0792237451477643, .0791661274605434, .879142973793104) * v;
-  v = (clamp(log2(max(v, 1e-10)), -12.47393, 4.026069) + 12.47393) / 16.5;
-  vec3 x2 = v * v, x4 = x2 * x2;
-  v = 15.5 * x4 * x2 - 40.14 * x4 * v + 31.96 * x4 - 6.868 * x2 * v + .4298 * x2 + .1191 * v - .00232;
-  // olhar de câmera boa: contraste no lugar e cor viva, sem virar filtro de rede social
-  v = pow(max(v, 0.), vec3(1.26));
-  float l = dot(v, vec3(.2126, .7152, .0722));
-  v = l + 1.3 * (v - l);
-  return mat3(1.19687900512017, -.0528968517574562, -.0529716355144438, -.0980208811401368, 1.15190312990417, -.0980434501171241, -.0990297440797205, -.0989611768448433, 1.15107367264116) * v;
+// curva do Gran Turismo (Uchimura): pé firme, meio reto, ombro macio. o AgX daqui deixava tudo com cara de dia nublado
+vec3 revelar(vec3 x) {
+  const float m = .22, s0 = .22 + .78 * .4, c2 = 1. / (1. - s0);
+  float topo = max(x.r, max(x.g, x.b));
+  x = mix(x, vec3(topo), .7 * smoothstep(1.6, 12., topo)); // luz muito forte estoura pro branco, não pra cor pura
+  vec3 w0 = 1. - smoothstep(0., m, x), w2 = step(s0, x);
+  vec3 y = m * pow(max(x, 1e-6) / m, vec3(1.2)) * w0 + x * (1. - w0 - w2) + (1. - (1. - s0) * exp(-c2 * (x - s0))) * w2;
+  y = clamp(y, 0., 1.);
+  return mix(y * 12.92, 1.055 * pow(y, vec3(1. / 2.4)) - .055, step(.0031308, y));
 }
 vec3 gota(vec2 uv, float esc, float t) {
   vec2 a = vec2(uv.x * uTx.y / uTx.x, uv.y) * esc, id = floor(a);
@@ -75,7 +76,13 @@ void main() {
   c = mix(c, l * vec3(.72, .92, 1.28), uNoite * .55 * smoothstep(.05, .0, l));
   vec2 q = vUV - .5;
   c *= mix(1., smoothstep(.95, .25, length(q * vec2(1., .82))), uLente.z);
-  vec3 s = agx(c);
+  // exposição por região, igual celular faz: segura o céu e abre a sombra sem lavar a foto
+  float ali = dot(textureLod(tLocal, uv, 0.).rgb, vec3(.2126, .7152, .0722)) * uLocal.x;
+  c *= pow(clamp(ali / uLocal.y, .06, 16.), -.3);
+  l = dot(c, vec3(.2126, .7152, .0722));
+  // cor já berrante (pôr do sol, lanterna) não precisa de empurrão, senão vira filtro de rede social
+  float viva = (max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b))) / max(max(c.r, max(c.g, c.b)), 1e-4);
+  vec3 s = revelar(max(l + mix(1.16, .8, smoothstep(.45, .95, viva)) * (c - l), 0.) * vec3(.764, .752, .74));
   s += (acaso(gl_FragCoord.xy + mod(uQuadroN, 61.) * 7.3) - .5) * mix(.006, .02, uNoite);
   cor = vec4(clamp(s, 0., 1.) * (1. - uLente.w), 1.);
 }

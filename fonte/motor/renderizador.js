@@ -197,7 +197,8 @@ export class Renderizador {
     const f = p.final.usar(), soma = Array.from({ length: n }, (_, k) => 0.9 ** k).reduce((a, b) => a + b, 0);
     f.tex('tImagem', this.hist[i]).tex('tBrilho', this.bri[0].t).tex('tProf', this.prof[i]).tex('tCena', this.cor).m4('uObj', this.objetos);
     f.v4('uTx', 1 / this.larg, 1 / this.alt, 0.16 + 0.12 * (1 - this.cl / this.larg), 0.045 + 0.05 * (ceu.noite ? 1 : 0)).v4('uLente', this.lente, this.obturador ?? 0.5, 0.42, this.preto);
-    f.f('uSomaBrilho', 1 / soma);
+    const q = Math.min(3, n - 1);
+    f.f('uSomaBrilho', 1 / soma).tex('tLocal', this.bri[q].t).v2('uLocal', 0.1 / (1 - 0.9 ** (n - q)), Math.max((ceu.imagem ?? 0.27 / ceu.expo) * ceu.expo, 0.004));
     telaCheia();
   }
 }

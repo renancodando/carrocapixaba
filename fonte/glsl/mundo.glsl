@@ -5,10 +5,34 @@ uniform sampler2D tLuz;
 uniform sampler2D tAltura;
 uniform highp sampler2D tPiso;
 uniform sampler2DArray tDetalhe;
+#ifdef SSR
+#define VIES -.6
+#else
+#define VIES -.25
+#endif
 vec2 atlas(vec2 xz) { return (xz + uAtlas.xy) * uAtlas.z; }
 vec3 torce(vec3 n, vec2 d) { return normalize(vec3(n.x + d.x, n.y, n.z + d.y)); }
 // r = luz (média .5), g = altura, ba = normal
-vec4 detalhe(vec2 uv, float camada) { vec4 d = texture(tDetalhe, vec3(uv, camada)); return vec4(d.r * 2., d.g, d.ba * 2. - 1.); }
+vec4 detalhe(vec2 uv, float camada) { vec4 d = texture(tDetalhe, vec3(uv, camada), VIES); return vec4(d.r * 2., d.g, d.ba * 2. - 1.); }
+// mesma coisa sem a mancha grande da foto: ladrilho com nuvem repetida entrega o jogo na hora
+vec4 graudo(vec2 uv, float camada) { vec4 d = detalhe(uv, camada); d.r /= max(textureLod(tDetalhe, vec3(uv, camada), 5.6).r * 2., .3); return d; }
+// distância até a emenda entre cacos. asfalto cansado parte assim, tipo couro de jacaré
+float racha(vec2 p) {
+  vec2 c = floor(p), f = p - c;
+  float a = 9., b = 9.;
+  for (int k = 0; k < 9; k++) {
+    vec2 g = vec2(k % 3, k / 3) - 1., r = g + acaso2(c + g) * .9 + .05 - f;
+    float d = dot(r, r);
+    if (d < a) { b = a; a = d; } else b = min(b, d);
+  }
+  return sqrt(b) - sqrt(a);
+}
+// areia trazida pelo vento e pelo chinelo. x = quanto cobre
+float areiaSolta(vec2 xz, float perto, float baixo) {
+  float m = ruidoV(xz * .31) * .46 + ruidoV(xz * 1.3) * .26 + ruidoV(xz * 5.7) * .16 + ruidoV(xz * 23.) * .12 + (.5 - baixo) * .3;
+  float q = m - 1.02 + perto * .56;
+  return smoothstep(0., .3, q) * .8 + smoothstep(-.3, .1, q) * .16; // montinho + aquele véu fininho que range no chinelo
+}
 #ifdef SSR
 uniform sampler2D tAnterior;
 uniform sampler2D tProfAnterior;

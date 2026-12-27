@@ -45,7 +45,7 @@ export class Ceu {
       trans: criarAlvo({ cor: [this.trans] }), multi: criarAlvo({ cor: [this.multi] }), limpo: criarAlvo({ cor: [this.limpo] }), junto: criarAlvo({ cor: [this.junto] }), mini: criarAlvo({ cor: [this.junto], nivel: 4 }), miniLimpo: criarAlvo({ cor: [this.limpo], nivel: 5 }),
       sombra: criarAlvo({ cor: [this.sombra] }), nuvens: this.nuvens.map((t) => criarAlvo({ cor: [t] })), aereo: Array.from({ length: 24 }, (_, i) => criarAlvo({ cor: [this.aereo], camada: i })),
     };
-    this.p = Object.fromEntries(['trans', 'multi', 'ceu_limpo', 'aereo_fatia', 'nuvem_ruido', 'nuvens', 'nuvem_sombra', 'ceu_junto', 'ceu_tela', 'estrelas'].map((n) => [n, programa(n)]));
+    this.p = Object.fromEntries(['trans', 'multi', 'ceu_limpo', 'aereo_fatia', 'nuvem_ruido', 'nuvens', 'nuvem_sombra', 'ceu_junto', 'ceu_tela', 'estrelas'].map((n) => [n, programa(n, n === 'ceu_tela' ? { NUVEM_FINA: nivel.lente } : undefined)]));
     this.ar = [0.05, 1.2, 0.93, 0.8];
     this.arFeito = null;
     this.escala = 0;
@@ -155,7 +155,8 @@ export class Ceu {
     let k = pts[0][1];
     for (let i = 1; i < pts.length; i++) if (l > pts[i - 1][0]) k = misturar(pts[i - 1][1], pts[i][1], saturar((l - pts[i - 1][0]) / (pts[i][0] - pts[i - 1][0])));
     const base = (Math.PI / 10 ** l) * k, alvo = base * this.olho(base);
-    this.expo = this.expo ? Math.exp(aproximar(Math.log(this.expo), Math.log(alvo), 0.9, dt)) : alvo;
+    this.expo = this.expo ? Math.exp(aproximar(Math.log(this.expo), Math.log(alvo), this.corre > 0 ? 9 : 0.9, dt)) : alvo;
+    this.corre = Math.max((this.corre ?? 0) - dt, 0);
   }
 
   comuns(p) {
@@ -207,7 +208,7 @@ export class Ceu {
     usarAlvo(a);
     gl.enable(gl.SCISSOR_TEST);
     gl.scissor(this.coluna, 0, n, a.alt);
-    const p = this.p.nuvens.usar(), topo = [0, 1, 2].map((c) => (this.ceuMedio?.[c] ?? this.astro.nuvem[c] * 0.05 + this.brilhoNoite) * e), chaoL = [0, 1, 2].map((c) => ((this.chaoRad?.[c] ?? this.astro.direta[c] * 0.04) + this.clarao[c] * 4) * e);
+    const p = this.p.nuvens.usar(), topo = [0, 1, 2].map((c) => (this.ceuMedio?.[c] ?? this.astro.nuvem[c] * 0.05 + this.brilhoNoite) * e), chaoL = [0, 1, 2].map((c) => ((this.chaoRad?.[c] ?? this.astro.direta[c] * 0.04) + this.clarao[c] * 2.4) * e);
     amarrar(UNIDADES.tAereo, this.aereo);
     p.v4('uNuvA', f.nuv.base, f.nuv.esp, f.nuv.cob, f.nuv.ext).v4('uNuvB', f.vento[0], f.vento[1], f.vento[2], f.nuv.tipo).tex('tForma', this.forma).tex('tFino', this.fino);
     p.v4('uAstro', ...f.astro.dir, 1).v4('uSolNuv', ...f.astro.nuvem.map((c) => c * e), 0).v4('uCeuTopo', ...topo, 0).v4('uCeuChao', ...chaoL, 0);
@@ -365,23 +366,35 @@ export class Ceu {
     this.exposicao(this.medir(est.poste, est.acesas, est.frente), dt);
     gl.disable(gl.BLEND);
     gl.disable(gl.DEPTH_TEST);
-    const virou = this.escolherEscala() || eraNoite !== this.noite;
+    // hora ou clima trocado no menu: refaz tudo agora. esperar o conta-gotas dava 20:30 com céu de tarde
+    const pulou = (this.solFeito && ponto(this.astro.dir, this.solFeito) < 0.99994) || est.clima.pulo;
+    est.clima.pulo = false;
+    // duas voltas de nuvem: a primeira não pode herdar a claridade antiga, a segunda já se ilumina com o céu novo
+    if (pulou) Object.assign(this, { pressa: 2, fase: 'desenha', peso: 0, coluna: 0, corre: 1.6, chaoRad: null, ceuMedio: null });
+    const virou = this.escolherEscala() || eraNoite !== this.noite || pulou;
     if (virou || !this.arFeito || Math.abs(this.ar[0] / this.arFeito[0] - 1) > 0.04 || Math.abs(this.ar[1] - this.arFeito[1]) > 0.02) {
       this.fazerAr();
       this.fazerLimpo();
       this.fazerAereo(24);
     } else if (ponto(this.astro.dir, this.solFeito) < 0.9999995 && this.n % 90 === 0) this.fazerLimpo();
     else if (this.n % 2 === 0) this.fazerAereo(2);
+    let trocou = false;
     if (this.fase === 'troca') {
-      this.peso += dt / 3.5;
+      this.peso += this.pressa ? 1 : dt / 3.5;
       if (this.peso >= 1) {
         this.peso = 0;
         this.vez = 1 - this.vez;
         this.fase = 'desenha';
+        trocou = this.pressa > 0;
+        if (trocou) this.pressa--;
       }
-    } else this.fazerNuvem(est.cam, this.nivel.colunas);
-    if (this.n % 8 === 3 || virou) this.fazerJunto(est.cam);
-    if (this.n - this.sombraFoto.quando > 200) this.fazerSombra(est.cam);
+    } else this.fazerNuvem(est.cam, this.pressa ? this.nivel.nuvemL / 8 : this.nivel.colunas);
+    if (trocou || (!this.pressa && (this.n % 8 === 3 || virou))) {
+      if (trocou && this.cerca) { gl.deleteSync(this.cerca); this.cerca = null; }
+      this.fazerJunto(est.cam);
+      if (trocou) this.lerSH(true);
+    }
+    if (pulou || this.n - this.sombraFoto.quando > 200) this.fazerSombra(est.cam);
   }
 
   /** Preenche a parte do céu no bloco uniforme. */
@@ -410,7 +423,7 @@ export class Ceu {
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
     gl.depthMask(false);
-    const p = this.uniNuvem(this.p.ceu_tela.usar(), cam.pos).tex('tCeuLimpo', this.limpo).f('uFatorCeu', e / this.escala);
+    const p = this.uniNuvem(this.p.ceu_tela.usar(), cam.pos).tex('tCeuLimpo', this.limpo).f('uFatorCeu', e / this.escala).tex('tFino', this.fino).v2('uAncora', (cam.pos[0] / 1000 + this.vento[0]) % 100, (cam.pos[2] / 1000 + this.vento[1]) % 100);
     const T = transmitancia(Math.sin((Math.max(A.sol.el, -0.4) * Math.PI) / 180), 0.02, this.ar);
     p.v4('uDisco', ...A.sol.dir, Math.cos((A.sol.raio * Math.PI) / 180)).v4('uDiscoCor', ...SOL_FORA.map((c, i) => Math.min(c * T[i] * 14700 * e, 900 * (0.15 + 0.85 * T[i]))), 0);
     const Tl = transmitancia(Math.max(A.lua.dir[1], -0.01), 0.02, this.ar), noite = suavizar(6, -6, A.sol.el);

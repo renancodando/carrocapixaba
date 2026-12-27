@@ -21,11 +21,33 @@ uniform mat3 uGalaxia;
 uniform float uViaLactea;
 in vec2 vUV;
 out vec4 cor;
+#ifdef NUVEM_FINA
+uniform highp sampler3D tFino;
+uniform vec2 uAncora; // onde a câmera tá em relação à nuvem (km): o miolo do algodão não pode escorregar
+// a foto do céu tem 0,1 grau por pixel. aqui entra o rendado da borda, no tamanho certo pra cada distância
+vec4 nuvemNitida(vec3 d) {
+  float y = max(d.y, .0015), b = 6360. * y, c = -uMist.y * (12720. + uMist.y), t = max(-c / (b + sqrt(b * b - c)), .5);
+  float forca = smoothstep(48., 14., t);
+  if (forca < .01) return nuvemEm(d);
+  float l = log2(t), n = floor(l), f = l - n;
+  vec3 o = vec3(uAncora.x, 0., uAncora.y), a = (d * exp2(n) + o) * 1.7, e = (d * exp2(n + 1.) + o) * 1.7;
+  vec2 g = mix(textureLod(tFino, a, 0.).rg, textureLod(tFino, e, 0.).rg, f), h = mix(textureLod(tFino, a * 3.3 + .3, 0.).rg, textureLod(tFino, e * 3.3 + .3, 0.).rg, f);
+  vec2 w = (g - .62) + (h - .62) * .4;
+  vec3 lado = normalize(vec3(-d.z, 0, d.x)), cima = cross(lado, d);
+  vec4 r = nuvemEm(normalize(d + (lado * w.x + cima * w.y) * (.2 * forca / t)));
+  float k = 1. - r.a, borda = k * (1. - k) * 4., q = g.r * .6 + h.r * .4 - .6, m = clamp(k + q * borda * 1.4 * forca, 0., 1.);
+  r.rgb *= m / max(k, 1e-3) * (1. + q * .26 * k * forca);
+  r.a = 1. - m;
+  return r;
+}
+#else
+#define nuvemNitida nuvemEm
+#endif
 void main() {
   vec4 q = uInvVP * vec4(vUV * 2. - 1., 1., 1.);
   vec3 d = normalize(q.xyz / q.w);
   vec3 c = textureLod(tCeuLimpo, ceuUV(vec3(d.x, max(d.y, 0.), d.z)), 0.).rgb * uFatorCeu;
-  vec4 n = nuvemEm(d);
+  vec4 n = nuvemNitida(d);
   float limpo = smoothstep(.05, .9, n.a);
   if (uViaLactea > 0. && d.y > 0.) {
     vec3 g = uGalaxia * d;

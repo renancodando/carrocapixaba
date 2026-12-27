@@ -72,9 +72,29 @@ int modulo(int t, vec2 cel, float nc, float andares, bool frente, int est, float
 vec3 vizinhanca(vec3 r, float oc, vec3 ceu) {
   vec3 pra = normalize(vec3(-r.x, .1, -r.z)), l = vec3(.3, .28, .25) * (harmonico(pra) + uSolCor.rgb / PI * max(dot(pra, uSol.xyz), 0.) * .45);
   vec2 q = vec2(atan(r.x, r.z) * 9., r.y / max(length(r.xz), .05) * 11.);
-  l *= .55 + .45 * step(.3, fract(q.x)) * step(.35, fract(q.y));
+  vec2 w = fwidth(q) + .04, z = abs(fract(q) - vec2(.65, .67));
+  l *= .84 + .16 * smoothstep(.35 + w.x, .35 - w.x, z.x) * smoothstep(.33 + w.y, .33 - w.y, z.y);
   float h = (1. - oc) * 1.3 + .03 * sin(q.x * 1.7) + .05 * step(.5, fract(q.x * .21));
   return mix(l, ceu, smoothstep(h - .03, h + .03, r.y));
+}
+// raio contra a caixa da sala: olha pra dentro do cômodo de verdade em vez de colar adesivo preto no vidro
+vec3 comodo(vec3 r, vec3 o, vec3 cx, vec2 h, bool loja, out float fundo) {
+  r += sign(r) * 1e-4;
+  vec3 k = (step(0., r) * cx - o) / r;
+  float a = min(k.x, min(k.y, k.z));
+  vec3 q = o + r * a, tom = mix(vec3(.5, .46, .4), vec3(.34, .4, .42), h.x) * (.7 + .5 * h.y);
+  fundo = q.z;
+  if (a == k.y) return r.y > 0. ? vec3(.6) : mix(vec3(.2, .12, .07), vec3(.36, .34, .31), step(.5, h.y)) * (.85 + .15 * step(.5, fract(q.x * 1.6)));
+  if (a == k.x) { q.xz = q.zx; h = h.yx; }
+  if (loja) { // prateleira cheia de coisa colorida
+    vec2 g = vec2(q.x / .16, q.y / .42), c = floor(g), f = fract(g);
+    vec3 p = acaso3(c + floor(h.x * 91.)) * vec3(.62, .5, .42) + .05;
+    return q.y > 2.35 || q.y < .15 ? tom : mix(vec3(.16, .13, .1), p, step(.1, f.x) * step(f.x, .9) * step(.12, f.y) * step(f.y, .55 + .4 * acaso(c + 5.)));
+  }
+  vec2 m = vec2(q.x - cx.x * (.25 + .5 * h.x), q.y - 1.55);
+  if (abs(m.x) < .42 && abs(m.y) < .3) return acaso3(vec2(h.x * 77., h.y * 31.)) * .4 + .05; // quadro torto da sala
+  if (q.y < .85 && abs(q.x - cx.x * h.y) < .95) return mix(vec3(.13, .08, .05), vec3(.2, .22, .26), h.x); // sofá
+  return tom;
 }
 void main() {
   int t = vT.x;
@@ -118,7 +138,7 @@ void main() {
       a.rgb *= a.rgb;
     }
     vec3 parede = vCor;
-    vec4 d = detalhe(vUV * (t == 3 ? .333 : .8), t == 3 ? 13. : 12.);
+    vec4 d = graudo(vUV * (t == 3 ? .333 : .8), t == 3 ? 13. : 12.);
     vec2 nd = b.xy * 2. - 1.;
     nd *= step(.02, length(nd));
     if (tijolo) { // tijolo baiano sem reboco, com a massa escorrida e a viga de concreto no pé de cada andar
@@ -137,13 +157,13 @@ void main() {
         float some = smoothstep(.55, .12, max(fwidth(q.x), fwidth(q.y)));
         junta = smoothstep(.44, .48, max(w.x, w.y)) * some;
         vec2 h = acaso2(id + s);
-        parede *= mix(1., .92 + .16 * h.x * h.x, some);
+        parede *= mix(1., .965 + .07 * h.x * h.x, some);
         parede = mix(parede, parede * .72 + .03, junta);
-        nd += (h - .5) * .02 * some;
+        nd += (h - .5) * .014 * some;
         m.rug = mix(.34, .8, junta);
       } else {
-        parede *= mix(1., d.x, .22 * perto);
-        nd += d.zw * vec2(1, -1) * (t == 3 ? .12 : .05) * perto;
+        parede *= mix(1., d.x, .12 * perto);
+        nd += d.zw * vec2(1, -1) * (t == 3 ? .06 : .018) * perto;
       }
       // tinta queimada de sol e maresia escorrendo da platibanda e do peitoril. pouco, senão vira ruína
       float fio = smoothstep(.45, .95, ruidoV(vec2(vUV.x * 3.3, vUV.y * .11 + s)));
@@ -168,7 +188,18 @@ void main() {
       // luz de casa acesa: cada um com sua lâmpada
       float hl = acaso(cel * 1.37 + s * .021 + floor(uJanela.z)), liga = loja > .5 ? step(hl, uJanela.y) : step(hl, uJanela.x) * step(float(k), 14.5);
       vec3 tom = hj.x < .45 ? vec3(1., .69, .4) : hj.x < .8 ? vec3(1., .86, .68) : vec3(.8, .92, 1.);
-      emite = tom * liga * vidro * uEmissao * (loja > .5 ? 78. : 30. * (.3 + hj.y)) * mix(1., dobra * .6, cort * abre) * (.55 + .45 * smoothstep(0., .7, f.y));
+      float cortina = cort * abre * step(float(k), 10.5), acesa = liga * uEmissao * (loja > .5 ? 78. : 30. * (.3 + hj.y));
+      vec3 sala = vec3(1);
+      if (perto > 0. && k != 13) {
+        float fundo;
+        vec3 r = vec3(dot(v, tan), v.y, dot(v, -n));
+        sala = comodo(normalize(r), vec3(f * vec2(lc, pe), .02), vec3(lc, pe - .15, 3.2 + 2. * hj.x), acaso2(cel + s * .19), loja > .5, fundo);
+        // de dia o cômodo só tem a claridade que entra pela própria janela
+        emite = sala * (harmonico(n) * m.oc * .2 + uSolCor.rgb * max(dot(n, uSol.xyz), 0.) * .035) * exp(-fundo * .42) * (1. - cortina) * vidro * perto;
+        m.cor *= mix(1., cortina + (1. - cortina) * .25, perto * vidro);
+        sala = mix(vec3(1), sala * 2.1 * (.75 + .5 / (1. + fundo * fundo * .12)), perto);
+      }
+      emite += tom * acesa * vidro * mix(sala, vec3(dobra * .6), cortina) * mix(1., .55 + .45 * smoothstep(0., .7, f.y), 1. - perto);
     }
     if (loja > .5 && vUV.y / pe < 1. && f.y > .86 && k != 0) { // letreiro
       float q = floor(g.x / 2.), h = acaso(vec2(q, s));
@@ -188,7 +219,7 @@ void main() {
       m.cor = vUV.y > .32 ? vCor * .35 + .02 : vCor * .8;
       m.rug = .6;
     } else {
-      vec4 d = detalhe(vUV * .333, 12.);
+      vec4 d = graudo(vUV * .5, 12.);
       float ex = float(vT.y);
       bool portao = ex == floor(acaso1(s * .01) * 3.) && vD.z > 2.2;
       if (portao && vUV.x > .15 && vUV.x < vD.z - .15 && vUV.y < vD.w - .12) {
@@ -198,10 +229,10 @@ void main() {
         m.n = normalize(n + vec3(-n.z, 0., n.x) * (b.x * 2. - 1.) + vec3(0, 1, 0) * (b.y * 2. - 1.));
         m.rug = .55;
       } else {
-        m.cor *= mix(1., d.x, .4) * (.94 + .12 * ruidoV(vUV * .3 + s)) * (1. - vec3(.3, .33, .4) * smoothstep(.6, 0., vUV.y) * ruidoV(vUV * vec2(1.4, .7) + s));
+        m.cor *= mix(1., d.x, .22) * (.94 + .12 * ruidoV(vUV * .3 + s)) * (1. - vec3(.3, .33, .4) * smoothstep(.6, 0., vUV.y) * ruidoV(vUV * vec2(1.4, .7) + s));
         m.cor *= 1. - vec3(.3, .28, .33) * smoothstep(.5, .95, ruidoV(vec2(vUV.x * 3.4, vUV.y * .4 + s))) * smoothstep(1.1, 0., vD.w - vUV.y) * acaso1(s * .07);
         // pichação: tá em todo canto, fingir que não existe é que seria estranho
-        m.n = normalize(n + (vec3(-n.z, 0., n.x) * d.z - vec3(0, 1, 0) * d.w) * .14 * perto);
+        m.n = normalize(n + (vec3(-n.z, 0., n.x) * d.z - vec3(0, 1, 0) * d.w) * .05 * perto);
       }
     }
   } else {

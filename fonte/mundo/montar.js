@@ -4,7 +4,7 @@ import { Grade } from './grade.js';
 import { erros, indices, verticesTerreno, NOS } from './malha_terreno.js';
 import { malhaVias, detalhes, emVia, comCabeceiras } from './malha_vias.js';
 import { malhaPredios, alturaVizinha } from './malha_predios.js';
-import { plantar, postes, mapaLuz, mascaraRua } from './plantio.js';
+import { plantar, postes, mapaLuz, mapaAreia, mascaraRua } from './plantio.js';
 import { gradeVias, gradeParedes } from './colisao.js';
 
 const lazer = (b, nome, f) => (b[nome] ??= f(b)); // calcula na primeira vez que alguém pede
@@ -105,6 +105,8 @@ export async function montar(bx, by, pegar, pintar) {
     lampadas = lampadas.concat(lazer(n, 'luzes', (q) => postes(q, lazer(q, 'vias', vias), null).l).map((p) => ({ ...p, lx: p.lx + dx * 1024, lz: p.lz - dy * 1024 })).filter((p) => p.lx > -40 && p.lx < 1064 && p.lz > -40 && p.lz < 1064));
   }
   const po = postes(b, vs, R), luz = mapaLuz(topo, L, FOLGA, po.l.concat(lampadas));
+  const areia = mapaAreia(em), pele = new Uint8Array(131072);
+  for (let k = 0; k < 65536; k++) { pele[k * 2] = luz.poste[k]; pele[k * 2 + 1] = areia[k]; }
   const plant = plantar(b, vs, R, casa.ocup, b.s.piso, z, po.l, rua);
   // fio de luz com barriga: guarda só as pontas, a curva é do shader
   const fios = new Float32Array((po.fios.length / 2) * 6);
@@ -115,7 +117,7 @@ export async function montar(bx, by, pegar, pintar) {
   const cor = await pintar(b.s.cor, luz.ceu);
   const chao = gradeVias([[via.malha.v, via.cru, via.col], ...(extra ? [[extra.malha.v, extra.cru, extra.col]] : [])]), muro = Float32Array.from([...casa.paredes, ...via.muros, ...(extra?.muros ?? [])]);
   return {
-    bx, by, min, max, terreno, alt: z, err, piso: b.s.piso.slice(), cor, luz: luz.poste,
+    bx, by, min, max, terreno, alt: z, err, piso: b.s.piso.slice(), cor, luz: pele,
     via: via.malha, casa: casa.malha, chao, muro: gradeParedes(muro, plant.troncos),
     postes: Float32Array.from(po.l.flatMap((p) => [p.x, p.y, p.z, p.giro, p.tipo, p.alt, p.braco, p.luz ? 1 : 0, p.trafo ? 1 : 0])), fios, arv: plant.arv, carros: plant.carros, sois: plant.sois, sinais: plant.sinais, miudos: casa.miudos,
     rede: empacotarRede(b.nomes, vs),

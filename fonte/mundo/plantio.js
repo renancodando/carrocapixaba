@@ -179,4 +179,21 @@ export function mapaLuz(topo, lado, folga, lampadas) {
   }
   return { poste, ceu };
 }
+
+/** Quão perto da areia da praia cada canto tá (255 = em cima, 0 = 48 m pra lá). É ela que invade calçada, guia e sarjeta. */
+export function mapaAreia(em) {
+  const F = 6, L = 128 + F * 2, d = new Uint8Array(L * L).fill(F + 1);
+  for (let j = 0; j < L; j++) for (let i = 0; i < L; i++) {
+    const x = i - F, z = j - F, dx = x < 0 ? -1 : x > 127 ? 1 : 0, dz = z < 0 ? -1 : z > 127 ? 1 : 0, b = em(dx, -dz);
+    if (b?.s.piso[(z - dz * 128) * 128 + x - dx * 128] === 1) d[j * L + i] = 0;
+  }
+  for (let j = 1; j < L; j++) for (let i = 1; i < L; i++) { const k = j * L + i; d[k] = Math.min(d[k], d[k - 1] + 1, d[k - L] + 1); }
+  for (let j = L - 2; j >= 0; j--) for (let i = L - 2; i >= 0; i--) { const k = j * L + i; d[k] = Math.min(d[k], d[k + 1] + 1, d[k + L] + 1); }
+  const r = new Uint8Array(256 * 256);
+  for (let j = 0; j < 256; j++) for (let i = 0; i < 256; i++) {
+    const u = (i - 0.5) / 2 + F, v = (j - 0.5) / 2 + F, a = Math.floor(u), c = Math.floor(v), f = u - a, g = v - c, k = c * L + a;
+    r[j * 256 + i] = 255 * Math.max(0, 1 - ((d[k] * (1 - f) + d[k + 1] * f) * (1 - g) + (d[k + L] * (1 - f) + d[k + L + 1] * f) * g) / F);
+  }
+  return r;
+}
 // RNCWEB

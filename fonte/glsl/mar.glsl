@@ -43,7 +43,9 @@ void main() {
   float ab = vM.y, alt = dist < 3000. ? textureLod(tAltura, uv + .5 / 1024., 0.).r : -14., nivel = vP.y + uAltCam, d = nivel - alt;
   if (d < 0.) discard;
   vec4 a = texture(tOnda, vec3(xz / 128., 0.)), b = texture(tOnda, vec3(mat2(.8, .6, -.6, .8) * xz / 11., 1.)), c2 = texture(tOnda, vec3(mat2(.6, -.8, .8, .6) * xz / 37., 1.));
-  float ferve = mix(.28, 1., ab), rasga = smoothstep(.05, .8, d);
+  // lufada de vento arrepia um pedaço e deixa o outro liso. de quebra some com o azulejo repetido
+  float lufada = ruidoV(xz * .0061 + uTempo * .004) * .6 + ruidoV(xz * .023 - uTempo * .011) * .4;
+  float ferve = mix(.28, 1., ab) * (.45 + 1.1 * lufada), rasga = smoothstep(.05, .8, d);
   vec2 sl = a.xy * ab * smoothstep(.2, 3., d) + (b.xy * .75 + c2.xy * 1.1) * ferve * rasga;
   // onda da praia de novo aqui, agora por pixel, pra dar a crista e a espuma no lugar certo
   float n = sin(dot(xz, vec2(.0061359, .0138058))) * .5 + sin(dot(xz, vec2(-.0099709, .0053689)) + 1.7) * .5;
@@ -68,20 +70,29 @@ void main() {
   agua += vec3(.02, .11, .085) * uSolCor.rgb * pow(max(dot(-v, uSol.xyz), 0.) * .5 + .5, 3.) * (max(a.z, 0.) * .25 * ab + crista * .5);
   vec3 r = reflect(-v, nor);
   r.y = abs(r.y);
-  vec3 refl = ceuReflexo(r, rug);
+  vec3 refl = ceuReflexo(r, max(rug, .21));
 #ifdef SSR
   if (dist < 1500.) { vec4 e = espelho(vP, normalize(vec3(r.x, r.y + .02, r.z))); refl = mix(refl, e.rgb, e.a * .85); }
 #endif
   vec3 h = normalize(v + uSol.xyz);
   float al = max(rug * rug, .003), nh = max(dot(nor, h), 0.), sol = sombraNuvem(vP) * (dist < uSombraLim.z ? sombraMapa(vP, vec3(0, 1, 0)) : 1.);
-  vec3 col = agua * (1. - F) + refl * F + uSolCor.rgb * sol * min(ggx(nh, al * al), 220.) * visib(max(dot(nor, uSol.xyz), 0.), nv, al) * (.02 + .98 * pow(1. - max(dot(v, h), 0.), 5.)) * max(dot(nor, uSol.xyz), 0.);
-  // espuma: carneirinho lá fora, rolo na quebra e renda no raso
-  float renda = ruidoV(xz * .9 + n) * .5 + ruidoV(xz * 2.7 - uTempo * .15) * .3 + ruidoV(xz * 8.3) * .2;
-  float rolo = quebra * smoothstep(.0, .03, f) * smoothstep(.95, .02, f) * smoothstep(.18 + .75 * f, .5 + .5 * f, renda + .3 * (1. - f));
-  float carneiro = smoothstep(.62, .95, vM.z * 1.15 + renda * .45 + uMar.y * .018 - .22) * smoothstep(5.5, 11., uMar.y) * ab * (1. - longe * .7);
-  float beira = ab * smoothstep(.22, .02, d) * smoothstep(.3, .6, renda + .15) * .8 + smoothstep(.09, .0, abs(d - .05)) * ab * .35 * renda;
-  float esp = clamp(rolo + carneiro * .8 + beira, 0., 1.);
-  vec3 branco = vec3(.78, .8, .8) * (amb + uSolCor.rgb / PI * max(uSol.y, 0.) * sol * .95 + uPoste.rgb * textureLod(tLuz, uv, 0.).r);
+  // cada cisco de água é um espelhinho que acerta o olho de vez em quando
+  float grude = exp2(floor(log2(max(dist * .0036, .03)))), pisca = acaso(floor(xz / grude) + floor(uTempo * 8. + acaso(floor(xz / grude)) * 8.) * 1.7);
+  float cisco = mix(1., smoothstep(.72, 1., pisca) * 7.1, smoothstep(12., 70., dist) * .85);
+  vec3 col = agua * (1. - F) + refl * F + uSolCor.rgb * sol * cisco * min(ggx(nh, al * al), 220.) * visib(max(dot(nor, uSol.xyz), 0.), nv, al) * (.02 + .98 * pow(1. - max(dot(v, h), 0.), 5.)) * max(dot(nor, uSol.xyz), 0.);
+  // espuma: rolo na quebra, renda que vai abrindo buraco conforme envelhece e a beiradinha que chia na areia
+  vec2 anda = xz + pra * (f * 1.6 - .8);
+  float miudo = smoothstep(170., 40., dist), bolha = ruidoV(anda * 13.) * .6 + ruidoV(anda * 31.) * .4, renda = .5;
+  if (miudo > 0.) {
+    vec2 mole = .9 * vec2(ruidoV(xz * .8 + uTempo * .11), ruidoV(xz * .8 - uTempo * .09 + 9.)) + .16 * vec2(ruidoV(anda * 4.1), ruidoV(anda * 4.1 + 7.));
+    float gordo = 1.05 + .8 * ruidoV(anda * .5 + 3.), t1 = 1. - racha(anda * .75 + mole) * gordo * 1.25, t2 = 1. - racha(anda * 2.3 + mole * 2.) * gordo * 1.15;
+    renda = clamp(max(t1, t2 * .84) * .76 + bolha * .3, 0., 1.);
+  }
+  renda = mix(.35 + .4 * ruidoV(xz * .9 + n), renda, miudo);
+  float viva = quebra * smoothstep(.0, .025, f) * mix(1.12, .05, pow(f, .62)), carneiro = smoothstep(.62, .95, vM.z * 1.15 + renda * .45 + uMar.y * .018 - .22) * smoothstep(5.5, 11., uMar.y) * ab * (1. - longe * .7);
+  float beira = ab * (smoothstep(.34, .03, d) * .55 + smoothstep(.07, .0, abs(d - .045)) * .45);
+  float quanto = clamp(max(viva, beira), 0., 1.), esp = clamp(smoothstep(1. - quanto, 1.32 - quanto, renda) * smoothstep(0., .08, quanto) + carneiro * .8, 0., 1.);
+  vec3 branco = vec3(.8, .82, .82) * (.62 + .38 * mix(1., renda * .6 + bolha * .5, miudo)) * (amb + uSolCor.rgb / PI * max(uSol.y, 0.) * sol * .95 + uPoste.rgb * textureLod(tLuz, uv, 0.).r);
   col = mix(col, branco, esp);
   float cobre = max(smoothstep(.0, .16, d), esp * smoothstep(0., .04, d));
   vec3 nb = neblina(col, vP);

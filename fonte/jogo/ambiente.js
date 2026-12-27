@@ -34,6 +34,7 @@ export class Ambiente {
     if (hora != null) { let d = hora - horaLocal(Date.now()); if (d < -12) d += 24; if (d > 12) d -= 24; this.desvio = d * 3600000; }
     this.clima.manual = clima ? CLIMAS[clima] : null;
     if (clima) { const c = CLIMAS[clima]; this.clima.molhado = saturar(c.chuva * 2); this.clima.poca = saturar(c.chuva / 7); Object.assign(this.clima.v, c); } else if (this.eraManual) { Object.assign(this.clima.v, this.clima.alvo, { mare: this.clima.alvo.mare ?? 0 }); this.clima.molhado = saturar((this.clima.alvo.chuvaAntes + this.clima.alvo.chuva) / 0.8); }
+    this.clima.v.pulo = true;
     this.eraManual = !!clima;
     this.tAstro = 0;
   }

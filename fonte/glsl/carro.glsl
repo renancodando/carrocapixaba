@@ -98,7 +98,7 @@ vec3 brilhoSol(vec3 n, vec3 v, float rug, vec3 f0) {
 }
 // luz direta e ambiente em cima de uma cor fosca
 vec3 fosco(vec3 c, vec3 n, float oc) {
-  vec3 r = c * (uSolCor.rgb * (max(dot(n, uSol.xyz), 0.) * gSol / PI) + harmonico(n) * oc) + farol(vP, n, c);
+  vec3 r = c * (uSolCor.rgb * (max(dot(n, uSol.xyz), 0.) * gSol / PI) + harmonico(n) * oc + uChao.rgb * (1. - oc) * .3) + farol(vP, n, c);
 #ifdef HEROI
   for (int i = 0; i < 8; i++) {
     vec3 l = uLampadas[i].xyz - vP;
@@ -164,7 +164,16 @@ vec3 pintura(vec4 tinta, vec3 n, vec3 v, float oc, float suj) {
   }
   vec3 f0 = c * met * .85;
   vec3 b = fosco(c * (1. - met * .72), n, oc) + entorno(reflect(-v, nf), .5) * envBRDF(f0, .45, nv) * oc + brilhoSol(nf, v, .42, f0) * met + lampadas(nf, v, .4, f0);
-  vec3 r = envernizar(b, n, v, oc, .015 + lama * .4, 1. - lama * .85);
+#ifdef HEROI
+  // casca de laranja: pintura de verdade nunca é espelho perfeito, e pó de estrada assenta no que é deitado
+  vec3 nc = normalize(n + (vec3(ruidoV(vL.zy * 210. + vL.x * 90.), ruidoV(vL.xz * 210.), ruidoV(vL.xy * 210. + 7.)) - .5) * .009 * smoothstep(7., 2., d));
+  float po = suj * .35 + .05 * smoothstep(.4, .95, n.y) * (.5 + .5 * ruidoV(vL.xz * 14.)) * (1. - uMolhado);
+#else
+  vec3 nc = n;
+  float po = suj * .3;
+#endif
+  b = mix(b, fosco(vec3(.3, .26, .21), n, oc), po * .5);
+  vec3 r = envernizar(b, nc, v, oc, .012 + lama * .4 + po * .12, 1. - lama * .85);
   return mix(r, fosco(vec3(.21, .15, .095), n, oc), min(lama, .92));
 }
 void main() {

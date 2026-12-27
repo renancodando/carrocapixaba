@@ -28,7 +28,9 @@ void main() {
   float alt = textureLod(tAltura, uv + .5 / 1024., 0.).r, perto = smoothstep(260., 60., dist);
   // a borda entre dois pisos é torta de propósito. quadradinho de 8 m ninguém merece
   vec2 torto = vec2(ruidoV(xz * .33) + ruidoV(xz * 1.7) * .4, ruidoV(xz * .33 + 71.) + ruidoV(xz * 1.7 + 31.) * .4) - .7;
-  int k = int(textureLod(tPiso, uv + (torto * 9. + (grao(gl_FragCoord.xy + 5.588 * mod(uQuadroN, 8.)) - .5) * 1.6) * uAtlas.z, 0.).r * 255. + .5);
+  float fino = smoothstep(90., 30., dist);
+  if (fino > 0.) torto += fino * (vec2(ruidoV(xz * 6.3), ruidoV(xz * 6.3 + 17.)) * .17 + vec2(ruidoV(xz * 19.), ruidoV(xz * 19. + 5.)) * .1 - .135);
+  int k = int(textureLod(tPiso, uv + (torto * 9. + (grao(gl_FragCoord.xy + 5.588 * mod(uQuadroN, 8.)) - .5) * mix(1.6, .25, fino)) * uAtlas.z, 0.).r * 255. + .5);
   vec4 mt = MAT[min(k, 10)];
   Material m;
   m.oc = macro.a; m.f0 = .035; m.espelha = 0.;
@@ -39,6 +41,11 @@ void main() {
   if (k == 2 || k == 8) m.cor = mix(m.cor, lum * mix(vec3(.82, 1.12, .34), vec3(1.2, 1.08, .5), tufo * tufo), .62);
   else if (k == 3 || k == 4 || k == 9) m.cor = mix(m.cor, lum * vec3(.88, 1.1, .46), .45);
   else if (k == 7) m.cor = mix(m.cor, mix((lum * .55 + .085) * vec3(1.12, 1., .84), lum * vec3(.9, 1.1, .42), smoothstep(.52, .62, tufo)), .72);
+  // pasto e gramado: touceira viva, palha seca e terra batida aparecendo
+  if (k == 2 || k == 8 || k == 9) {
+    float seca = smoothstep(.45, .8, ruidoV(xz * .19 + 4.) * .6 + ruidoV(xz * .9) * .4);
+    m.cor = mix(m.cor, vec3(dot(m.cor, vec3(.4, .5, .1))) * vec3(1.5, 1.28, .62), seca * .5);
+  }
   if (k == 1) m.cor = mix(m.cor, vec3(.5, .42, .32) * dot(m.cor, vec3(.55, .6, .55)) * 1.35, .5);
   m.cor *= .9 + .2 * ruidoV(xz * .21) * perto + .1 * (1. - perto);
   m.rug = .92;
@@ -71,6 +78,7 @@ void main() {
     m.n = normalize(mix(m.n, n, lambe * .8));
     m.f0 = .025;
   }
+  if (k < 2) baixo = 3.; // areia bebe a chuva, não faz poça
   molhar(m, xz, k == 6 ? .5 : .8, baixo, smoothstep(.8, .97, n.y) * (k == 7 || k == 5 || k == 10 ? 1. : .55));
   float sol = sombraMapa(vP, n) * sombraNuvem(vP);
   vec3 c = acender(m, vP, sol, textureLod(tLuz, uv, 0.).r * 1.7);

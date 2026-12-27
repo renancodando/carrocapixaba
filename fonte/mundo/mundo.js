@@ -16,7 +16,7 @@ export class Mundo {
     this.nivel = nivel;
     const N = nivel.luzCor;
     this.tCor = criarTextura({ formato: 'SRGB8_ALPHA8', larg: 2048, alt: 2048, niveis: 9, borda: 'repete', aniso: nivel.aniso });
-    this.tLuz = criarTextura({ formato: 'R8', larg: 2048, alt: 2048, borda: 'repete' });
+    this.tLuz = criarTextura({ formato: 'RG8', larg: 2048, alt: 2048, borda: 'repete' });
     this.tAltura = criarTextura({ formato: 'R16F', larg: 1024, alt: 1024, borda: 'repete' });
     this.tPiso = criarTextura({ formato: 'R8', larg: 1024, alt: 1024, borda: 'repete', filtro: 'ponto' });
     recortar(this.tAltura, 0, 0, 0, 1024, 1024, new Float32Array(1024 * 1024).fill(FUNDO), gl.FLOAT);
