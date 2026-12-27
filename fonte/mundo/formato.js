@@ -43,6 +43,26 @@ export function alturas(s) {
   return a;
 }
 
+/** Relevo de longe: grade de alturas (diferença do vizinho da esquerda; a 1ª coluna, do de cima) e classe do chão de 4 em 4 bits. */
+export function relevoLonge(u) {
+  const v = new DataView(u.buffer, u.byteOffset), col = v.getUint16(0, true), lin = v.getUint16(2, true), esc = v.getUint16(4, true) / 100, n = col * lin, z = new Float32Array(n), c = new Uint8Array(n);
+  for (let j = 0, k = 0, ini = 0, q = 0; j < lin; j++) for (let i = 0; i < col; i++, k++) {
+    const d = ((u[8 + k] | (u[8 + n + k] << 8)) << 16) >> 16;
+    q = i ? q + d : (ini += d);
+    z[k] = q * esc;
+    c[k] = (u[8 + n * 2 + (k >> 1)] >> ((k & 1) * 4)) & 15;
+  }
+  return { col, lin, z, c };
+}
+
+export async function baixarGz(url) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`${url}: ${r.status}`);
+  const b = new Uint8Array(await r.arrayBuffer());
+  if (b[0] !== 0x1f || b[1] !== 0x8b) return b;
+  return new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+}
+
 /** Polilinhas com delta por elemento → Float32Array [x, z, x, z...] local do bloco (z=0 no norte). */
 function trilhas(bytes, contas, esc) {
   const d = juntar16(bytes), r = new Float32Array(d.length), ini = new Uint32Array(contas.length + 1);

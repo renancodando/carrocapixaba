@@ -1,6 +1,9 @@
 #incluir quadro
 // de noite a cidade é isso aqui: um pontinho por poste, a perder de vista
 layout(location = 0) in vec3 aP;
+#ifdef LONGE
+#incluir cheio
+#endif
 #ifdef CARRO
 layout(location = 1) in vec4 aC; // cor, candela
 out vec3 vCor;
@@ -22,6 +25,9 @@ void main() {
   // o ponto carrega o clarão junto: maresia espalha a luz em volta da lâmpada
   vK = clamp(150. / px, 2., 9.);
   gl_PointSize = px * vK;
+#ifdef LONGE
+  if (chegou(vP.xz)) vL = 0.;
+#endif
 #ifdef CARRO
   vCor = aC.rgb;
 #endif

@@ -15,6 +15,7 @@ void main() {
 void main() {}
 #else
 #incluir mundo
+#incluir mata
 in vec3 vP;
 in vec3 vN;
 out vec4 cor;
@@ -39,13 +40,18 @@ void main() {
   // ortofoto puxa tudo pro cinza azulado (neblina do avião). aqui o verde volta a ser verde
   float lum = dot(m.cor, vec3(.3, .55, .15)), tufo = ruidoV(xz * .12) * .6 + ruidoV(xz * .5) * .4;
   if (k == 2 || k == 8) m.cor = mix(m.cor, lum * mix(vec3(.82, 1.12, .34), vec3(1.2, 1.08, .5), tufo * tufo), .62);
-  else if (k == 3 || k == 4 || k == 9) m.cor = mix(m.cor, lum * vec3(.88, 1.1, .46), .45);
+  else if (k == 3 || k == 4 || k == 9) {
+    // do avião a copa tampa tudo e a foto sai preta. embaixo dela tem folha seca, capim e cipó
+    vec3 sub = mix(vec3(.098, .078, .044), vec3(.066, .098, .03), smoothstep(.34, .6, tufo + (k == 4 ? -.06 : .08)));
+    m.cor = mix(m.cor, sub * clamp(.72 + lum * 5., .8, 1.45), .78);
+  }
   else if (k == 7) m.cor = mix(m.cor, mix((lum * .55 + .085) * vec3(1.12, 1., .84), lum * vec3(.9, 1.1, .42), smoothstep(.52, .62, tufo)), .72);
   // pasto e gramado: touceira viva, palha seca e terra batida aparecendo
   if (k == 2 || k == 8 || k == 9) {
     float seca = smoothstep(.45, .8, ruidoV(xz * .19 + 4.) * .6 + ruidoV(xz * .9) * .4);
     m.cor = mix(m.cor, vec3(dot(m.cor, vec3(.4, .5, .1))) * vec3(1.5, 1.28, .62), seca * .5);
   }
+  if (k == 2 || k == 8) m.cor *= max(1., .062 / max(dot(m.cor, vec3(.3, .55, .15)), .012));
   if (k == 1) m.cor = mix(m.cor, vec3(.5, .42, .32) * dot(m.cor, vec3(.55, .6, .55)) * 1.35, .5);
   m.cor *= .9 + .2 * ruidoV(xz * .21) * perto + .1 * (1. - perto);
   m.rug = .92;
@@ -67,8 +73,11 @@ void main() {
     m.oc *= mix(1., .7 + .3 * smoothstep(.0, .5, d.y), perto);
     baixo = d.y;
   } else m.n = n;
+  // onde a árvore de verdade já parou de ser desenhada, o chão vira copa
+  float copa = (k == 4 ? 1. : k == 3 ? .6 : 0.) * smoothstep(ALCANCE * .62, ALCANCE * .95, dist) * (1. - ingreme * .7);
+  if (copa > 0.) { vec3 nc = n, a = mataLonge(xz, dist, nc); m.cor = mix(m.cor, a, copa); m.n = normalize(mix(m.n, nc, copa)); m.oc = mix(m.oc, 1., copa); }
   // mata não devolve sol igual parede: folha faz sombra em folha
-  if (k == 4 || k == 3 || k == 9) { m.oc *= .8; m.cor *= .82; }
+  if (k == 4 || k == 3 || k == 9) m.oc *= mix(.8, 1., copa);
   if (k == 2 || k == 8) m.cor *= .9;
   // areia onde a onda lambe fica escura e lisa
   float sobe = alt - uAtlas.w, lambe = smoothstep(uMar.x * .55 + .55, .1, sobe - .25 * ruidoV(xz * .05)) * step(sobe, 3.);

@@ -21,7 +21,7 @@ export class Mundo {
     this.tPiso = criarTextura({ formato: 'R8', larg: 1024, alt: 1024, borda: 'repete', filtro: 'ponto' });
     recortar(this.tAltura, 0, 0, 0, 1024, 1024, new Float32Array(1024 * 1024).fill(FUNDO), gl.FLOAT);
     this.mat = new Materiais(nivel);
-    const defs = { SSR: nivel.ssr, SOMBRA_LEVE: nivel.sombraLeve };
+    const defs = { SSR: nivel.ssr, SOMBRA_LEVE: nivel.sombraLeve, ALCANCE: nivel.alcanceArv.toFixed(1) };
     this.p = Object.fromEntries(['terreno', 'vias', 'predios'].flatMap((n) => [[n, programa(n, defs)], [`${n}_s`, programa(n, { PASSE_SOMBRA: true })]]));
     this.blocos = new Map();
     this.pedidos = new Map();
@@ -175,11 +175,20 @@ export class Mundo {
     return m;
   }
 
-  pedacos(malha, faixas, cortes, mascara) {
+  /** Das quadras que aparecem, só as que tão a menos de L metros. Quilômetro inteiro em detalhe fino por causa de uma esquina não dá. */
+  ate(b, m, pos, L) {
+    if (!m || this.distancia(b, pos) > L) return 0;
+    let r = 0;
+    for (let q = 0; q < 16; q++) if (m & (1 << q) && Math.hypot(Math.max(Math.abs(b.ox + (q & 3) * 256 + 128 - pos[0]) - 128, 0), Math.max(Math.abs(b.oz + (q >> 2) * 256 + 128 - pos[2]) - 128, 0)) < L) r |= 1 << q;
+    return r;
+  }
+
+  /** mascaras: uma por corte de detalhe. */
+  pedacos(malha, faixas, mascaras) {
     let ini = -1, fim = 0;
-    for (let c = 0; c < cortes; c++) for (let q = 0; q < 16; q++) {
+    for (let c = 0; c < mascaras.length; c++) for (let q = 0; q < 16; q++) {
       const a = faixas[c * 16 + q], b = faixas[c * 16 + q + 1];
-      if (a === b || !(mascara & (1 << q))) continue;
+      if (a === b || !(mascaras[c] & (1 << q))) continue;
       if (ini >= 0 && a === fim) { fim = b; continue; }
       if (ini >= 0) desenhar(malha, ini, fim - ini);
       ini = a;
@@ -212,11 +221,11 @@ export class Mundo {
     const p = cam.pos, L = [30, 150, 700][c], lista = [];
     for (const b of this.blocos.values()) if (this.distancia(b, p) < raio * 2) { const m = this.quadras(b, p, planos); if (m) lista.push({ b, m }); }
     const s = this.p.predios_s.usar();
-    for (const { b, m } of lista) if (b.casa) { s.v3('uBloco', b.ox - p[0], -p[1], b.oz - p[2]); this.pedacos(b.casa, b.fc, c === 2 ? 2 : 3, m); }
+    for (const { b, m } of lista) if (b.casa) { s.v3('uBloco', b.ox - p[0], -p[1], b.oz - p[2]); this.pedacos(b.casa, b.fc, c === 2 ? [m, m] : [m, m, m]); }
     if (c > 0) {
       const v = this.p.vias_s.usar();
       gl.disable(gl.CULL_FACE);
-      for (const { b, m } of lista) if (b.ponte) { v.v3('uBloco', b.ox - p[0], -p[1] - 0.05, b.oz - p[2]); this.pedacos(b.via, b.fv, 1, m); }
+      for (const { b, m } of lista) if (b.ponte) { v.v3('uBloco', b.ox - p[0], -p[1] - 0.05, b.oz - p[2]); this.pedacos(b.via, b.fv, [m]); }
       gl.enable(gl.CULL_FACE);
       const t = this.p.terreno_s.usar();
       for (const { b } of lista) { if (b.max - b.min < 18 && c < 2) continue; t.v3('uBloco', b.ox - p[0], -p[1] - 0.4, b.oz - p[2]); const [o, n] = b.nivelT[c]; desenhar(b.terreno, o, n); }
@@ -225,12 +234,12 @@ export class Mundo {
   }
 
   opaco(cam) {
-    const p = cam.pos;
+    const p = cam.pos, k = this.nivel.longe;
     this.amarrar();
     const v = this.p.vias.usar().tex('tPlacas', this.mat.placas);
-    for (const { b, d, m } of this.vis) if (b.via) { v.v3('uBloco', b.ox - p[0], -p[1], b.oz - p[2]); this.pedacos(b.via, b.fv, d < 260 ? 3 : d < 1400 ? 2 : 1, m); }
+    for (const { b, m } of this.vis) if (b.via) { v.v3('uBloco', b.ox - p[0], -p[1], b.oz - p[2]); this.pedacos(b.via, b.fv, [b.ponte ? m : this.ate(b, m, p, 1700 * k), this.ate(b, m, p, 620 * k), this.ate(b, m, p, 170 * k)]); }
     const c = this.p.predios.usar().tex('tFachada', this.mat.fachada).tex('tFachadaN', this.mat.fachadaN).tex('tPlacas', this.mat.placas).v4('uJanela', this.janela[0], this.janela[1], this.janela[2], this.detalhe);
-    for (const { b, d, m } of this.vis) if (b.casa) { c.v3('uBloco', b.ox - p[0], -p[1], b.oz - p[2]); this.pedacos(b.casa, b.fc, d < 420 ? 3 : d < 1700 ? 2 : 1, m); }
+    for (const { b, m } of this.vis) if (b.casa) { c.v3('uBloco', b.ox - p[0], -p[1], b.oz - p[2]); this.pedacos(b.casa, b.fc, [m, this.ate(b, m, p, 1700 * k), this.ate(b, m, p, 300 * k)]); }
     const t = this.p.terreno.usar();
     gl.enable(gl.POLYGON_OFFSET_FILL);
     for (const { b, d } of this.vis) {

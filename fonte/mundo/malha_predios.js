@@ -13,6 +13,9 @@ const TOLDOS = [[150, 28, 30], [24, 78, 120], [22, 96, 62], [206, 150, 40], [222
 const CASAS = [[238, 235, 226], [238, 235, 226], [240, 240, 238], [240, 240, 238], [230, 221, 203], [230, 221, 203], [218, 208, 190], [218, 208, 190], [204, 196, 184], [204, 196, 184], [228, 208, 168], [212, 184, 150], [190, 200, 196], [178, 196, 204], [216, 192, 174], [190, 116, 88], [168, 172, 166]];
 const TORRES = [[240, 239, 234], [240, 239, 234], [232, 227, 216], [232, 227, 216], [220, 211, 195], [208, 196, 176], [196, 190, 182], [178, 174, 168], [224, 214, 192], [160, 146, 130], [132, 128, 126], [214, 206, 200]];
 
+/** Quem quiser saber de cada prédio pronto (a silhueta de longe usa isso pra sair da msm cor) se pendura aqui. */
+export const olheiro = { predio: null };
+
 export function malhaPredios(b, pr, gs, H, rua, vs = []) {
   const m = new Montador(24, 9000), paredes = [], grupos = [[], [], []], tanques = [], miudos = [];
   const poe = (tipo, x, y, z, nx, nz, larg, prof, c, sem) => miudos.push(x, y, z, Math.atan2(nx, nz), larg, prof, tipo, c[0] * 65536 + c[1] * 256 + c[2], sem);
@@ -79,6 +82,7 @@ export function malhaPredios(b, pr, gs, H, rua, vs = []) {
     const obb = retangulo(xs, zs), barro = tel[0] > tel[2] * 1.12 && tel[0] > tel[1] * 1.05, inclina = (reto && obb.l > 2.4 && (t === 0 || t === 3 || t === 4) && (t !== 0 || barro || quiosque || rnd() < 0.55)) || t === 4;
     const platibanda = inclina ? 0 : t === 1 ? 1.1 : t === 0 ? 0.25 : 0.7;
     const estilo = quiosque ? 7 : t === 1 ? [0, 0, 1, 1, 1, 2, 2, 3, 4, 5, 5, 6, 7][(rnd() * 13) | 0] : 0, ex = (tijolo ? 1 : 0) | (estilo << 2), pe = Math.min(Math.round(h * 2), 255) / 2 / andares;
+    olheiro.predio?.(obb, zero, h + platibanda, cor);
     let ares = 14;
     for (let k = 0; k < n; k++) {
       const j = (k + 1) % n, dx = xs[j] - xs[k], dz = zs[j] - zs[k], L = Math.hypot(dx, dz) || 1, mx = (xs[k] + xs[j]) / 2, mz = (zs[k] + zs[j]) / 2;

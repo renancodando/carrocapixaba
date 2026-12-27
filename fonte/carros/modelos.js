@@ -71,7 +71,7 @@ export class Garagem {
     const pac = await abrirPacote(`${this.base}modelos/carros/${arq}.bin`), meta = JSON.parse(new TextDecoder().decode(pac.meta.bytes));
     const g = this.m.get(id) ?? { id, meta };
     for (const n of nomes) g[n] = montar(pac, n, meta);
-    if (g.c1 && !g.s1) { g.s1 = dividir(g.c1); g.sr = dividir(g.r1); }
+    if (g.c1 && !g.s1) { g.s1 = dividir(g.c1); g.sr = dividir(g.r1); g.s2 = dividir(g.c2); g.s3 = dividir(g.c3); }
     this.m.set(id, g);
     return g;
   }
