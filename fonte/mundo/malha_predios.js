@@ -3,14 +3,19 @@ import { Montador, triangular, porQuadra } from './montador.js';
 import { sorteador, semente2 } from '../base/matematica.js';
 import { emVia } from './malha_vias.js';
 
-export const P = { casa: 0, alto: 1, medio: 2, galpao: 3, igreja: 4, muro: 5, grade: 6, telha: 7, laje: 8, tanque: 9, metal: 10, reboco: 11 };
+export const P = { casa: 0, alto: 1, medio: 2, galpao: 3, igreja: 4, muro: 5, grade: 6, telha: 7, laje: 8, tanque: 9, metal: 10, reboco: 11, palha: 12 };
+// o que cada andar repete de janela em janela. a mesma tabela mora no predios.glsl: mexeu aqui, mexe lá
+export const PADROES = [[7, 1, 1, 7], [7, 1, 9], [8, 1, 9], [4, 1], [8, 8, 4, 4], [7, 7, 1, 9, 1], [4, 4, 9], [13]];
+export const MIUDO = { vidro: 0, alvenaria: 1, ar: 2, toldo: 3, beiral: 4, n: 9 };
+const TOLDOS = [[150, 28, 30], [24, 78, 120], [22, 96, 62], [206, 150, 40], [222, 218, 206], [70, 74, 80], [186, 84, 30]];
 
 // peso na repetição: litoral capixaba é branco, creme e cinza. cor viva é exceção, senão vira cenário de novela
 const CASAS = [[238, 235, 226], [238, 235, 226], [240, 240, 238], [240, 240, 238], [230, 221, 203], [230, 221, 203], [218, 208, 190], [218, 208, 190], [204, 196, 184], [204, 196, 184], [228, 208, 168], [212, 184, 150], [190, 200, 196], [178, 196, 204], [216, 192, 174], [190, 116, 88], [168, 172, 166]];
 const TORRES = [[240, 239, 234], [240, 239, 234], [232, 227, 216], [232, 227, 216], [220, 211, 195], [208, 196, 176], [196, 190, 182], [178, 174, 168], [224, 214, 192], [160, 146, 130], [132, 128, 126], [214, 206, 200]];
 
 export function malhaPredios(b, pr, gs, H, rua, vs = []) {
-  const m = new Montador(24, 9000), paredes = [], grupos = [[], [], []], tanques = [];
+  const m = new Montador(24, 9000), paredes = [], grupos = [[], [], []], tanques = [], miudos = [];
+  const poe = (tipo, x, y, z, nx, nz, larg, prof, c, sem) => miudos.push(x, y, z, Math.atan2(nx, nz), larg, prof, tipo, c[0] * 65536 + c[1] * 256 + c[2], sem);
   const ocup = new Uint8Array(512 * 512), topo = new Float32Array(256 * 256);
   const vert = (x, y, z, sem, nx, ny, nz, t, u, v, cor, and, larg, alt, ex) => {
     const k = m.novo(), o = k * 24, h = o / 2;
@@ -73,7 +78,8 @@ export function malhaPredios(b, pr, gs, H, rua, vs = []) {
     // telhado inclinado só qdo a planta é quase um retângulo; o resto vira laje, que aqui é o que mais tem mesmo
     const obb = retangulo(xs, zs), barro = tel[0] > tel[2] * 1.12 && tel[0] > tel[1] * 1.05, inclina = (reto && obb.l > 2.4 && (t === 0 || t === 3 || t === 4) && (t !== 0 || barro || quiosque || rnd() < 0.55)) || t === 4;
     const platibanda = inclina ? 0 : t === 1 ? 1.1 : t === 0 ? 0.25 : 0.7;
-    const ex = tijolo ? 1 : 0;
+    const estilo = quiosque ? 7 : t === 1 ? [0, 0, 1, 1, 1, 2, 2, 3, 4, 5, 5, 6, 7][(rnd() * 13) | 0] : 0, ex = (tijolo ? 1 : 0) | (estilo << 2), pe = Math.min(Math.round(h * 2), 255) / 2 / andares;
+    let ares = 14;
     for (let k = 0; k < n; k++) {
       const j = (k + 1) % n, dx = xs[j] - xs[k], dz = zs[j] - zs[k], L = Math.hypot(dx, dz) || 1, mx = (xs[k] + xs[j]) / 2, mz = (zs[k] + zs[j]) / 2;
       // fachada que olha pra rua ganha loja, portão e sacada. fundo de terreno não
@@ -81,11 +87,32 @@ export function malhaPredios(b, pr, gs, H, rua, vs = []) {
       for (const d of [4, 8, 12]) if (rua(mx - (dz / L) * d, mz + (dx / L) * d)) { frente = 2; break; }
       parede(xs[k], zs[k], xs[j], zs[j], base, alto + platibanda, zero, s, t, cor, andares, h, ex | frente);
       paredes.push(xs[k], zs[k], xs[j], zs[j], base, alto);
+      const nc = Math.max(1, Math.floor(L / 3.05 + 0.4)), lc = L / nc, ux = dx / L, uz = dz / L, em = (tipo, u, y, larg, prof, c) => poe(tipo, xs[k] + ux * u, y, zs[k] + uz * u, -uz, ux, larg, prof, c, s);
+      if (t === 1 && L > 1.5) {
+        const pad = PADROES[estilo], P = pad.length, claro = cor.map((c) => Math.min(255, Math.round(c * 0.4 + 146)));
+        if (frente && nc > 2) for (let c = 0; c < nc; c++) {
+          const tipo = pad[c % P];
+          if (tipo !== 7 && tipo !== 8) continue;
+          let f = c + 1;
+          while (f < nc && pad[f % P] === tipo && f - c < 3) f++;
+          for (let a = 1; a < andares; a++) em(tipo === 7 ? MIUDO.vidro : MIUDO.alvenaria, ((c + f) / 2) * lc, zero + a * pe, (f - c) * lc - 0.14, 1.25, tipo === 7 ? claro : cor);
+          c = f - 1;
+        }
+        if (estilo !== 7) for (let a = 1; a < andares; a++) for (let c = 0; c < nc && ares; c++) if (pad[c % P] < 7 && rnd() < (frente ? 0.03 : 0.09)) { ares--; em(MIUDO.ar, (c + 0.5) * lc + (rnd() < 0.5 ? -0.9 : 0.9) * Math.min(1, lc / 3), zero + a * pe + 0.3, 0.86, 0.34, [226, 226, 220]); }
+      } else if (t === 2 && L > 5) {
+        if (frente) for (let c = 0; c + 1 < nc; c += 2) if (rnd() < 0.42) em(MIUDO.toldo, (c + 1) * lc, zero + pe * 0.85, 2 * lc - 0.25, 0.95 + rnd() * 0.5, TOLDOS[(rnd() * TOLDOS.length) | 0]);
+        for (let a = 1; a < andares; a++) for (let c = 0; c < nc && ares; c++) if (rnd() < 0.1) { ares--; em(MIUDO.ar, (c + 0.5) * lc + 0.95, zero + a * pe + 0.35, 0.86, 0.34, [222, 222, 214]); }
+      }
     }
     if (inclina) {
-      const { cx: ox, cz: oz, ax, az, a: ca, l: cl } = obb, be = t === 3 ? 0.25 : quiosque ? 1.3 : 0.5, A = ca + be, B = cl + be, cai = t === 3 ? 0.14 : t === 4 ? 0.62 : barro ? 0.36 : 0.2, sobe = B * cai, y0 = alto - be * cai + 0.06, y1 = y0 + sobe, quatro = t === 0 && rnd() < 0.55, rec = quatro ? Math.min(B, A * 0.95) : 0, mat = t === 3 || !barro && t === 0 ? P.metal : P.telha;
+      const { cx: ox, cz: oz, ax, az, a: ca, l: cl } = obb, be = t === 3 ? 0.25 : quiosque ? 1.3 : 0.5, A = ca + be, B = cl + be, cai = t === 3 ? 0.14 : t === 4 ? 0.62 : barro ? 0.36 : 0.2, sobe = B * cai, y0 = alto - be * cai + 0.06, y1 = y0 + sobe, quatro = t === 0 && rnd() < 0.55, rec = quatro ? Math.min(B, A * 0.95) : 0, mat = quiosque && rnd() < 0.6 ? P.palha : t === 3 || !barro && t === 0 ? P.metal : P.telha;
       const W = (u, v, y) => [ox + ax * u - az * v, y, oz + az * u + ax * v];
-      const ct = mat === P.telha && !barro ? [150, 92, 66] : tel;
+      const ct = mat === P.palha ? [168, 138, 92] : mat === P.telha && !barro ? [150, 92, 66] : tel, forro = mat === P.palha ? [120, 88, 52] : rnd() < 0.45 ? [232, 229, 220] : [104, 68, 42];
+      for (const g of [1, -1]) {
+        const e = W(0, B * g, 0);
+        poe(MIUDO.beiral, e[0], y0, e[2], -az * g, ax * g, 2 * A, be, forro, s);
+        if (quatro) { const l = W(A * g, 0, 0); poe(MIUDO.beiral, l[0], y0, l[2], ax * g, az * g, 2 * B, be, forro, s); }
+      }
       plano([W(-A, B, y0), W(A, B, y0), W(A - rec, 0, y1), W(-A + rec, 0, y1)], s, mat, ct, 0, [ax, az]);
       plano([W(A, -B, y0), W(-A, -B, y0), W(-A + rec, 0, y1), W(A - rec, 0, y1)], s, mat, ct, 0, [-ax, -az]);
       if (quatro) {
@@ -134,7 +161,7 @@ export function malhaPredios(b, pr, gs, H, rua, vs = []) {
   grupos.forEach((g, c) => { for (const [x, y] of g) qual.fill(c, x / 3, y / 3); });
   const malha = m.fechar(), h16 = new Int16Array(malha.v);
   Object.assign(malha, porQuadra(malha.i, (k, p) => { p[0] = h16[k * 12] / 16; p[1] = h16[k * 12 + 2] / 16; }, (t) => qual[t], 3));
-  return { malha, paredes: Float32Array.from(paredes), topo, ocup };
+  return { malha, paredes: Float32Array.from(paredes), topo, ocup, miudos: Float32Array.from(miudos) };
 }
 
 /** Menor retângulo que abraça a planta, girando pelas arestas. */

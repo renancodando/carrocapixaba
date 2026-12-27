@@ -38,6 +38,22 @@ vec4 espelho(vec3 p, vec3 r) {
   }
   return vec4(0);
 }
+// sombra de contato: apalpa a profundidade do quadro passado em volta do ponto. sai de graça, sem passe nenhum a mais
+float contato(vec3 p, vec3 n) {
+  float d = length(p);
+  if (d > 80.) return 1.;
+  float R = mix(.5, 2.4, smoothstep(2., 50., d)), g = grao(gl_FragCoord.xy + 5.588 * mod(uQuadroN, 16.)), oc = 0.;
+  vec3 t = normalize(cross(n, vec3(.31, .27, .91))), b = cross(n, t);
+  for (int i = 0; i < 6; i++) {
+    float u = (float(i) + g) / 6., a = (float(i) + g) * 2.39996 * 2.61, l = R * (.25 + .75 * fract(u * 3.7 + g));
+    vec4 c = uVPant * vec4(p + ((t * cos(a) + b * sin(a)) * sqrt(u) + n * sqrt(1. - u * .92)) * l, 1.);
+    vec2 s = c.xy / c.w * .5 + .5;
+    if (c.w < .2 || s.x < 0. || s.y < 0. || s.x > 1. || s.y > 1.) continue;
+    float f = c.w - linear(textureLod(tProfAnterior, s, 0.).r);
+    oc += step(.015 + .004 * d, f) * smoothstep(R * 2.2, R * .8, f);
+  }
+  return 1. - oc / 6. * .9 * smoothstep(80., 55., d);
+}
 #endif
 struct Material { vec3 cor; vec3 n; float rug; float f0; float oc; float espelha; };
 vec2 aneis(vec2 m) {
@@ -65,6 +81,9 @@ void molhar(inout Material m, vec2 xz, float poros, float baixo, float plano) {
   m.espelha = max(poca, w * .55);
 }
 vec3 acender(Material m, vec3 p, float sol, float poste) {
+#ifdef SSR
+  m.oc *= contato(p, m.n);
+#endif
   vec3 c = iluminar(m.cor, m.n, p, m.rug, m.f0, Luzes(sol, m.oc, poste));
 #ifdef SSR
   if (m.espelha > .02 && dot(p, p) < 14400.) {

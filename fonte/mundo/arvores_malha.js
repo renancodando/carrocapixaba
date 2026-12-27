@@ -64,9 +64,11 @@ function esqueleto(c, ramos, grossura) {
 }
 
 /** Copa: um punhado de cartas com foto das folhas, todas encarando quem olha. O shader que vira elas. */
-export function deCopa(d, camada, { tronco = 0.2, esc = [1, 1, 1], qtd = 999, tam = 1, so = null } = {}) {
-  const c = new Copa(), rnd = sorteador(17), pos = (p) => p.map((v, e) => v * esc[e]);
+export function deCopa(d, camada, { tronco = 0.2, esc = [1, 1, 1], qtd = 999, tam = 1, so = null, densidade } = {}) {
+  const c = new Copa(), rnd = sorteador(17), lim = [0, 2].map((e) => d.cartas.reduce(([a, b], p) => [Math.min(a, p[e]), Math.max(b, p[e])], [9, -9])), cx = (lim[0][0] + lim[0][1]) / 2, cz = (lim[1][0] + lim[1][1]) / 2;
+  const pos = (p) => [(p[0] - cx) * esc[0], p[1] * esc[1], (p[2] - cz) * esc[2]];
   let cartas = d.cartas.slice(0, qtd).map(pos);
+  if (so) so = [...pos(so), so[3]];
   if (so) cartas = cartas.filter((p) => Math.hypot(p[0] - so[0], p[1] - so[1], p[2] - so[2]) < so[3]).map((p) => [p[0] - so[0], Math.max(p[1] - so[1] + so[3] * 0.45, 0.15), p[2] - so[2]]);
   if (tronco) esqueleto(c, d.ramos.map(pos).filter((r) => cartas.filter((p) => Math.hypot(p[0] - r[0], p[1] - r[1], p[2] - r[2]) < d.raio * 1.3).length > 3), tronco);
   const n = cartas.length, meio = [0, 1, 2].map((e) => cartas.reduce((t, p) => t + p[e], 0) / n), R = Math.max(...cartas.map((p) => Math.hypot(p[0] - meio[0], (p[1] - meio[1]) * 1.3, p[2] - meio[2]))) || 1;
@@ -74,7 +76,9 @@ export function deCopa(d, camada, { tronco = 0.2, esc = [1, 1, 1], qtd = 999, ta
     const f = [p[0] - meio[0], (p[1] - meio[1]) * 1.15 + R * 0.3, p[2] - meio[2]], dist = Math.hypot(p[0] - meio[0], (p[1] - meio[1]) * 1.3, p[2] - meio[2]) / R, cel = (rnd() * 4) | 0, r = d.raio * tam * (0.82 + rnd() * 0.4), g = (rnd() - 0.5) * 1.1, lado = rnd() < 0.5 ? -1 : 1, cg = Math.cos(g) * r, sg = Math.sin(g) * r;
     c.quad(...[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => c.por(p, f, [((cel % 2) + 0.5 + a * lado * 0.494) / 2, (Math.floor(cel / 2) + 0.5 - b * 0.494) / 2], 0.3 + dist * 0.7, camada, 0.4 + 0.42 * dist + 0.16 * (p[1] - meio[1]) / R, [a * cg - b * sg, a * sg + b * cg])));
   }
-  return c.fechar();
+  // elipsoide que abraça a copa: é ele que faz a conta da sombra lá dentro
+  const ys = cartas.map((p) => p[1]).sort((a, b) => a - b), rs = cartas.map((p) => Math.hypot(p[0], p[2])).sort((a, b) => a - b), y0 = ys[(n * 0.03) | 0] - d.raio * 0.35, y1 = ys[(n * 0.97) | 0] + d.raio * 0.45, rx = rs[(n * 0.93) | 0] + d.raio * 0.45;
+  return Object.assign(c.fechar(), { miolo: [0, (y0 + y1) / 2, 0, densidade ?? 2.4 / rx], copa: [rx, (y1 - y0) / 2] });
 }
 
 /** Coqueiro (ou palmeira): estipe curvo com anel de folha caída e copa em espiral áurea. */
@@ -97,65 +101,63 @@ export function palmeira({ alt, inclina, raio, folhas, compr, larg, semente, cam
   for (let f = 0; f < folhas; f++) {
     const k = f / (folhas - 1), az = f * 2.39996 + rnd() * 0.3, el = (1.32 - 1.95 * k ** 0.85) * arco + (rnd() - 0.5) * 0.16, L = compr * (0.72 + 0.34 * Math.sin((k * 0.8 + 0.2) * 3.0)) * (0.92 + rnd() * 0.16), SEG = 6, ca = Math.cos(az), sa = Math.sin(az), seca = k > 0.93 && !liso;
     let p = [T[0], T[1] - 0.12 + 0.2 * (1 - k), T[2]], ang = el, ante = null;
-    const queda = (0.17 + 0.1 * k + rnd() * 0.05) * (liso ? 1.35 : 1);
+    const queda = (0.17 + 0.1 * k + rnd() * 0.05) * (liso ? 1.35 : 1), torce = (rnd() - 0.5) * 0.7;
     for (let s = 0; s <= SEG; s++) {
-      const t = s / SEG, d = [Math.cos(ang) * ca, Math.sin(ang), Math.cos(ang) * sa], lado = [-sa, 0, ca], up = [-Math.sin(ang) * ca, Math.cos(ang), -Math.sin(ang) * sa], w = larg * (0.35 + 0.65 * Math.sin(Math.min(1, t * 1.25 + 0.18) * 2.6)), vv = 0.55 + 0.35 * t, cai = 0.45 + 0.4 * t + 0.3 * k;
-      const ao = 0.45 + 0.5 * t, u0 = seca ? 0.5 : 0, q = [-1, 0, 1].map((b) => c.por([0, 1, 2].map((e) => p[e] + lado[e] * w * b * Math.cos(cai) - (b ? up[e] * w * Math.sin(cai) * 0.8 : 0)), [0, 1, 2].map((e) => up[e] * 0.8 + lado[e] * b * 0.5 + (e === 1 ? 0.25 : 0)), [u0 + (0.5 + b * 0.485) * 0.485, 1 - t * 0.995], 0.5 + 0.5 * t, camada, ao * (seca ? 0.8 : 1)));
-      if (ante) for (let i = 0; i < 2; i++) c.quad(ante[i], ante[i + 1], q[i + 1], q[i]);
+      const t = s / SEG, d = [Math.cos(ang) * ca, Math.sin(ang), Math.cos(ang) * sa], g = torce * t, l0 = [-sa, 0, ca], u0 = [-Math.sin(ang) * ca, Math.cos(ang), -Math.sin(ang) * sa], lado = l0.map((v, e) => v * Math.cos(g) + u0[e] * Math.sin(g)), up = u0.map((v, e) => v * Math.cos(g) - l0[e] * Math.sin(g));
+      const w = larg * (0.35 + 0.65 * Math.sin(Math.min(1, t * 1.25 + 0.18) * 2.6)), cai = 0.3 + 0.3 * t + 0.25 * k, uv0 = seca ? 0.5 : 0, ao = (0.45 + 0.5 * t) * (seca ? 0.8 : 1);
+      // folíolo não é régua: sai aberto da raque e a ponta despenca
+      const q = [-1, -0.5, 0, 0.5, 1].map((b) => {
+        const m = Math.abs(b), a1 = cai, a2 = cai + 0.75, f1 = Math.min(m, 0.5), f2 = Math.max(m - 0.5, 0), sg = Math.sign(b), x = sg * w * (f1 * Math.cos(a1) + f2 * Math.cos(a2)), y = -w * (f1 * Math.sin(a1) + f2 * Math.sin(a2)), an = m < 0.25 ? 0 : m < 0.75 ? (a1 + a2) / 2 : a2;
+        return c.por([0, 1, 2].map((e) => p[e] + lado[e] * x + up[e] * y * 0.55 + (e === 1 ? y * 0.45 : 0)), [0, 1, 2].map((e) => up[e] * Math.cos(an) + lado[e] * sg * Math.sin(an)), [uv0 + (0.5 + b * 0.485) * 0.485, 1 - t * 0.995], 0.5 + 0.5 * t, camada, ao);
+      });
+      if (ante) for (let i = 0; i < 4; i++) c.quad(ante[i], ante[i + 1], q[i + 1], q[i]);
       ante = q;
       p = [0, 1, 2].map((e) => p[e] + (d[e] * L) / SEG);
-      ang -= queda * (0.7 + vv * 0.5) * (0.6 + 0.4 * Math.cos(ang));
+      ang -= queda * (0.98 + 0.18 * t) * (0.6 + 0.4 * Math.cos(ang));
     }
   }
   for (let k = 0; k < cocos; k++) {
     const a = rnd() * 6.28, o = [T[0] + Math.cos(a) * 0.3, T[1] - 0.28 - rnd() * 0.25, T[2] + Math.sin(a) * 0.3], r = 0.125, vs = [[0, 1, 0], [1, 0, 0], [0, 0, 1], [-1, 0, 0], [0, 0, -1], [0, -1, 0]].map((n) => c.por(n.map((x, e) => o[e] + x * r), n, [0.985, 0.2 + rnd() * 0.05], 0.5, camada, 0.55));
     for (let q = 0; q < 4; q++) { const x = vs[1 + q], y = vs[1 + ((q + 1) % 4)]; c.i.push(vs[0], y, x, vs[5], x, y); }
   }
-  return c.fechar();
+  return Object.assign(c.fechar(), { miolo: [T[0], T[1] - 0.1 * compr, T[2], 0.3], copa: [compr * 0.85, compr * 0.55] });
 }
 
-/** Folha de coqueiro pintada: raque e uns 70 folíolos de cada lado. Metade direita = folha seca. */
+/** Folha de coqueiro pintada: raque e uns 90 folíolos de cada lado. Metade direita = folha seca. Devolve [cor, normal+sombra]. */
 export function pintarFolha() {
-  const t = document.createElement('canvas');
-  t.width = t.height = 1024;
-  const x = t.getContext('2d'), rnd = sorteador(28);
-  [[0, ['#3d5a1c', '#55742a', '#6f8a35', '#2f4a17'], '#8a8a4a'], [512, ['#7d6237', '#94774a', '#6b5230', '#a08656'], '#6d5535']].forEach(([ox, cores, raque]) => {
-    const cx = ox + 248;
-    for (const lado of [-1, 1]) for (let k = 0; k < 74; k++) {
-      const v = k / 73, y = 1010 - v * 985, comp = 236 * Math.sin(Math.min(1, v * 1.3 + 0.16) * 2.5) ** 0.7 * (0.9 + rnd() * 0.14), sobe = 60 + 110 * v + rnd() * 26, w = 5.4 + rnd() * 2.4;
-      if (ox && rnd() < 0.22) continue;
-      const g = x.createLinearGradient(cx, y, cx + lado * comp, y - sobe);
+  const [t, tn] = [0, 1].map(() => { const c = document.createElement('canvas'); c.width = c.height = 1024; return c; });
+  const x = t.getContext('2d'), y = tn.getContext('2d'), rnd = sorteador(28);
+  const normal = (nx, ny, s) => `rgb(${[nx * 0.5 + 0.5, ny * 0.5 + 0.5, s].map((v) => Math.round(limitar(v, 0, 1) * 255)).join()})`;
+  y.fillStyle = normal(0, 0, 0.6);
+  y.fillRect(0, 0, 1024, 1024);
+  [[0, ['#465f22', '#5a762f', '#6c8638', '#36501c'], '#8f9150'], [512, ['#7d6237', '#94774a', '#6b5230', '#a08656'], '#6d5535']].forEach(([ox, cores, raque]) => {
+    const cx = ox + 248, N = 92;
+    // de baixo pra cima: o de cima tapa o de baixo, igual telha
+    for (let k = 0; k < N; k++) for (const lado of rnd() < 0.5 ? [-1, 1] : [1, -1]) {
+      const v = k / (N - 1), py0 = 1012 - v * 985, comp = 236 * Math.sin(Math.min(1, v * 1.3 + 0.16) * 2.5) ** 0.7 * (0.86 + rnd() * 0.18), sobe = 50 + 120 * v + rnd() * 44 - 14, w = 4.2 + rnd() * 2.6;
+      if (rnd() < (ox ? 0.3 : 0.05)) continue;
+      const px = cx + lado * comp, py = py0 - sobe, mx = cx + lado * comp * 0.5, my = py0 - sobe * 0.62 - 9 + (rnd() - 0.5) * 12, L = Math.hypot(px - cx, py - py0), nx = -(py - py0) / L, ny = -(px - cx) / L, s = nx * lado < 0 ? -1 : 1, giro = (rnd() - 0.5) * 0.7;
+      const lamina = (ctx, a, b, estilo) => { ctx.fillStyle = estilo; ctx.beginPath(); ctx.moveTo(cx, py0 + a * w * 0.5); ctx.quadraticCurveTo(mx, my + a * w * 1.35, px, py); ctx.quadraticCurveTo(mx, my + b * w * 1.35, cx, py0 + b * w * 0.5); ctx.fill(); };
+      const g = x.createLinearGradient(cx, py0, px, py);
       g.addColorStop(0, cores[(rnd() * 4) | 0]);
-      g.addColorStop(1, cores[(rnd() * 3) | 0]);
-      x.fillStyle = g;
-      const px = cx + lado * comp, py = y - sobe, mx = cx + lado * comp * 0.5, my = y - sobe * 0.62 - 9;
-      x.beginPath();
-      x.moveTo(cx, y - w * 0.5);
-      x.quadraticCurveTo(mx, my - w * 1.3, px, py);
-      x.quadraticCurveTo(mx, my + w * 1.3, cx, y + w * 0.6);
-      x.fill();
-      x.strokeStyle = 'rgba(200,210,130,.28)';
-      x.lineWidth = 1;
-      x.beginPath();
-      x.moveTo(cx, y);
-      x.quadraticCurveTo(mx, my, px, py);
-      x.stroke();
+      g.addColorStop(0.8, cores[(rnd() * 3) | 0]);
+      g.addColorStop(1, rnd() < 0.3 ? '#9a8a4c' : cores[(rnd() * 3) | 0]);
+      lamina(x, -1, 1, g);
+      // folíolo é dobrado em V: metade olha pra ponta, metade pra base
+      const g1 = y.createLinearGradient(cx, py0, px, py), g2 = y.createLinearGradient(cx, py0, px, py);
+      [[0, 0.35], [0.25, 0.8], [1, 1]].forEach(([p, l]) => { g1.addColorStop(p, normal(nx * s * (0.5 + giro), -ny * s * (0.5 + giro), l)); g2.addColorStop(p, normal(-nx * s * (0.5 - giro), ny * s * (0.5 - giro), l * 0.8)); });
+      lamina(y, -1, 0, g1);
+      lamina(y, 0, 1, g2);
     }
-    x.fillStyle = raque;
-    x.beginPath();
-    x.moveTo(cx - 8, 1024);
-    x.lineTo(cx - 1, 10);
-    x.lineTo(cx + 1, 10);
-    x.lineTo(cx + 8, 1024);
-    x.fill();
+    [[x, raque], [y, normal(0, 0, 1)]].forEach(([c, e]) => { c.fillStyle = e; c.beginPath(); c.moveTo(cx - 8, 1024); c.lineTo(cx - 1, 10); c.lineTo(cx + 1, 10); c.lineTo(cx + 8, 1024); c.fill(); });
   });
-  x.fillStyle = '#7f9a3a'; // canto liso pra coco e palmito
-  x.fillRect(996, 0, 28, 1024);
-  const g = x.createLinearGradient(0, 0, 0, 1024);
+  const g = x.createLinearGradient(0, 0, 0, 1024); // canto liso pra coco e palmito
   g.addColorStop(0.15, '#a8a044');
   g.addColorStop(0.5, '#6f9142');
   x.fillStyle = g;
   x.fillRect(996, 0, 28, 1024);
-  return t;
+  y.fillStyle = normal(0, 0, 1);
+  y.fillRect(990, 0, 34, 1024);
+  return [t, tn];
 }
 // RNCWEB

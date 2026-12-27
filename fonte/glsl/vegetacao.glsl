@@ -8,15 +8,19 @@ layout(location = 5) in vec2 iGira;  // giro, tom
 layout(location = 6) in vec2 aAbre;  // quanto a carta abre a partir do centro, /8000 = metros
 uniform vec3 uBase;
 uniform vec4 uAssar;  // meia largura, altura, giro da vista
+uniform vec4 uMiolo;  // centro da copa, densidade
+uniform vec2 uCopa;   // raio, meia altura
 out vec3 vP;
 out vec3 vN;
 out vec2 vUV;
 flat out vec3 vQ;     // camada, tom, sumiço
 out float vAO;
+out vec2 vSol;        // quanto o sol atravessa, onde ele sai
 uniform vec4 uLimite; // onde a malha vira cartaz
+#incluir copa
 void main() {
   vec3 p = aPos * .0025, n = aNor.xyz;
-  vUV = aUV; vAO = aNor.w * .5 + .5;
+  vUV = aUV; vAO = aNor.w * .5 + .5; vSol = vec2(0);
   float mexe = aMexe.x / 255.;
   vQ = vec3(aMexe.y, iGira.y, 1.);
 #ifdef ASSAR
@@ -24,13 +28,12 @@ void main() {
   p.xz = mat2(c0, -s0, s0, c0) * p.xz;
   n.xz = mat2(c0, -s0, s0, c0) * n.xz;
   p += vec3(aAbre / 8000., 0.);
-  n = normalize(n) + vec3(aAbre / 8000., 0.) * .7;
-  n.xz = n.xz * mat2(c0, -s0, s0, c0);
-  vN = n; vP = p;
+  vN = normalize(n) + vec3(aAbre / 8000., 0.) * .7; vP = p;
   gl_Position = vec4(p.x / uAssar.x, p.y / uAssar.y * 2. - 1., -p.z / (uAssar.x * 2.5), 1.);
 #else
   float c = cos(iGira.x), s = sin(iGira.x);
-  p.xz = mat2(c, -s, s, c) * p.xz; n.xz = mat2(c, -s, s, c) * n.xz;
+  mat2 gira = mat2(c, -s, s, c);
+  p.xz = gira * p.xz; n.xz = gira * n.xz;
   vec3 pe = iPos.xyz + uBase;
   p *= iPos.w;
   if (aAbre != vec2(0)) {
@@ -44,6 +47,14 @@ void main() {
     p += abre;
     n = normalize(n) + abre * .7;
   }
+#ifndef PASSE_SOMBRA
+  if (aMexe.y > .5) {
+    vec3 m = uMiolo.xyz * iPos.w;
+    m.xz = gira * m.xz;
+    vSol = atravessa(p - m, uSol.xyz, uCopa * iPos.w);
+    vSol.x = exp(-vSol.x * uMiolo.w / iPos.w);
+  }
+#endif
   // vento: a copa inteira cede e a folha treme por cima
   float forca = uVento.z * .012, f = dot(pe.xz + uAtlas.xy, vec2(.13, .17));
   p.xz += uVento.xy * mexe * p.y * forca * (.55 + .45 * sin(uTempo * 1.1 + f)) * .11;
@@ -61,14 +72,18 @@ in vec3 vN;
 in vec2 vUV;
 flat in vec3 vQ;
 in float vAO;
+in vec2 vSol;
 #ifdef PASSE_SOMBRA
 void main() { if (vQ.x > .5 && texture(tFolha, vec3(vUV, vQ.x - 1.)).a < .4) discard; }
 #else
 #incluir mundo
+#incluir folhagem
+uniform sampler2DArray tFolhaN;
 uniform vec3 uCasca;
 uniform vec4 uTinta;  // cor média da folha da espécie, flor da época
-uniform vec3 uFlor;
+uniform vec4 uFlor;   // cor da flor, folha velha espalhada na copa
 #ifdef ASSAR
+uniform vec4 uAssar;
 layout(location = 0) out vec4 cor;
 layout(location = 1) out vec4 nor;
 #else
@@ -76,8 +91,11 @@ out vec4 cor;
 #endif
 void main() {
   bool folha = vQ.x > .5;
-  vec3 c, n = normalize(vN);
+  vec3 c, redonda = normalize(vN), n = redonda;
+  vec4 j = vec4(.5, .5, 1., 1.);
   float a = 1.;
+  // base da carta tirada da derivada: vale pra carta girada, espelhada e pra folha de coqueiro
+  vec3 dx = dFdx(vP), dy = dFdy(vP), geo = cross(dx, dy);
   if (folha) {
     vec4 t = texture(tFolha, vec3(vUV, vQ.x - 1.), -1.);
     a = t.a;
@@ -88,27 +106,38 @@ void main() {
     if (a < mix(.42, .15 + .7 * g, .7)) discard;
     if (length(vP) < 1.2 * g + .3) discard; // passou raspando na câmera
 #endif
+    j = texture(tFolhaN, vec3(vUV, vQ.x - 1.), -.7);
+    vec2 u1 = dFdx(vUV), u2 = dFdy(vUV), w = j.xy * 2. - 1.;
+    vec3 p2 = cross(dy, geo), p1 = cross(geo, dx), T = p2 * u1.x + p1 * u2.x, B = p2 * u1.y + p1 * u2.y;
+    float m = inversesqrt(max(max(dot(T, T), dot(B, B)), 1e-20));
+    n = normalize((T * w.x - B * w.y) * m + normalize(geo) * sqrt(max(1. - dot(w, w), .04)) + redonda * .22);
     c *= mix(vec3(1), vec3(1.25, 1.02, .72), fract(vQ.y * 7.3) * .5) * (.78 + .5 * fract(vQ.y * 3.1)) * uTinta.rgb;
+    float qual = acaso(floor(j.xy * 23.) + floor(vUV * 7.));
+    c *= .8 + .42 * qual;
+    c = mix(c, vec3(.3, .085, .02) * (.6 + qual), step(fract(qual * 7.7), uFlor.a) * j.a);
   } else {
     vec4 d = detalhe(vUV * vec2(1., 2.), 14.);
+    vec3 tx = normalize(cross(vec3(0, 1, 0), redonda) + 1e-4);
+    n = normalize(redonda + (tx * d.z + cross(redonda, tx) * d.w) * .8);
     c = uCasca * d.x * (.7 + .5 * ruidoV(vUV * 3.));
   }
+  float oc = vAO * mix(.3, 1., j.z);
 #ifdef ASSAR
   if (a < .35) discard;
+  float c0 = cos(uAssar.z), s0 = sin(uAssar.z);
+  n.xz = n.xz * mat2(c0, -s0, s0, c0);
   cor = vec4(sqrt(c), 1.);
-  nor = vec4(n * .5 + .5, vAO);
+  nor = vec4(n * .5 + .5, oc);
 #else
   if (vQ.z < grao(gl_FragCoord.xy + 5.588 * mod(uQuadroN, 8.) + 3.)) discard;
-  if (folha && uTinta.a > 0. && vQ.y > .84) c = mix(c, uFlor, step(1. - uTinta.a, acaso(floor(vUV * 90.) + floor(vQ.y * 50.))) * smoothstep(.62, .95, vAO));
-  vec2 uv = atlas(vP.xz);
-  float sol = sombraMapa(vP, n) * sombraNuvem(vP), poste = textureLod(tLuz, uv, 0.).r * 1.2 * smoothstep(9., 4., vP.y);
-  Material m = Material(c, n, folha ? .62 : .9, .04, vAO * (folha ? 1. : .8), 0.);
-  m.cor *= 1. - uMolhado * .25; m.rug -= uMolhado * .25;
-  vec3 r = iluminar(m.cor, n, vP, m.rug, m.f0, Luzes(folha ? sol * .8 : sol, m.oc, poste * .5));
-  if (folha) { // folha contra o sol acende: a luz passa por dentro dela
-    float nl = dot(n, uSol.xyz), atras = pow(max(dot(normalize(vP), uSol.xyz), 0.), 3.);
-    r += c * vec3(1.05, 1.15, .5) / PI * uSolCor.rgb * sol * (max(-nl, 0.) * .42 + atras * .55 + .09) * vAO;
-  }
+  if (folha && uTinta.a > 0. && vQ.y > .84) c = mix(c, uFlor.rgb, step(1. - uTinta.a, acaso(floor(vUV * 90.) + floor(vQ.y * 50.))) * smoothstep(.62, .95, vAO));
+  float poste = textureLod(tLuz, atlas(vP.xz), 0.).r * .6 * smoothstep(9., 4., vP.y);
+  c *= 1. - uMolhado * .25;
+  vec3 r;
+  if (folha) {
+    float sol = sombraMapa(vP + uSol.xyz * (vSol.y + .5), uSol.xyz) * sombraNuvem(vP) * pingo(vSol.x, ruidoV(vUV * 38.)) * smoothstep(.12, .6, j.z);
+    r = folhagem(c, n, redonda, vP, sol, oc, poste * oc, j.a);
+  } else r = iluminar(c, n, vP, .9 - uMolhado * .25, .04, Luzes(sombraMapa(vP, redonda) * sombraNuvem(vP), oc * .8, poste));
   cor = vec4(neblina(r, vP), 0.);
 #endif
 }

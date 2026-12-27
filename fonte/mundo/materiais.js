@@ -58,8 +58,8 @@ export class Materiais {
     const L = nivel.luzCor < 2048 ? 256 : 512;
     this.detalhe = criarTextura({ tipo: 'lista', larg: L, alt: L, prof: 16, niveis: 'todos', borda: 'repete', aniso: nivel.aniso });
     const F = nivel.luzCor < 2048 ? 192 : 256;
-    this.fachada = criarTextura({ tipo: 'lista', larg: F, alt: F, prof: 16, niveis: 'todos', aniso: Math.min(nivel.aniso, 8) });
-    this.fachadaN = criarTextura({ tipo: 'lista', larg: F, alt: F, prof: 16, niveis: 'todos' });
+    this.fachada = criarTextura({ tipo: 'lista', larg: F, alt: F, prof: 18, niveis: 'todos', aniso: Math.min(nivel.aniso, 8) });
+    this.fachadaN = criarTextura({ tipo: 'lista', larg: F, alt: F, prof: 18, niveis: 'todos' });
     this.placas = criarTextura({ larg: 1024, alt: 1024, niveis: 'todos', aniso: nivel.aniso });
     this.p = { detalhe: programa('detalhe_assar'), fachada: programa('fachada_assar') };
   }
@@ -81,7 +81,7 @@ export class Materiais {
     gerarMips(this.detalhe);
     this.p.fachada.usar();
     [this.fachada, this.fachadaN].forEach((t, s) => {
-      for (let i = 0; i < 16; i++) {
+      for (let i = 0; i < 18; i++) {
         const a = criarAlvo({ cor: [t], camada: i });
         usarAlvo(a);
         this.p.fachada.f('uCamada', i).f('uSaida', s);

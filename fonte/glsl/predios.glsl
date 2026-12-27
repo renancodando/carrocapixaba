@@ -40,36 +40,46 @@ in vec3 vCor;
 flat in vec4 vD;
 flat in ivec2 vT;
 out vec4 cor;
-int modulo(int t, vec2 cel, float nc, float andares, bool frente, float s, out float loja) {
+// tem que bater com PADROES do malha_predios.js, senão a sacada nasce na frente da parede cega
+const int PAD[8] = int[8](4, 3, 3, 2, 4, 5, 3, 1);
+const int TAB[40] = int[40](7, 1, 1, 7, 0, 7, 1, 9, 0, 0, 8, 1, 9, 0, 0, 4, 1, 0, 0, 0, 8, 8, 4, 4, 0, 7, 7, 1, 9, 1, 4, 4, 9, 0, 0, 13, 0, 0, 0, 0);
+int modulo(int t, vec2 cel, float nc, float andares, bool frente, int est, float s, out float loja) {
   float h = acaso(vec2(cel.x * 3.1 + s * .013, floor(s * .37) + 5.)), e = acaso1(s * .011), hc = acaso(vec2(cel.x + s * .07, cel.y + 11.));
   loja = 0.;
   if (cel.y < 0. || cel.y >= andares) return 0;
   bool terreo = cel.y < .5;
   if (t == 0) {
+    if (est == 7) return h < .72 ? 16 : 0;
     if (terreo) return frente ? (h < .28 ? 6 : h < .5 ? 5 : h < .7 ? 1 : h < .86 ? 2 : 0) : (h < .16 ? 9 : h < .36 ? 2 : h < .46 ? 3 : 0);
-    return frente ? (e < .4 ? (h < .5 ? 8 : 1) : h < .3 ? 3 : h < .8 ? 1 : 0) : (h < .3 ? 1 : h < .45 ? 9 : 0);
+    return frente ? (h < .3 ? 3 : h < .8 ? 1 : 0) : (h < .3 ? 1 : h < .45 ? 9 : 0);
   }
   if (t == 1) {
     if (terreo) return frente ? (h < .4 ? 6 : h < .6 ? 11 : 0) : 0;
     if (nc < 2.5 && !frente) return h < .6 ? 9 : 0;
-    float r = mod(cel.x, e < .5 ? 4. : 3.);
-    if (e < .42) return r < .5 || r > 2.5 ? 7 : e < .2 ? 1 : 4;
-    if (e < .72) return r < .5 ? 8 : r < 1.5 ? 1 : 9;
-    if (e < .86) return r < 1.5 ? 4 : 1;
-    return e > .95 ? 13 : r < .5 ? 7 : 1;
+    int m = TAB[est * 5 + int(mod(cel.x, float(PAD[est])))];
+    return (m == 7 || m == 8) && (!frente || nc < 2.5) ? 1 : m;
   }
   if (t == 2) {
     if (terreo && frente) { loja = 1.; return h < .5 ? 11 : h < .92 ? 12 : 0; }
     if (terreo) return h < .2 ? 9 : 0;
-    return !frente ? (h < .3 ? 1 : h < .5 ? 9 : 0) : e < .3 ? 1 : e < .55 ? 4 : e < .7 ? 13 : e < .85 ? 8 : 2;
+    return !frente ? (h < .3 ? 1 : h < .5 ? 9 : 0) : e < .3 ? 1 : e < .55 ? 4 : e < .7 ? 13 : 1;
   }
   if (t == 3) return terreo && frente && abs(cel.x + .5 - nc * .5) < 1. ? 12 : 14;
   if (t == 4) return frente && nc < 4. ? 0 : 15;
   return 0;
 }
+// o que o vidro enxerga: céu em cima, o prédio da frente embaixo
+vec3 vizinhanca(vec3 r, float oc, vec3 ceu) {
+  vec3 pra = normalize(vec3(-r.x, .1, -r.z)), l = vec3(.3, .28, .25) * (harmonico(pra) + uSolCor.rgb / PI * max(dot(pra, uSol.xyz), 0.) * .45);
+  vec2 q = vec2(atan(r.x, r.z) * 9., r.y / max(length(r.xz), .05) * 11.);
+  l *= .55 + .45 * step(.3, fract(q.x)) * step(.35, fract(q.y));
+  float h = (1. - oc) * 1.3 + .03 * sin(q.x * 1.7) + .05 * step(.5, fract(q.x * .21));
+  return mix(l, ceu, smoothstep(h - .03, h + .03, r.y));
+}
 void main() {
   int t = vT.x;
   bool tijolo = (vT.y & 1) != 0 && t < 5, frente = (vT.y & 2) != 0 && t < 5;
+  int est = (vT.y >> 2) & 7;
   float dist = length(vP), perto = smoothstep(120., 30., dist), s = vD.x;
   vec2 xz = vP.xz + uAtlas.xy, uv = xz * uAtlas.z;
   vec3 n = normalize(vN), v = vP / dist, emite = vec3(0);
@@ -77,32 +87,40 @@ void main() {
   Material m;
   m.n = n; m.f0 = .04; m.rug = .88; m.espelha = 0.; m.cor = vCor;
   // rua estreita: embaixo enxerga pouco céu, lá em cima enxerga tudo
-  float oc = textureLod(tCor, uv + n.xz * 3. * uAtlas.z, 0.).a, vidro = 0.;
-  if (t < 6 && t != 5 || t == 11) {
+  float oc = textureLod(tCor, uv + n.xz * 3. * uAtlas.z, 0.).a, vidro = 0., vao = 1.;
+  if (t < 5 || t == 11) {
     float larg = vD.z, nc = max(1., floor(larg / 3.05 + .4)), lc = larg / nc, pe = vD.y > 0. ? vD.w / vD.y : 3.;
     m.oc = mix(oc, 1., smoothstep(0., 24., vUV.y) * .75) * mix(.72, 1., smoothstep(-.3, 1.6, vUV.y));
     vec3 tan = vec3(-n.z, 0., n.x);
     vec2 g = vec2(vUV.x / lc, vUV.y / pe), cel = floor(g), f = g - cel, dx = dFdx(g), dy = dFdy(g);
     float loja = 0.;
-    int k = t == 11 || larg < 1.5 ? 0 : modulo(t, cel, nc, vD.y, frente, s, loja);
+    int k = t == 11 || larg < 1.5 ? 0 : modulo(t, cel, nc, vD.y, frente, est, s, loja);
+    if ((k == 7 || k == 8) && dist < uJanela.w * (.86 + .14 * grao(gl_FragCoord.xy + 5.588 * mod(uQuadroN, 8.)))) k = 17;
     vec4 a = vec4(1), b = vec4(.5, .5, .5, 0.);
     if (k > 0) {
       if (perto > 0.) { // profundidade falsa mas honesta: o vidro fica pra dentro da parede
+        float fundo = k == 16 ? 1.3 : k == 7 || k == 8 ? .9 : .5;
         vec3 vt = vec3(dot(v, tan), v.y, dot(v, -n));
-        vec2 passo = vt.xy / max(vt.z, .25) * .42 / vec2(lc, pe);
-        float h0 = textureGrad(tFachadaN, vec3(f, k), dx, dy).b;
-        vec2 q = f + passo * (.5 - h0) * perto;
-        float h1 = textureGrad(tFachadaN, vec3(clamp(q, .004, .996), k), dx, dy).b;
-        f = clamp(f + passo * (.5 - min(h0, h1)) * perto, .004, .996);
+        vec2 passo = vt.xy / max(vt.z, .2) * fundo / vec2(lc, pe), q = f, lim = vec2(.004, .996);
+        float h0 = .5;
+        for (int i = 0; i < 4; i++) { h0 = mix(h0, min(textureGrad(tFachadaN, vec3(q, k), dx, dy).b, .5), .75); q = clamp(f + passo * (.5 - h0) * perto, lim.x, lim.y); }
+        f = q;
+        // sol entrando no vão: a verga e o peitoril fazem sombra no vidro
+        float ns = dot(n, uSol.xyz), Dh = .5 - h0;
+        if (ns > .02 && Dh > .01) {
+          vec2 pra = vec2(dot(uSol.xyz, tan), uSol.y) / max(ns, .12) * fundo / vec2(lc, pe);
+          float h1 = textureGrad(tFachadaN, vec3(clamp(f + pra * Dh, lim.x, lim.y), k), dx, dy).b, h2 = textureGrad(tFachadaN, vec3(clamp(f + pra * Dh * .45, lim.x, lim.y), k), dx, dy).b;
+          vao = 1. - perto * max(smoothstep(.0, .06, h1 - h0 - Dh + .04), smoothstep(.0, .06, h2 - h0 - Dh * .45));
+        }
       }
       a = textureGrad(tFachada, vec3(f, k), dx, dy);
       b = textureGrad(tFachadaN, vec3(f, k), dx, dy);
       a.rgb *= a.rgb;
     }
     vec3 parede = vCor;
-    vec4 d = detalhe(vec2(vUV.x, vUV.y) * .333, t == 1 || t == 3 ? 13. : 12.);
+    vec4 d = detalhe(vUV * (t == 3 ? .333 : .8), t == 3 ? 13. : 12.);
     vec2 nd = b.xy * 2. - 1.;
-    nd *= step(.02, length(nd)) * 1.;
+    nd *= step(.02, length(nd));
     if (tijolo) { // tijolo baiano sem reboco, com a massa escorrida e a viga de concreto no pé de cada andar
       vec2 q = vec2(vUV.x / .3, vUV.y / .2);
       q.x += .5 * mod(floor(q.y), 2.);
@@ -112,11 +130,27 @@ void main() {
       parede = mix(parede, vec3(.25, .24, .22), smoothstep(.09, .07, fract(vUV.y / pe)));
       parede = mix(vec3(.3, .16, .1), parede, smoothstep(140., 30., dist));
     } else {
-      parede *= mix(1., d.x, .55 * perto + .1);
-      nd += d.zw * vec2(1, -1) * .16 * perto;
-      float topo = vD.w - vUV.y, suja = smoothstep(3.5, 0., topo) * ruidoV(vec2(vUV.x * 2.6, vUV.y * .12 + s)) * .5 + smoothstep(.9, 0., vUV.y) * .45 * ruidoV(vec2(vUV.x * 1.7, s));
-      suja += .28 * smoothstep(.55, .85, ruidoV(vec2(vUV.x * .35 + s, vUV.y * .09)));
-      parede *= 1. - suja * vec3(.75, .8, .9) * (.35 + .65 * acaso1(s * .03));
+      float topo = vD.w - vUV.y, idade = acaso1(s * .03), acab = acaso1(s * .023), junta = 0.;
+      if (t == 1 && acab < .5) { // pastilha: a pele de prédio de praia, porque tinta aqui não dura dois verões
+        float l = acab < .3 ? .1 : .05;
+        vec2 q = vUV / l, w = abs(fract(q) - .5), id = floor(q);
+        float some = smoothstep(.55, .12, max(fwidth(q.x), fwidth(q.y)));
+        junta = smoothstep(.44, .48, max(w.x, w.y)) * some;
+        vec2 h = acaso2(id + s);
+        parede *= mix(1., .92 + .16 * h.x * h.x, some);
+        parede = mix(parede, parede * .72 + .03, junta);
+        nd += (h - .5) * .02 * some;
+        m.rug = mix(.34, .8, junta);
+      } else {
+        parede *= mix(1., d.x, .22 * perto);
+        nd += d.zw * vec2(1, -1) * (t == 3 ? .12 : .05) * perto;
+      }
+      // tinta queimada de sol e maresia escorrendo da platibanda e do peitoril. pouco, senão vira ruína
+      float fio = smoothstep(.45, .95, ruidoV(vec2(vUV.x * 3.3, vUV.y * .11 + s)));
+      float suja = fio * smoothstep(5., 0., topo) * .3 + smoothstep(.8, 0., vUV.y) * (.12 + .22 * ruidoV(vec2(vUV.x * 1.3, s)));
+      suja += smoothstep(.7, 1., idade) * .3 * smoothstep(.55, .85, ruidoV(vUV * vec2(.45, .16) + s));
+      parede *= (.95 + .1 * ruidoV(vUV * .21 + s)) * (1. - suja * vec3(.72, .78, .9) * (.3 + .7 * idade));
+      if (t == 1) parede *= 1. - .22 * smoothstep(.035, .015, abs(fract(vUV.y / pe + .5) - .5) * pe) * smoothstep(90., 40., dist);
     }
     vec3 e = mix(a.rgb, a.rgb * parede, a.a);
     // faixa de cor na sacada dos prédios altos, moda que nunca passa
@@ -128,7 +162,7 @@ void main() {
       float cort = step(.38, hj.y), dobra = .75 + .25 * sin(f.x * 70. + hj.x * 40.), abre = smoothstep(.0, .02, abs(f.x - .5) - .06 - hj.x * .3);
       vec3 dentro = mix(vec3(.018, .017, .016), mix(vec3(.3, .28, .25), vCor * .5, .3) * dobra * .55, cort * abre * step(float(k), 10.5));
       m.cor = mix(e, dentro, vidro);
-      m.f0 = mix(.04, .09, vidro);
+      m.f0 = mix(.04, .08, vidro);
       m.rug = mix(m.rug, .04, vidro);
       nd = mix(nd, (hp - .5) * .022, vidro);
       // luz de casa acesa: cada um com sua lâmpada
@@ -164,10 +198,10 @@ void main() {
         m.n = normalize(n + vec3(-n.z, 0., n.x) * (b.x * 2. - 1.) + vec3(0, 1, 0) * (b.y * 2. - 1.));
         m.rug = .55;
       } else {
-        m.cor *= mix(1., d.x, .8) * (1. - .4 * smoothstep(.8, 0., vUV.y) * ruidoV(vUV * vec2(1.4, .7) + s));
-        m.cor *= 1. - .35 * smoothstep(.5, .9, ruidoV(vec2(vUV.x * 3., vUV.y * .4 + s))) * smoothstep(.9, 0., vD.w - vUV.y);
+        m.cor *= mix(1., d.x, .4) * (.94 + .12 * ruidoV(vUV * .3 + s)) * (1. - vec3(.3, .33, .4) * smoothstep(.6, 0., vUV.y) * ruidoV(vUV * vec2(1.4, .7) + s));
+        m.cor *= 1. - vec3(.3, .28, .33) * smoothstep(.5, .95, ruidoV(vec2(vUV.x * 3.4, vUV.y * .4 + s))) * smoothstep(1.1, 0., vD.w - vUV.y) * acaso1(s * .07);
         // pichação: tá em todo canto, fingir que não existe é que seria estranho
-        m.n = normalize(n + (vec3(-n.z, 0., n.x) * d.z - vec3(0, 1, 0) * d.w) * .3 * perto);
+        m.n = normalize(n + (vec3(-n.z, 0., n.x) * d.z - vec3(0, 1, 0) * d.w) * .14 * perto);
       }
     }
   } else {
@@ -186,6 +220,14 @@ void main() {
       m.cor = mix(vCor, vec3(.24, .23, .215), .45) * d.x * (.6 + .5 * ruidoV(vUV * .35 + s));
       m.n = torce(n, d.zw * .3 * perto);
       plano = .9;
+    } else if (t == 12) { // sapê: fiapo por cima de fiapo, com degrau de camada
+      vec2 q = vUV * vec2(26., 2.2);
+      float fiapo = ruidoV(q) * .6 + ruidoV(q * vec2(2.7, 1.9) + 7.) * .4, camada = fract(vUV.y / .42 + ruidoV(vec2(vUV.x * 5., s)) * .25);
+      m.cor = vCor * (.45 + .85 * fiapo) * (.55 + .55 * smoothstep(0., .3, camada));
+      vec3 tx = normalize(cross(vec3(0, 1, 0), n) + 1e-4);
+      m.n = normalize(n + tx * (ruidoV(q + vec2(.3, 0.)) - ruidoV(q - vec2(.3, 0.))) * .9 * perto);
+      m.oc *= .6 + .4 * fiapo;
+      m.rug = .95;
     } else if (t == 9) { m.rug = .38; m.f0 = .045; }
     else {
       float r = fract(vUV.x / .24), q = smoothstep(.0, .12, r) * smoothstep(.5, .3, r);
@@ -200,8 +242,13 @@ void main() {
   }
   if (t < 7) { m.cor *= 1. - .3 * uMolhado * step(vidro, .5); m.rug = mix(m.rug, m.rug * .6, uMolhado); }
   float alto = t < 7 || t == 11 ? smoothstep(11., 4., vUV.y) : 1.;
-  float sol = sombraMapa(vP, n) * sombraNuvem(vP);
+  float sol = sombraMapa(vP, n) * sombraNuvem(vP) * vao;
   m.espelha = 0.;
+  if (vidro > .4) {
+    vec3 r = reflect(v, m.n), f = envBRDF(vec3(m.f0), m.rug, max(dot(m.n, -v), .02));
+    vec3 ceu = ceuReflexo(r, m.rug);
+    emite += (vizinhanca(r, m.oc, ceu) - ceu * m.oc) * f.x * vidro;
+  }
   vec3 c = acender(m, vP, sol, poste * alto * 1.1) + emite;
   cor = vec4(neblina(c, vP), 0.);
 }

@@ -1,5 +1,5 @@
 // Árvore de perto é malha, de longe é cartaz com 8 vistas. A troca é pontilhada e o TAA esconde a costura. RNCWEB
-import { gl, programa, criarTextura, criarAlvo, usarAlvo, apagarAlvo, criarMalha, desenhar, apagarMalha, preencher, gerarMips } from '../motor/gl.js';
+import { gl, programa, criarTextura, criarAlvo, usarAlvo, apagarAlvo, apagarTextura, criarMalha, desenhar, apagarMalha, preencher, gerarMips, telaCheia } from '../motor/gl.js';
 import { caixaVisivel } from '../base/matematica.js';
 import { abrirPacote } from './materiais.js';
 import { deCopa, palmeira, pintarFolha, PASSO } from './arvores_malha.js';
@@ -13,29 +13,48 @@ export default class Vegetacao {
     this.perto = { leve: 34, medio: 52, alto: 72, ultra: 105 }[Object.entries({ leve: 420, medio: 700, alto: 1100, ultra: 1600 }).find(([, v]) => v === nivel.alcanceArv)?.[0] ?? 'medio'];
     const L = nivel.luzCor < 2048 ? 512 : 1024, C = nivel.luzCor < 2048 ? 512 : 768;
     this.folha = criarTextura({ tipo: 'lista', larg: L, alt: L, prof: 3, niveis: 'todos', aniso: Math.min(nivel.aniso, 4) });
+    this.folhaN = criarTextura({ tipo: 'lista', larg: L / 2, alt: L / 2, prof: 3, niveis: 'todos' });
     this.cartaz = criarTextura({ tipo: 'lista', larg: C, alt: C / 2, prof: ESP, niveis: 6 });
     this.cartazN = criarTextura({ tipo: 'lista', larg: C, alt: C / 2, prof: ESP, niveis: 6 });
     const d = { SOMBRA_LEVE: true };
-    this.p = { perto: programa('vegetacao', d), sombra: programa('vegetacao', { PASSE_SOMBRA: true }), assar: programa('vegetacao', { ASSAR: true }), longe: programa('cartaz', d), longeS: programa('cartaz', { PASSE_SOMBRA: true }) };
+    this.p = { perto: programa('vegetacao', d), sombra: programa('vegetacao', { PASSE_SOMBRA: true }), assar: programa('vegetacao', { ASSAR: true }), folha: programa('folha_assar'), longe: programa('cartaz', d), longeS: programa('cartaz', { PASSE_SOMBRA: true }) };
     this.blocos = new Map();
     this.base = null;
     this.tam = new Float32Array(ESP * 2);
     this.tintas = new Float32Array(ESP * 4);
-    this.flores = new Float32Array(ESP * 3);
+    this.flores = new Float32Array(ESP * 4);
+    this.miolos = new Float32Array(ESP * 4);
+    this.copas = new Float32Array(ESP * 2);
   }
 
   async carregar(url = '') {
     const pac = await abrirPacote(`${url}modelos/arvores.bin`), L = this.folha.larg, txt = (n) => JSON.parse(new TextDecoder().decode(pac[n].bytes));
-    const img = await Promise.all(['castanheira', 'oiti'].map((n) => createImageBitmap(new Blob([pac[`${n}.webp`].bytes], { type: 'image/webp' }), { colorSpaceConversion: 'none', premultiplyAlpha: 'none', ...(L < 1024 ? { resizeWidth: L, resizeHeight: L, resizeQuality: 'high' } : {}) })));
-    img.push(await createImageBitmap(pintarFolha(), { premultiplyAlpha: 'none', ...(L < 1024 ? { resizeWidth: L, resizeHeight: L, resizeQuality: 'high' } : {}) }));
-    img.forEach((im, i) => { preencher(this.folha, im, i); im.close(); });
+    const foto = (n, op) => createImageBitmap(new Blob([pac[n].bytes], { type: 'image/webp' }), { colorSpaceConversion: 'none', premultiplyAlpha: 'none', ...op }), menor = L < 1024 ? { resizeWidth: L, resizeHeight: L, resizeQuality: 'high' } : {};
+    const [cor, jeito, coqueiro] = await Promise.all([Promise.all(['castanheira', 'oiti'].map((n) => foto(`${n}.webp`, menor))), Promise.all(['castanheira', 'oiti'].map((n) => foto(`${n}_n.webp`))), Promise.all(pintarFolha().map((c, i) => createImageBitmap(c, { premultiplyAlpha: 'none', resizeWidth: L >> i, resizeHeight: L >> i, resizeQuality: 'high' })))]);
+    [...cor, coqueiro[0]].forEach((im, i) => { preencher(this.folha, im, i); im.close(); });
     gerarMips(this.folha);
+    const cru = criarTextura({ larg: 1024, alt: 1024 });
+    jeito.forEach((im, i) => {
+      preencher(cru, im);
+      im.close();
+      const a = criarAlvo({ cor: [this.folhaN], camada: i });
+      usarAlvo(a);
+      gl.disable(gl.BLEND);
+      gl.disable(gl.DEPTH_TEST);
+      this.p.folha.usar().tex('tCru', cru);
+      telaCheia();
+      apagarAlvo(a);
+    });
+    apagarTextura(cru);
+    preencher(this.folhaN, coqueiro[1], 2);
+    coqueiro[1].close();
+    gerarMips(this.folhaN);
     const cas = txt('castanheira.json'), oit = txt('oiti.json'), pouca = this.nivel.luzCor < 2048 ? { qtd: 100, tam: 1.28 } : {};
     const malhas = [
       palmeira({ alt: 8.2, inclina: 1.5, raio: 0.2, folhas: 24, compr: 4.1, larg: 0.56, semente: 11, camada: 3, cocos: 6 }),
       palmeira({ alt: 11.5, inclina: 0.1, raio: 0.27, folhas: 18, compr: 3.9, larg: 0.62, semente: 5, camada: 3, liso: true, arco: 0.8 }),
-      deCopa(cas, 1, { tronco: 0.21, ...pouca }), deCopa(oit, 2, { tronco: 0.24, ...pouca }), deCopa(oit, 2, { tronco: 0.2, esc: [0.85, 1.12, 0.85], ...pouca }),
-      deCopa(cas, 1, { tronco: 0, so: [...cas.cartas[7], 1.5], tam: 0.8 }),
+      deCopa(cas, 1, { tronco: 0.21, esc: [1.18, 0.95, 1.18], ...pouca }), deCopa(oit, 2, { tronco: 0.24, ...pouca }), deCopa(oit, 2, { tronco: 0.2, esc: [0.85, 1.12, 0.85], ...pouca }),
+      deCopa(cas, 1, { tronco: 0, so: [...cas.cartas[7], 1.5], tam: 0.8, densidade: 1.5 }),
     ];
     this.cascas = [[0.24, 0.215, 0.18], [0.4, 0.39, 0.36], cas.casca, oit.casca, oit.casca.map((c) => c * 0.8), cas.casca];
     this.verdes = [[0.72, 0.74, 0.66], [0.68, 0.76, 0.66], [0.95, 0.95, 0.85], [0.6, 0.78, 0.55], [0.46, 0.68, 0.46], [0.9, 0.95, 0.8]];
@@ -44,7 +63,7 @@ export default class Vegetacao {
       const r = criarMalha([{ dados: m.v, passo: PASSO, campos: [[0, 3, gl.SHORT, 0], [1, 2, gl.UNSIGNED_BYTE, 6], [2, 4, gl.BYTE, 8, true], [3, 2, gl.UNSIGNED_SHORT, 12, true], [6, 2, gl.SHORT, 16]] }, { buffer: inst, passo: FLUTUA * 4, campos: [[4, 4, gl.FLOAT, 0, false, 1], [5, 2, gl.FLOAT, 16, false, 1]] }], m.i);
       return Object.assign(r, { inst, qtd: 0, alt: m.alt, raio: m.raio });
     });
-    malhas.forEach((m, i) => { this.tam[i * 2] = m.raio; this.tam[i * 2 + 1] = m.alt; });
+    malhas.forEach((m, i) => { this.tam.set([m.raio, m.alt], i * 2); this.miolos.set(m.miolo, i * 4); this.copas.set(m.copa, i * 2); });
     this.epoca(new Date().getMonth());
     this.pendente = true;
   }
@@ -53,11 +72,12 @@ export default class Vegetacao {
   epoca(mes) {
     const flamb = [0.4, 0.15, 0, 0, 0, 0, 0, 0, 0, 0.05, 0.3, 0.55][mes], ipe = [0, 0, 0, 0, 0, 0.15, 0.4, 0.6, 0.45, 0.1, 0, 0][mes];
     this.verdes.forEach((v, i) => this.tintas.set([...v, i === 2 ? flamb : i === 3 ? ipe : 0], i * 4));
-    this.flores.set([0, 0, 0, 0, 0, 0, 0.62, 0.05, 0.02, 0.78, 0.5, 0.03, 0, 0, 0, 0, 0, 0]);
+    // 4º número: folha velha avermelhada, que castanheira de praia tem o ano inteiro
+    this.flores.set([0, 0, 0, 0, 0, 0, 0, 0, 0.62, 0.05, 0.02, 0.035, 0.78, 0.5, 0.03, 0.004, 0, 0, 0, 0.004, 0, 0, 0, 0.012]);
   }
 
   assar() {
-    const p = this.p.assar.usar().tex('tFolha', this.folha), L = this.cartaz.larg / 4;
+    const p = this.p.assar.usar().tex('tFolha', this.folha).tex('tFolhaN', this.folhaN), L = this.cartaz.larg / 4;
     this.mundo.mat.amarrar();
     gl.enable(gl.DEPTH_TEST);
     gl.disable(gl.CULL_FACE);
@@ -70,7 +90,7 @@ export default class Vegetacao {
       usarAlvo(a);
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-      p.v3('uCasca', ...this.cascas[e]).v4('uTinta', ...this.verdes[e], 0);
+      p.v3('uCasca', ...this.cascas[e]).v4('uTinta', ...this.verdes[e], 0).v4('uFlor', 0, 0, 0, this.flores[e * 4 + 3]);
       gl.vertexAttrib4f(4, 0, 0, 0, 1);
       for (let k = 0; k < 8; k++) {
         gl.viewport((k % 4) * L, Math.floor(k / 4) * L, L, L);
@@ -145,16 +165,16 @@ export default class Vegetacao {
   }
 
   malhasPerto(p, cam) {
-    p.v3('uBase', this.base[0] - cam.pos[0], this.base[1] - cam.pos[1], this.base[2] - cam.pos[2]).v4('uLimite', this.perto, 8, 0, 0).tex('tFolha', this.folha);
+    p.v3('uBase', this.base[0] - cam.pos[0], this.base[1] - cam.pos[1], this.base[2] - cam.pos[2]).v4('uLimite', this.perto, 8, 0, 0).tex('tFolha', this.folha).tex('tFolhaN', this.folhaN);
     this.malhas.forEach((m, e) => {
       if (!m.qtd) return;
-      p.v3('uCasca', ...this.cascas[e]).v4('uTinta', ...this.tintas.subarray(e * 4, e * 4 + 4)).v3('uFlor', ...this.flores.subarray(e * 3, e * 3 + 3));
+      p.v3('uCasca', ...this.cascas[e]).v4('uTinta', ...this.tintas.subarray(e * 4, e * 4 + 4)).v4('uFlor', ...this.flores.subarray(e * 4, e * 4 + 4)).v4('uMiolo', ...this.miolos.subarray(e * 4, e * 4 + 4)).v2('uCopa', this.copas[e * 2], this.copas[e * 2 + 1]);
       desenhar(m, 0, m.n, m.qtd);
     });
   }
 
   cartazes(p, cam, planos, longe, dens) {
-    p.v4('uLimite', this.perto, 8, longe, dens).vs('uTam', this.tam, 2).tex('tCartaz', this.cartaz).tex('tCartazN', this.cartazN);
+    p.v4('uLimite', this.perto, 8, longe, dens).vs('uTam', this.tam, 2).tex('tCartaz', this.cartaz).tex('tCartazN', this.cartazN).vs('uMiolos', this.miolos).vs('uCopas', this.copas, 2);
     for (const { b, m, n } of this.blocos.values()) {
       if (this.mundo.distancia(b, cam.pos) > longe || !caixaVisivel(planos, b.ox + 512 - cam.pos[0], (b.min + b.max) / 2 + 6 - cam.pos[1], b.oz + 512 - cam.pos[2], 520, (b.max - b.min) / 2 + 10, 520)) continue;
       p.v3('uBloco', b.ox - cam.pos[0], -cam.pos[1], b.oz - cam.pos[2]);
@@ -174,7 +194,7 @@ export default class Vegetacao {
     if (!this.base) return;
     gl.disable(gl.CULL_FACE);
     this.malhasPerto(this.p.perto.usar(), cam);
-    this.cartazes(this.p.longe.usar().vs('uTintas', this.tintas).vs('uFlores', this.flores, 3), cam, cam.planos, this.nivel.alcanceArv, this.nivel.arvore);
+    this.cartazes(this.p.longe.usar().vs('uTintas', this.tintas).vs('uFlores', this.flores), cam, cam.planos, this.nivel.alcanceArv, this.nivel.arvore);
     gl.enable(gl.CULL_FACE);
   }
 }

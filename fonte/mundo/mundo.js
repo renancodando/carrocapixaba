@@ -34,6 +34,7 @@ export class Mundo {
     this.camadas = [];   // vegetação, mar, postes... cada um se vira pra desenhar
     this.ouvintes = [];  // quem quer saber de bloco que entra e sai
     this.N = N;
+    this.detalhe = nivel.fachada; // até onde sacada e beiral são geometria
   }
 
   async iniciar(base, andar) {
@@ -95,7 +96,7 @@ export class Mundo {
 
   * subir(r) {
     const [ox, oz] = cantoDe(r.bx, r.by), k = `${r.bx}_${r.by}`, ax = mod(r.bx, 8), az = mod(-(r.by + 1), 8);
-    const b = { k, bx: r.bx, by: r.by, ox, oz, min: r.min, max: r.max, topo: r.max + 60, alt: r.alt, err: r.err, chao: r.chao, muro: r.muro, rede: r.rede, piso: r.piso, arv: r.arv, carros: r.carros, sois: r.sois, sinais: r.sinais, postes: r.postes, fios: r.fios, ax, az };
+    const b = { k, bx: r.bx, by: r.by, ox, oz, min: r.min, max: r.max, topo: r.max + 60, alt: r.alt, err: r.err, chao: r.chao, muro: r.muro, rede: r.rede, piso: r.piso, arv: r.arv, carros: r.carros, sois: r.sois, sinais: r.sinais, miudos: r.miudos, postes: r.postes, fios: r.fios, ax, az };
     let l = 256;
     for (let n = 0; n < 9; n++, l >>= 1) recortar(this.tCor, n, ax * l, az * l, l, l, r.cor[n]);
     recortar(this.tLuz, 0, ax * 256, az * 256, 256, 256, r.luz);
@@ -228,7 +229,7 @@ export class Mundo {
     this.amarrar();
     const v = this.p.vias.usar().tex('tPlacas', this.mat.placas);
     for (const { b, d, m } of this.vis) if (b.via) { v.v3('uBloco', b.ox - p[0], -p[1], b.oz - p[2]); this.pedacos(b.via, b.fv, d < 260 ? 3 : d < 1400 ? 2 : 1, m); }
-    const c = this.p.predios.usar().tex('tFachada', this.mat.fachada).tex('tFachadaN', this.mat.fachadaN).tex('tPlacas', this.mat.placas).v4('uJanela', this.janela[0], this.janela[1], this.janela[2], 0);
+    const c = this.p.predios.usar().tex('tFachada', this.mat.fachada).tex('tFachadaN', this.mat.fachadaN).tex('tPlacas', this.mat.placas).v4('uJanela', this.janela[0], this.janela[1], this.janela[2], this.detalhe);
     for (const { b, d, m } of this.vis) if (b.casa) { c.v3('uBloco', b.ox - p[0], -p[1], b.oz - p[2]); this.pedacos(b.casa, b.fc, d < 420 ? 3 : d < 1700 ? 2 : 1, m); }
     const t = this.p.terreno.usar();
     gl.enable(gl.POLYGON_OFFSET_FILL);

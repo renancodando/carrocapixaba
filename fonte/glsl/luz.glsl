@@ -43,8 +43,8 @@ vec3 iluminar(vec3 cor, vec3 n, vec3 p, float rug, float f0, Luzes z) {
   float a = max(rug * rug, .002);
   vec3 dir = uSolCor.rgb * (nl * z.sol);
   vec3 r = cor / PI * dir + dir * (ggx(nh, a * a) * visib(nl, nv, a) * fresnel(vh, f0));
-  vec3 amb = harmonico(n) * z.oc;
-  r += cor * amb;
+  // onde o céu tá tampado quem ilumina é a parede e o chão da frente, não o nada
+  r += cor * (harmonico(n) * z.oc + uChao.rgb * (1. - z.oc) * .5);
   float k = envBRDF(vec3(f0), rug, nv).x;
 #ifndef SEM_REFLEXO
   r += ceuReflexo(reflect(-v, n), rug) * k * z.oc;

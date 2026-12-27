@@ -117,7 +117,7 @@ export async function montar(bx, by, pegar, pintar) {
   return {
     bx, by, min, max, terreno, alt: z, err, piso: b.s.piso.slice(), cor, luz: luz.poste,
     via: via.malha, casa: casa.malha, chao, muro: gradeParedes(muro, plant.troncos),
-    postes: Float32Array.from(po.l.flatMap((p) => [p.x, p.y, p.z, p.giro, p.tipo, p.alt, p.braco, p.luz ? 1 : 0, p.trafo ? 1 : 0])), fios, arv: plant.arv, carros: plant.carros, sois: plant.sois, sinais: plant.sinais,
+    postes: Float32Array.from(po.l.flatMap((p) => [p.x, p.y, p.z, p.giro, p.tipo, p.alt, p.braco, p.luz ? 1 : 0, p.trafo ? 1 : 0])), fios, arv: plant.arv, carros: plant.carros, sois: plant.sois, sinais: plant.sinais, miudos: casa.miudos,
     rede: empacotarRede(b.nomes, vs),
   };
 }

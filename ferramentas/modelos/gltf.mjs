@@ -47,7 +47,7 @@ export function lerGltf(arq) {
         const x = pos[k * 3], y = pos[k * 3 + 1], z = pos[k * 3 + 2];
         for (let e = 0; e < 3; e++) P[k * 3 + e] = m[e] * x + m[4 + e] * y + m[8 + e] * z + m[12 + e];
         if (nor) {
-          const a = nor[k * 3], b2 = nor[k * 3 + 1], d = nor[k * 3 + 2], v = [0, 1, 2].map((e) => sg * (c[e] * a + c[3 + e] * b2 + c[6 + e] * d)), l = Math.hypot(...v) || 1;
+          const a = nor[k * 3], b2 = nor[k * 3 + 1], d = nor[k * 3 + 2], v = [0, 3, 6].map((e) => sg * (c[e] * a + c[e + 1] * b2 + c[e + 2] * d)), l = Math.hypot(...v) || 1;
           for (let e = 0; e < 3; e++) N[k * 3 + e] = v[e] / l;
         }
       }

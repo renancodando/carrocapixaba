@@ -98,6 +98,18 @@ Px modulo(int k, vec2 p) {
     float a = q.y > 0. ? length(q) - .42 : max(abs(q.x) - .42, -q.y - 1.3);
     poe(o, vec3(.9), .6, 0., .62, smoothstep(.1, .09, a));
     poe(o, vec3(.08, .06, .05), 0., 1., .25, smoothstep(0., -.01, a) * step(.02, abs(q.x)) * step(.03, abs(fract(p.y / .4) - .5) * .4));
+  } else if (k == 16) { // balcão de quiosque: vão escuro, tampo de madeira, garrafa e freezer lá no fundo
+    float v = cx(p, vec2(.12, 1.02), vec2(2.88, 2.35), .01), prat = smoothstep(.02, .01, abs(p.y - 1.62)) + smoothstep(.02, .01, abs(p.y - 1.95));
+    vec2 g2 = vec2(fract(p.x / .13) - .5, p.y - (p.y > 1.95 ? 1.95 : 1.62));
+    float gar = step(abs(g2.x), .24) * step(.0, g2.y) * step(g2.y, .2) * step(1.6, p.y) * step(p.y, 2.2) * step(.25, acaso(floor(p.xy / vec2(.13, .33))));
+    vec3 fundo = mix(vec3(.05, .042, .035), vec3(.2, .15, .1), min(prat, 1.));
+    fundo = mix(fundo, acaso3(floor(p / vec2(.13, .33)) + 3.) * vec3(.35, .3, .16), gar);
+    poe(o, fundo, 0., 0., .04, v);
+    poe(o, vec3(.36, .22, .12) * (.8 + .3 * ruidoV(vec2(p.x * 2., p.y * 60.))), 0., 0., .95, cx(p, vec2(-1, .95), vec2(4, 1.05), .006));
+    poe(o, vec3(.42, .27, .15) * (.7 + .5 * acaso1(floor(p.x / .14))), 0., 0., .55 - .1 * smoothstep(.45, .5, abs(fract(p.x / .14) - .5)), cx(p, vec2(-1, -1), vec2(4, .95), .006));
+  } else if (k == 17) { // porta de correr da sacada. a sacada mesmo é geometria
+    janela(o, p, vec2(.3, .06), vec2(2.7, 2.35), 3., alu);
+    poe(o, vec3(.3), 1., 0., .5, cx(p, vec2(-1, -.1), vec2(4, .02), .006));
   }
   return o;
 }
