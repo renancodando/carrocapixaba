@@ -230,8 +230,11 @@ void main() {
   else if (vC == 3) c = fosco(alb * mix(1., .6, uMolhado) + suj * .02, n, oc) + reflexo(n, v, .5) * .03 * oc;
   else if (vC == 4) c = metalico(alb * .9, nl, v, rug, oc);
   else if (vC == 5) { // farol: refletor facetado atrás de uma lente limpa
-    vec3 g = normalize(nl + (vec3(step(.5, fract(vL.x * 26.)), step(.5, fract(vL.y * 26.)), 0.) - .5) * .28);
-    c = envernizar(entorno(reflect(-v, g), .12) * vec3(.55, .57, .6) * oc + fosco(vec3(.1), n, oc), nl, v, oc, .02, 1.);
+    // lente canelada: o vidro espalha a rua em listra de pé, e no fundo tem o espelho com a lâmpada
+    float w = fwidth(vL.x), k = smoothstep(.0075, .002, w), h = smoothstep(.02, .006, w);
+    vec3 lateral = normalize(cross(vec3(0, 1, 0), vFre)), g = normalize(nl + lateral * (sin(vL.x * 480.) * .34 * k + sin(vL.x * 96.) * .1 * h) + vec3(0, sin(vL.y * 74.) * .12 * h, 0));
+    vec3 fundo = entorno(reflect(-v, g), .1), espalha = entorno(reflect(-v, normalize(nl + vFre * .6)), .3);
+    c = envernizar(mix(espalha, fundo, .6) * vec3(.5, .52, .55) * oc + fosco(vec3(.06), n, oc), nl, v, oc, .02, 1.);
     float fr = max(dot(v, vFre), 0.);
     luz = vec3(1., .95, .86) * uEmissao * vLz.x * (2600. + 3.2e5 * vLz.x * pow(fr, 34.) + 2.2e4 * fr * fr * fr);
   } else if (vC == 6) {
