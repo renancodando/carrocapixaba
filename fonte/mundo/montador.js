@@ -44,7 +44,7 @@ export function porQuadra(idx, xz, grupo, cortes) {
 
 const area2 = (p, a, b, c) => (p[b * 2] - p[a * 2]) * (p[c * 2 + 1] - p[a * 2 + 1]) - (p[c * 2] - p[a * 2]) * (p[b * 2 + 1] - p[a * 2 + 1]);
 
-/** Tira ponto repetido e ponto no meio de reta. O esquadro do OSM vem com cada coisa... */
+/** Tira ponto repetido, ponto no meio de reta e cauda (a borda vai 40 m e volta por cima dela msm). O esquadro do OSM vem com cada coisa... */
 export function limparAnel(p, tol = 0.06) {
   let v = [];
   for (let i = 0; i < p.length; i += 2) if (!v.length || Math.hypot(p[i] - v[v.length - 1][0], p[i + 1] - v[v.length - 1][1]) > tol) v.push([p[i], p[i + 1]]);
@@ -53,7 +53,8 @@ export function limparAnel(p, tol = 0.06) {
     mudou = false;
     v = v.filter((b, i) => {
       const a = v[(i + v.length - 1) % v.length], c = v[(i + 1) % v.length], L = Math.hypot(c[0] - a[0], c[1] - a[1]), h = Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])) / (L || 1);
-      if (mudou || h > 0.02) return true;
+      const ux = a[0] - b[0], uz = a[1] - b[1], wx = c[0] - b[0], wz = c[1] - b[1], cauda = ux * wx + uz * wz > 0 && Math.abs(ux * wz - uz * wx) < 0.25 * Math.max(Math.hypot(ux, uz), Math.hypot(wx, wz));
+      if (mudou || (h > 0.02 && !cauda)) return true;
       mudou = true;
       return false;
     });
@@ -67,30 +68,35 @@ export function triangular(p) {
   let a = 0;
   for (let i = 0; i < n; i++) a += p[i * 2] * p[((i + 1) % n) * 2 + 1] - p[((i + 1) % n) * 2] * p[i * 2 + 1];
   for (let i = 0; i < n; i++) v.push(a > 0 ? i : n - 1 - i);
-  let guarda = n * n + 8;
-  while (v.length > 3 && guarda-- > 0) {
-    let achou = false, reserva = 0, melhor = -1e9;
-    for (let i = 0; i < v.length; i++) {
-      const A = v[(i + v.length - 1) % v.length], B = v[i], C = v[(i + 1) % v.length], s = area2(p, A, B, C);
-      if (s > melhor) { melhor = s; reserva = i; }
-      if (s <= 1e-7) continue;
-      let limpo = true;
-      for (const q of v) {
-        if (q === A || q === B || q === C) continue;
-        if (area2(p, A, B, q) >= 0 && area2(p, B, C, q) >= 0 && area2(p, C, A, q) >= 0) { limpo = false; break; }
-      }
-      if (!limpo) continue;
-      r.push(A, C, B);
-      v.splice(i, 1);
-      achou = true;
-      break;
+  const igual = (i, j) => Math.abs(p[i * 2] - p[j * 2]) + Math.abs(p[i * 2 + 1] - p[j * 2 + 1]) < 1e-4, d2 = (i, j) => (p[i * 2] - p[j * 2]) ** 2 + (p[i * 2 + 1] - p[j * 2 + 1]) ** 2;
+  const cruzam = (i, j, k, l) => area2(p, i, j, k) * area2(p, i, j, l) < 0 && area2(p, k, l, i) * area2(p, k, l, j) < 0;
+  while (v.length > 2) {
+    const m = v.length, em = (i) => v[(i + m) % m];
+    let orelha = -1, nota = 0, fora = -1, raso = 1e9;
+    for (let i = 0; i < m && fora < 0; i++) {
+      const A = em(i - 1), B = v[i], C = em(i + 1), s = area2(p, A, B, C);
+      if (Math.abs(s) < 1e-5 || igual(A, B)) { fora = i; break; } // repetido ou no meio da reta: sai sem deixar triângulo
+      if (Math.abs(s) < raso) raso = Math.abs(s);
+      // orelha gorda primeiro: lasca comprida deixa o chão com normal maluca
+      const q = s / Math.max(d2(A, B), d2(B, C), d2(C, A));
+      if (s < 0 || q <= nota) continue;
+      if (v.some((o) => o !== A && o !== B && o !== C && !igual(o, A) && !igual(o, B) && !igual(o, C) && area2(p, A, B, o) >= 0 && area2(p, B, C, o) >= 0 && area2(p, C, A, o) >= 0)) continue;
+      orelha = i;
+      nota = q;
     }
-    if (!achou) { // polígono torto demais: corta no menos pior e segue o baile
-      r.push(v[(reserva + v.length - 1) % v.length], v[(reserva + 1) % v.length], v[reserva]);
-      v.splice(reserva, 1);
+    if (fora >= 0) { v.splice(fora, 1); continue; }
+    if (orelha >= 0) { r.push(em(orelha - 1), em(orelha + 1), v[orelha]); v.splice(orelha, 1); continue; }
+    // sobrou laçada: a aresta de antes cruza a de depois. corta o nó fora
+    const no = v.findIndex((_, i) => m > 4 && cruzam(em(i - 1), v[i], em(i + 1), em(i + 2)));
+    if (no >= 0) {
+      if (area2(p, em(no - 1), v[no], em(no + 2)) > 0) r.push(em(no - 1), em(no + 2), v[no]);
+      const x = v[no], y = em(no + 1);
+      v.splice(v.indexOf(x), 1);
+      v.splice(v.indexOf(y), 1);
+      continue;
     }
+    v.splice(v.findIndex((_, i) => Math.abs(area2(p, em(i - 1), v[i], em(i + 1))) === raso), 1);
   }
-  if (v.length === 3) r.push(v[0], v[2], v[1]);
   return r;
 }
 

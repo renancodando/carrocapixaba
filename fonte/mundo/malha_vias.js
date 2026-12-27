@@ -142,14 +142,15 @@ export function malhaVias(vs, det, cz, gs, H, chaoBaixo, todas = vs) {
     if (v.ponte) ponte(v, flags);
   });
 
+  /** Passa um tanto da pista de cada lado: onde duas se juntam sobrava uma lasca de mato no meio do asfalto. */
   function forro(v, a, b) {
     const n = Math.max(1, Math.ceil((b - a) / 6)), r = {};
     let ant = null;
     anda(() => {
       for (let k = 0; k <= n; k++) {
         direcao(v, a + ((b - a) * k) / n, r);
-        const agora = [-1, 0, 1].map((u) => { const x = r.x - r.tz * u * v.meia, z = r.z + r.tx * u * v.meia, no = H.normal(x, z); return vert(x, H.em(x, z) - 0.03, z, z, 0, 8, 0, 0, T.cruz, v.piso, 0, 4, no[0], no[1], no[2]); });
-        if (ant) for (let i = 0; i < 2; i++) m.quad(ant[i], ant[i + 1], agora[i + 1], agora[i]);
+        const agora = [-2, -1, 0, 1, 2].map((u) => { const aba = Math.abs(u) > 1, q = Math.sign(u) * (v.meia + (aba ? 1.35 : 0)), x = r.x - r.tz * q, z = r.z + r.tx * q, no = H.normal(x, z); return vert(x, H.em(x, z) - (aba ? 0.06 : 0.03), z, z, 0, 8, 0, 0, T.cruz, v.piso, 0, 4, no[0], no[1], no[2]); });
+        if (ant) for (let i = 0; i < 4; i++) m.quad(ant[i], ant[i + 1], agora[i + 1], agora[i]);
         ant = agora;
       }
     });

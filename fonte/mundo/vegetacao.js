@@ -57,7 +57,7 @@ export default class Vegetacao {
       deCopa(cas, 1, { tronco: 0, so: [...cas.cartas[7], 1.5], tam: 0.8, densidade: 1.5 }),
     ];
     this.cascas = [[0.24, 0.215, 0.18], [0.4, 0.39, 0.36], cas.casca, oit.casca, oit.casca.map((c) => c * 0.8), cas.casca];
-    this.verdes = [[0.72, 0.74, 0.66], [0.68, 0.76, 0.66], [0.95, 0.95, 0.85], [0.6, 0.78, 0.55], [0.46, 0.68, 0.46], [0.9, 0.95, 0.8]];
+    this.verdes = [[0.72, 0.74, 0.66], [0.68, 0.76, 0.66], [0.95, 0.95, 0.85], [0.74, 0.9, 0.6], [0.62, 0.84, 0.5], [0.9, 0.95, 0.8]];
     this.malhas = malhas.map((m) => {
       const inst = gl.createBuffer();
       const r = criarMalha([{ dados: m.v, passo: PASSO, campos: [[0, 3, gl.SHORT, 0], [1, 2, gl.UNSIGNED_BYTE, 6], [2, 4, gl.BYTE, 8, true], [3, 2, gl.UNSIGNED_SHORT, 12, true], [6, 2, gl.SHORT, 16]] }, { buffer: inst, passo: FLUTUA * 4, campos: [[4, 4, gl.FLOAT, 0, false, 1], [5, 2, gl.FLOAT, 16, false, 1]] }], m.i);
@@ -90,7 +90,7 @@ export default class Vegetacao {
       usarAlvo(a);
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-      p.v3('uCasca', ...this.cascas[e]).v4('uTinta', ...this.verdes[e], 0).v4('uFlor', 0, 0, 0, this.flores[e * 4 + 3]);
+      p.f('uFibra', e > 1 ? 1 : 0).v3('uCasca', ...this.cascas[e]).v4('uTinta', ...this.verdes[e], 0).v4('uFlor', 0, 0, 0, this.flores[e * 4 + 3]);
       gl.vertexAttrib4f(4, 0, 0, 0, 1);
       for (let k = 0; k < 8; k++) {
         gl.viewport((k % 4) * L, Math.floor(k / 4) * L, L, L);
@@ -168,7 +168,7 @@ export default class Vegetacao {
     p.v3('uBase', this.base[0] - cam.pos[0], this.base[1] - cam.pos[1], this.base[2] - cam.pos[2]).v4('uLimite', this.perto, 8, 0, 0).tex('tFolha', this.folha).tex('tFolhaN', this.folhaN);
     this.malhas.forEach((m, e) => {
       if (!m.qtd) return;
-      p.v3('uCasca', ...this.cascas[e]).v4('uTinta', ...this.tintas.subarray(e * 4, e * 4 + 4)).v4('uFlor', ...this.flores.subarray(e * 4, e * 4 + 4)).v4('uMiolo', ...this.miolos.subarray(e * 4, e * 4 + 4)).v2('uCopa', this.copas[e * 2], this.copas[e * 2 + 1]);
+      p.f('uFibra', e > 1 ? 1 : 0).v3('uCasca', ...this.cascas[e]).v4('uTinta', ...this.tintas.subarray(e * 4, e * 4 + 4)).v4('uFlor', ...this.flores.subarray(e * 4, e * 4 + 4)).v4('uMiolo', ...this.miolos.subarray(e * 4, e * 4 + 4)).v2('uCopa', this.copas[e * 2], this.copas[e * 2 + 1]);
       desenhar(m, 0, m.n, m.qtd);
     });
   }

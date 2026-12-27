@@ -81,9 +81,9 @@ void main() {
   if (rola && piso < 1) {
     // asfalto: massa nova, massa velha, remendo, trilha de pneu, piche na trinca e óleo no meio da faixa
     float velho = smoothstep(.3, .7, ruidoV(xz * .021) + (classe < 2 ? -.2 : .12)), bl = smoothstep(.42, .58, ruidoV(xz * .35));
-    vec4 d = graudo(xz * .5, 0.);
+    vec4 d = miolo(xz * .5, 0.);
 #ifndef SOMBRA_LEVE
-    vec4 e = graudo(mat2(.8, .6, -.6, .8) * xz * .31, 1.);
+    vec4 e = miolo(mat2(.8, .6, -.6, .8) * xz * .43, 1.);
     e.zw = mat2(.8, -.6, .6, .8) * e.zw;
     d = mix(d, e, velho * bl);
 #endif
@@ -106,8 +106,10 @@ void main() {
         // minhoca de piche: emenda de faixa e trinca atravessada que o DER selou
         float lk = floor(v / 9.5), lh = acaso1(lk * 1.7 + float(classe)), aa = max(fw.x, fw.y);
         float atrav = abs(v - (lk + .5) * 9.5 - (ruidoV(vec2(u * .8, lk * 5.)) - .5) * 2.2 - (ruidoV(vec2(u * 3.7, lk)) - .5) * .3) + step(velho * .5, lh) * 9.;
-        float emenda = abs(abs(u) - (nf > 1.5 ? meia - util : 0.) - .2 - (ruidoV(vec2(v * .3, 7.)) - .5) * .4 - (ruidoV(vec2(v * 2.1, 3.)) - .5) * .09) + step(ruidoV(vec2(v * .037, 11.)) + velho * .15, .52) * 9.;
-        piche = smoothstep(.034 + aa, .018, min(atrav, emenda)) * min(.05 / max(aa, .05), 1.);
+        float mao = u > 0. ? 31. : 7.;
+        float emenda = abs(abs(u) - (nf > 1.5 ? meia - util : 0.) - .24 - (ruidoV(vec2(v * .17, mao)) - .5) * .22 - (ruidoV(vec2(v * 1.3, mao + 3.)) - .5) * .07 - (ruidoV(vec2(v * 6., mao)) - .5) * .035) + step(ruidoV(vec2(v * .037, mao + 4.)) + velho * .15, .6) * 9.;
+        float gordo = .012 + .03 * ruidoV(xz * 3.1);
+        piche = smoothstep(gordo + aa, gordo * .4, min(atrav, emenda)) * min(.05 / max(aa, .05), 1.) * smoothstep(.12, .3, ruidoV(xz * 1.7 + 8.));
       }
 #endif
       vec2 cel = vec2(floor(v / 23.), floor(u / 2.3)), h = acaso2(cel + float(classe) * 3.7);
@@ -129,9 +131,15 @@ void main() {
         a *= 1. - .5 * smoothstep(.03, 0., abs(r - .34)) * perto;
         piche *= 1. - max(sj, tampa);
       } else a = mix(a, macro.rgb * .5, smoothstep(meia - .5, meia, abs(u)) * ruidoV(xz * 1.9) * .6);
-      areia = pele.g * mix(.35, 1.15, smoothstep(meia - 1.7, meia - .05, abs(u)));
-    } else areia = pele.g * .5;
+      areia = pele.g * mix(.16 * (1. - .7 * trilha), 1.1, smoothstep(meia - 1.5, meia - .05, abs(u)));
+    } else areia = pele.g * .16;
 #ifndef SOMBRA_LEVE
+    // trinca de bloco: placa de 3 ou 4 metros, fina, que a prefeitura às vezes lembra de selar
+    if (perto > 0.) {
+      float b = racha(xz * .27 + .05 * vec2(ruidoV(xz * 1.9), ruidoV(xz * 1.9 + 7.)) + .012 * vec2(ruidoV(xz * 11.), ruidoV(xz * 11. + 5.))), aa = max(fwidth(b), .001), onde = smoothstep(.5, .68, ruidoV(xz * .043 + 13.) + (t == 1 ? .1 : 0.)) * smoothstep(.3, .45, ruidoV(xz * .8 + 3.)), f = smoothstep(.0045 + aa, .0015, b) * min(.004 / aa + .25, 1.) * onde * perto;
+      a *= 1. - .62 * f;
+      d.zw *= 1. - f;
+    }
     float cansou = smoothstep(.6, .74, ruidoV(xz * .05 + 40.)) * velho * smoothstep(60., 25., dist);
     if (cansou > .01) {
       // couro de jacaré nasce embaixo da roda, em caquinho de palmo, e some pra fora da trilha
@@ -141,14 +149,19 @@ void main() {
       d.g *= 1. - .6 * f;
     }
 #endif
-    // mancha da foto só presta de perto. a 30 m vira camuflagem
-    a *= mix(1., d.x, perto * mix(.34, .92, smoothstep(26., 4., dist)) + .05);
-    m.n = torce(n, d.zw * .6 * perto * (1. - piche));
-    m.rug = clamp(mix(.86, .74, velho) - .13 * liso - (d.x - 1.) * .2, .45, .95);
+    // o mar de rolo e o remendo de fábrica: mancha larga, fraquinha, esticada no sentido da pista
+    a *= .93 + .14 * ruidoV(t == 1 ? xz * .23 : vec2(v * .11, u * .7));
+    a *= mix(1., d.x, perto * .95);
+    m.n = torce(n, d.zw * .85 * perto * (1. - piche));
+    m.rug = clamp(mix(.84, .74, velho) - .15 * liso - (d.x - 1.) * .3, .42, .95);
     a = mix(a, vec3(.021, .021, .022), piche * .88);
     m.rug = mix(m.rug, .58, piche);
     baixo = d.y;
     vec2 tt = t == 0 ? pintura(v, u, meia, fl, classe, fw) : vec2(0);
+    // onde a pista afunila o u espreme e a faixa vira cunha de sinalização de aeroporto. um metro de rua tem que valer um metro de tinta
+    vec2 a1 = dFdx(vP.xz), a2 = dFdy(vP.xz), au = vec2(dFdx(u), dFdy(u));
+    float vale1 = length(vec2(au.x * a2.y - au.y * a1.y, au.y * a1.x - au.x * a2.x)) / max(abs(a1.x * a2.y - a1.y * a2.x), 1e-7);
+    tt *= smoothstep(.55, .75, vale1) * smoothstep(1.9, 1.5, vale1);
     if (t == 0 && classe > 1 && (fl & 16) != 0 && perto > 0.) {
       // retenção e PARE do lado de quem chega
       float lado = u > 0. ? vD.y : vD.x, s = u > 0. ? 1. : -1., util = (fl & 8) != 0 ? meia : meia * .5, cu = (fl & 8) != 0 ? 0. : meia * .5;

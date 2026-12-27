@@ -16,6 +16,8 @@ vec3 torce(vec3 n, vec2 d) { return normalize(vec3(n.x + d.x, n.y, n.z + d.y)); 
 vec4 detalhe(vec2 uv, float camada) { vec4 d = texture(tDetalhe, vec3(uv, camada), VIES); return vec4(d.r * 2., d.g, d.ba * 2. - 1.); }
 // mesma coisa sem a mancha grande da foto: ladrilho com nuvem repetida entrega o jogo na hora
 vec4 graudo(vec2 uv, float camada) { vec4 d = detalhe(uv, camada); d.r /= max(textureLod(tDetalhe, vec3(uv, camada), 5.6).r * 2., .3); return d; }
+// só a brita: tira da foto tudo que é maior que um dedo. mancha de palmo no asfalto parece barro seco
+vec4 miolo(vec2 uv, float camada) { vec4 d = texture(tDetalhe, vec3(uv, camada), VIES), b = texture(tDetalhe, vec3(uv, camada), VIES + 2.6); return vec4(d.r / max(b.r, .12), clamp(.5 + d.g - b.g, 0., 1.), (d.ba - b.ba) * 2.); }
 // distância até a emenda entre cacos. asfalto cansado parte assim, tipo couro de jacaré
 float racha(vec2 p) {
   vec2 c = floor(p), f = p - c;

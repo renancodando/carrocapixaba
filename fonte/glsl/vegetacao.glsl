@@ -20,7 +20,7 @@ uniform vec4 uLimite; // onde a malha vira cartaz
 #incluir copa
 void main() {
   vec3 p = aPos * .0025, n = aNor.xyz;
-  vUV = aUV; vAO = aNor.w * .5 + .5; vSol = vec2(0);
+  vUV = aUV; vAO = aNor.w * .5 + .5; vSol = vec2(p.y, 0.); // no tronco isso é a altura
   float mexe = aMexe.x / 255.;
   vQ = vec3(aMexe.y, iGira.y, 1.);
 #ifdef ASSAR
@@ -80,6 +80,7 @@ void main() { if (vQ.x > .5 && texture(tFolha, vec3(vUV, vQ.x - 1.)).a < .4) dis
 #incluir folhagem
 uniform sampler2DArray tFolhaN;
 uniform vec3 uCasca;
+uniform float uFibra; // 0 = estipe de palmeira, 1 = tronco de árvore
 uniform vec4 uTinta;  // cor média da folha da espécie, flor da época
 uniform vec4 uFlor;   // cor da flor, folha velha espalhada na copa
 #ifdef ASSAR
@@ -116,10 +117,18 @@ void main() {
     c *= .8 + .42 * qual;
     c = mix(c, vec3(.3, .085, .02) * (.6 + qual), step(fract(qual * 7.7), uFlor.a) * j.a);
   } else {
-    vec4 d = detalhe(vUV * vec2(1., 2.), 14.);
+    // casca rachada é foto de pedra esticada em pé. ninguém percebe, juro
+    vec4 d = uFibra > .5 ? detalhe(vec2(vUV.x, vUV.y * .5), 8.) : detalhe(vUV * vec2(1., 2.), 14.);
     vec3 tx = normalize(cross(vec3(0, 1, 0), redonda) + 1e-4);
     n = normalize(redonda + (tx * d.z + cross(redonda, tx) * d.w) * .8);
-    c = uCasca * d.x * (.7 + .5 * ruidoV(vUV * 3.));
+    c = uCasca * mix(1., d.x, 1. + uFibra * .35) * (.7 + .5 * ruidoV(vUV * 3.));
+    // líquen: pinta clara que todo tronco de beira-mar tem
+    float l = ruidoV(vUV * vec2(9., 31.)) * .5 + ruidoV(vUV * vec2(27., 90.)) * .3 + ruidoV(vUV * vec2(70., 230.)) * .2;
+    c = mix(c, vec3(.27, .285, .225) * (.7 + .5 * d.x), smoothstep(.54, .68, l) * .5 * uFibra);
+#ifndef ASSAR
+    // e tem prefeitura que caia o tronco até a altura do peito. não me pergunta pra quê
+    if (fract(vQ.y * 5.1) > .7 && textureLod(tLuz, atlas(vP.xz), 0.).r > .03) c = mix(c, vec3(.62, .61, .57) * (.55 + .45 * d.x), smoothstep(1.16, 1.1, vSol.x + .12 * ruidoV(vec2(vUV.x * 14., 2.))) * (.55 + .45 * smoothstep(.2, .5, l + .1)));
+#endif
   }
   float oc = vAO * mix(.3, 1., j.z);
 #ifdef ASSAR

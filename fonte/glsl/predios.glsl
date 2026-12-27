@@ -151,6 +151,31 @@ void main() {
       parede = mix(vec3(.3, .16, .1), parede, smoothstep(140., 30., dist));
     } else {
       float topo = vD.w - vUV.y, idade = acaso1(s * .03), acab = acaso1(s * .023), junta = 0.;
+      // ninguém reveste prédio com uma cor só: tem coluna escura, faixa entre janela, quina marcada, térreo mais sujo
+      if (t < 3 && larg > 2.5) {
+        float modo = acaso1(s * .041), qual = acaso1(s * .067), ap = 0.;
+        vec2 aa = fwidth(vUV) + .01;
+        vec3 apoio = qual < .22 ? vec3(.13, .075, .05) : qual < .36 ? vec3(.04, .062, .11) : qual < .54 ? vec3(.17, .165, .16) : qual < .68 ? vec3(.27, .13, .075) : qual < .84 ? vec3(.33, .27, .19) : vec3(.62, .61, .58);
+        float anda = f.y * pe, beira = min(vUV.x, larg - vUV.x);
+        if (t == 1) {
+          if (modo < .22) ap = step(mod(cel.x, float(PAD[est])), .5) * step(.5, cel.y);
+          else if (modo < .42) ap = smoothstep(-aa.y, aa.y, anda - 1.) * smoothstep(aa.y, -aa.y, anda - 2.22) * step(.5, cel.y) * smoothstep(-aa.x, aa.x, beira - .45);
+          else if (modo < .56) ap = smoothstep(aa.x, -aa.x, beira - 1.1);
+          else if (modo < .68) ap = smoothstep(aa.y, -aa.y, anda - .34) * step(.5, cel.y);
+          if (vUV.y < pe && acaso1(s * .09) < .55) ap = 1.;
+        } else {
+          // barrado de casa: tinta a óleo até a altura da cintura, porque reboco de baixo sempre estufa
+          if (modo < .3) { ap = smoothstep(aa.y, -aa.y, vUV.y - .95); apoio = mix(apoio, vCor * .42, step(.4, qual)); }
+          else if (modo < .42 && frente && vUV.y < pe) { // azulejo que sobrou da cozinha
+            vec2 q = vUV / vec2(.33, .33), w = abs(fract(q) - .5);
+            float some = smoothstep(.6, .15, max(fwidth(q.x), fwidth(q.y)));
+            ap = 1.;
+            apoio = mix(mix(vec3(.5, .46, .38), apoio * 1.4, step(.6, qual)) * (.94 + .12 * acaso(floor(q)) * some), vec3(.2), smoothstep(.465, .485, max(w.x, w.y)) * some * .7);
+            m.rug = .3;
+          }
+        }
+        parede = mix(parede, apoio, ap);
+      }
       if (t == 1 && acab < .5) { // pastilha: a pele de prédio de praia, porque tinta aqui não dura dois verões
         float l = acab < .3 ? .1 : .05;
         vec2 q = vUV / l, w = abs(fract(q) - .5), id = floor(q);

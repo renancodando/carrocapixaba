@@ -75,7 +75,7 @@ export function malhaPredios(b, pr, gs, H, rua, vs = []) {
     const quiosque = t !== 1 && ((area < 280 && chao(cx, cz) === 1) || (area < 900 && praia(cx, cz)));
     if (quiosque) h = Math.min(h, 3.1);
     const zero = Math.min(med + 0.15, hi + 0.1), base = lo - 0.7, alto = zero + h, bruto = rnd();
-    const tijolo = t === 0 && bruto > 0.95 && !quiosque, cor = (quiosque ? CASAS[2] : t === 1 || (t === 2 && h > 9) ? TORRES[(rnd() * TORRES.length) | 0] : tijolo ? [164, 96, 66] : CASAS[(rnd() * CASAS.length) | 0]).map((c) => Math.min(255, Math.round(c * (0.93 + rnd() * 0.1))));
+    const tijolo = t === 0 && bruto > 0.95 && !quiosque, cor = (quiosque ? CASAS[2] : t === 1 || (t === 2 && h > 9) ? TORRES[(rnd() * TORRES.length) | 0] : tijolo ? [164, 96, 66] : CASAS[(rnd() * CASAS.length) | 0]).map((c, _, l) => { const tom = (l.tom ??= 0.9 + rnd() * 0.12); return Math.min(255, Math.round(c * (tom + rnd() * 0.02))); });
     const andares = Math.max(1, Math.round(h / (t === 1 ? 3.05 : 3.0))), q = pr.cor[i], tel = [((q >> 11) & 31) * 8 + 4, ((q >> 5) & 63) * 4 + 2, (q & 31) * 8 + 4];
     const ini = m.idx.length;
     // telhado inclinado só qdo a planta é quase um retângulo; o resto vira laje, que aqui é o que mais tem mesmo

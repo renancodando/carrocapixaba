@@ -83,7 +83,22 @@ export async function montar(bx, by, pegar, pintar) {
     };
     for (const v of lazer(n, 'vias', vias)) if (!v.ponte) for (let q = 0; q <= v.L + 2; q += 3) { emVia(v, Math.min(q, v.L), r); marca(r.x + ox, r.z + oz, v.meia + 10.2); }
     const c = lazer(n, 'cruz', (q) => cruzamentos(q.s));
-    for (let k = 0; k < c.p.length; k += 2) marca(c.p[k] + ox, c.p[k + 1] + oz, 9.5);
+    for (let q = 0; q < c.tipo.length; q++) {
+      const a = c.ini[q], f = c.ini[q + 1];
+      let z0 = 1e9, z1 = -1e9;
+      for (let k = a; k < f; k++) {
+        const j = k + 1 < f ? k + 1 : a, x = c.p[k * 2] + ox, zz = c.p[k * 2 + 1] + oz, dx = c.p[j * 2] + ox - x, dz = c.p[j * 2 + 1] + oz - zz, n = Math.ceil(Math.hypot(dx, dz) / 6) || 1;
+        for (let e = 0; e < n; e++) marca(x + (dx * e) / n, zz + (dz * e) / n, 9.5);
+        z0 = Math.min(z0, zz); z1 = Math.max(z1, zz);
+      }
+      // o miolo do cruzamento grande ficava alto e a grama furava o asfalto
+      for (let j = Math.max(0, Math.ceil(z0 / 8)); j <= Math.min(128, Math.floor(z1 / 8)); j++) {
+        const cortes = [];
+        for (let k = a; k < f; k++) { const i = k + 1 < f ? k + 1 : a, y0 = c.p[k * 2 + 1] + oz - j * 8, y1 = c.p[i * 2 + 1] + oz - j * 8; if (y0 < 0 !== y1 < 0) cortes.push(c.p[k * 2] + ox + ((c.p[i * 2] - c.p[k * 2]) * y0) / (y0 - y1)); }
+        cortes.sort((p, q) => p - q);
+        for (let k = 0; k + 1 < cortes.length; k += 2) for (let i = Math.max(0, Math.ceil(cortes[k] / 8)); i <= Math.min(128, Math.floor(cortes[k + 1] / 8)); i++) perto[j * 129 + i] = 1;
+      }
+    }
   }
   for (let k = 0; k < NOS; k++) if (perto[k]) { z[k] -= REBAIXO; peso[k] = 3; }
 

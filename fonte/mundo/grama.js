@@ -1,27 +1,52 @@
 // Capim em volta da câmera. Uma chamada só, e a CPU nem fica sabendo onde cada tufo tá.
-import { gl, programa, criarMalha, desenhar } from '../motor/gl.js';
-import { sorteador } from '../base/matematica.js';
+import { gl, programa, criarMalha, criarTextura, preencher, gerarMips, desenhar } from '../motor/gl.js';
+import { sorteador, caixaVisivel } from '../base/matematica.js';
+
+const PEDACOS = 8, VARIAS = 4;
+
+/** Quatro touceiras pintadas no canvas. Lâmina por lâmina em triângulo parecia babosa e custava dez vezes mais. */
+function pintarTufos() {
+  const L = 256, c = document.createElement('canvas'), x = c.getContext('2d'), rnd = sorteador(28);
+  c.width = L * VARIAS; c.height = 128;
+  for (let v = 0; v < VARIAS; v++) for (let i = 0; i < 74; i++) {
+    const fundo = i / 74, px = L * (v + 0.5 + (rnd() - 0.5) * 0.72), h = 128 * (0.34 + 0.62 * rnd() ** 0.8) * (0.55 + 0.45 * fundo + (v === 2 ? 0.05 : 0)), tomba = (rnd() - 0.5) * (v === 3 ? 150 : 84), w = 1.3 + rnd() * 1.9;
+    const tx = Math.min(L * (v + 1) - 5, Math.max(L * v + 5, px + tomba)), seca = rnd() < 0.16, luz = 0.42 + 0.5 * fundo + rnd() * 0.16, cor = (k) => `rgb(${(seca ? [225, 200, 128] : [150 + rnd() * 34, 190, 74]).map((q) => Math.min(255, q * luz * k)).join()})`, g = x.createLinearGradient(0, 128, 0, 128 - h);
+    g.addColorStop(0, cor(0.5)); g.addColorStop(0.45, cor(0.95)); g.addColorStop(1, cor(1.25));
+    x.fillStyle = g;
+    x.beginPath(); x.moveTo(px - w, 128); x.quadraticCurveTo(px - w * 0.8 + tomba * 0.18, 128 - h * 0.72, tx, 128 - h); x.quadraticCurveTo(px + w * 0.8 + tomba * 0.18, 128 - h * 0.7, px + w, 128); x.fill();
+  }
+  return c;
+}
 
 export default class Grama {
   constructor(mundo, nivel) {
-    this.lado = { 420: 0, 700: 64, 1100: 104, 1600: 144 }[nivel.alcanceArv] ?? 64;
-    this.passo = 0.42;
+    [this.lado, this.passo] = { 420: [0, 1], 700: [96, 0.42], 1100: [128, 0.38], 1600: [176, 0.36] }[nivel.alcanceArv] ?? [96, 0.42];
     if (!this.lado) return;
-    this.p = programa('grama', { SOMBRA_LEVE: true });
-    const v = [], rnd = sorteador(3), LAM = 7;
-    for (let i = 0; i < LAM; i++) { // cada tufo: 7 lâminas tortas
-      const x = (rnd() - 0.5) * 0.34, z = (rnd() - 0.5) * 0.34, w = 0.012 + rnd() * 0.012, h = 0.55 + rnd() * 0.45, t = (rnd() - 0.5) * 0.9;
-      v.push(x - w, 0, z, x + w, 0, z, x + t * 0.3 - w * 0.7, h * 0.6, z + t * 0.2, x + w, 0, z, x + t * 0.3 + w * 0.7, h * 0.6, z + t * 0.2, x + t * 0.3 - w * 0.7, h * 0.6, z + t * 0.2, x + t * 0.3 - w * 0.7, h * 0.6, z + t * 0.2, x + t * 0.3 + w * 0.7, h * 0.6, z + t * 0.2, x + t * 0.85, h, z + t * 0.55);
-    }
+    this.mundo = mundo;
+    this.p = programa('grama', { SOMBRA_LEVE: true, PEDACOS: PEDACOS * PEDACOS });
+    this.tex = criarTextura({ larg: 256 * VARIAS, alt: 128, niveis: 5, aniso: 2 });
+    preencher(this.tex, pintarTufos());
+    gerarMips(this.tex);
+    const v = [];
+    for (const g of [0, 1.9]) for (const [a, b] of [[-1, 0], [1, 0], [1, 1], [-1, 0], [1, 1], [-1, 1]]) v.push(a, b, g);
     this.malha = criarMalha([{ dados: new Float32Array(v), passo: 12, campos: [[0, 3, gl.FLOAT, 0]] }], null);
     this.n = v.length / 3;
+    this.vistos = new Float32Array(PEDACOS * PEDACOS * 2);
   }
 
-  opaco() {
+  opaco(cam) {
     if (!this.lado) return;
+    const t = this.lado / PEDACOS, m = t * this.passo, s = {}, chao = (this.mundo.chao(cam.pos[0], cam.pos[2], cam.pos[1] + 1, s) ? s.y : 0) - cam.pos[1];
+    if (chao < -40) return;
+    let n = 0;
+    for (let j = 0; j < PEDACOS; j++) for (let i = 0; i < PEDACOS; i++) {
+      if (!caixaVisivel(cam.planos, (i + 0.5 - PEDACOS / 2) * m, chao, (j + 0.5 - PEDACOS / 2) * m, m * 0.5 + 1, 7, m * 0.5 + 1)) continue;
+      this.vistos[n++] = i * t; this.vistos[n++] = j * t;
+    }
+    if (!n) return;
     gl.disable(gl.CULL_FACE);
-    this.p.usar().v4('uGrade', this.lado, this.passo, this.lado * this.passo * 0.5, 0);
-    desenhar(this.malha, 0, this.n, this.lado * this.lado);
+    this.p.usar().v4('uGrade', this.lado, this.passo, this.lado * this.passo * 0.5, t).vs('uPedacos', this.vistos, 2).tex('tTufo', this.tex);
+    desenhar(this.malha, 0, this.n, t * t * (n / 2));
     gl.enable(gl.CULL_FACE);
   }
 }

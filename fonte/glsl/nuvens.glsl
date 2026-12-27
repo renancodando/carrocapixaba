@@ -24,8 +24,10 @@ vec4 veu(vec3 d, float H, float cob, vec2 estica, float tau, float c) {
   vec2 q = d.xz * t + uOlho.xy + uNuvB.xy * 1.6;
   vec2 w = vec2(q.x * .78 + q.y * .62, q.y * .78 - q.x * .62) / estica;
   float a = textureLod(tForma, vec3(w, .15 + uNuvB.z * .3), 0.).r, b = textureLod(tForma, vec3(w * vec2(2.1, 1.7) + a * .22, .55), 0.).g, f = textureLod(tFino, vec3(w * vec2(5., 9.) + b * .3, .4), 0.).r;
-  float n = a * .56 + b * .3 + f * .14, lim = mix(.9, .55, cob);
-  float dens = smoothstep(lim, lim + .2, n);
+  // o fiapo só existe em cima de um véu de verdade. pico solto de ruído vira rabisco de caneta no azul
+  float n = a * .62 + b * .3 + f * .08, lim = mix(.86, .5, cob);
+  float dens = smoothstep(lim, lim + .3, n);
+  dens *= dens * (.72 + .56 * f);
   float od = tau * dens / max(d.y, .12), T = exp(-od);
   vec3 L = uSolNuv.rgb * (fase(c, .92) * exp(-od * .35) + .05) + uCeuTopo.rgb * .75;
   vec4 a2 = ar(d, min(t, 59.));

@@ -78,7 +78,7 @@ export function deCopa(d, camada, { tronco = 0.2, esc = [1, 1, 1], qtd = 999, ta
   }
   // elipsoide que abraça a copa: é ele que faz a conta da sombra lá dentro
   const ys = cartas.map((p) => p[1]).sort((a, b) => a - b), rs = cartas.map((p) => Math.hypot(p[0], p[2])).sort((a, b) => a - b), y0 = ys[(n * 0.03) | 0] - d.raio * 0.35, y1 = ys[(n * 0.97) | 0] + d.raio * 0.45, rx = rs[(n * 0.93) | 0] + d.raio * 0.45;
-  return Object.assign(c.fechar(), { miolo: [0, (y0 + y1) / 2, 0, densidade ?? 2.4 / rx], copa: [rx, (y1 - y0) / 2] });
+  return Object.assign(c.fechar(), { miolo: [0, (y0 + y1) / 2, 0, densidade ?? 1.75 / rx], copa: [rx, (y1 - y0) / 2] });
 }
 
 /** Coqueiro (ou palmeira): estipe curvo com anel de folha caída e copa em espiral áurea. */
