@@ -45,7 +45,7 @@ const vec3 vCor = vec3(1., .82, .6);
 #endif
 out vec4 cor;
 void main() {
-  float r = length(gl_PointCoord - .5) * 2., q = r * vK, some = 1. - r;
+  float r = length(gl_PointCoord - .5) * 2., q = r * vK, some = max(1. - r, 0.); // sem o max, a quina do quadradinho acende de novo
   float f = exp(-q * q * 3.2) * min(vL, 60.) + min(vL, 60.) * (.0035 + .006 * uClima.y) * some * some / (.06 + r * r);
   cor = vec4((neblina(vCor * f, vP) - neblina(vec3(0), vP)), 0.);
 }

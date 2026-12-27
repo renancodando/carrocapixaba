@@ -32,6 +32,7 @@ layout(std140) uniform Quadro {
 #define uNoite uLuz.x
 #define uExpo uLuz.y
 #define uQuadroN uLuz.z
+#define uLanterna uLuz.w
 #define uEmissao uClima.w
 #define uAltCam uVento.w
 // a Terra é redonda (sério): a 20 km o pé do morro já afundou 30 m

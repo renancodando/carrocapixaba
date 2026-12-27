@@ -19,8 +19,27 @@ uniform vec3 uLuaLuz;    // de onde vem o sol, visto da lua
 uniform sampler2D tLua;
 uniform mat3 uGalaxia;
 uniform float uViaLactea;
+uniform vec4 uRaio;  // rumo (x, z), força, semente
+uniform vec3 uCanal; // desce até o chão?, altura da base da nuvem vista daqui, quanto a chuva deixa passar
 in vec2 vUV;
 out vec4 cor;
+float torto(float v, float s) { return (ruidoV(vec2(v * 2.7, s)) - .5) * .62 + (ruidoV(vec2(v * 9.1, s + 7.)) - .5) * .2 + (ruidoV(vec2(v * 31., s + 13.)) - .5) * .065; }
+// canal do raio: um tronco e três galhos que morrem no caminho
+vec3 raio(vec3 d, float az, float nuvem) {
+  vec3 azul = vec3(.72, .84, 1.2);
+  vec3 r = azul * uRaio.z * nuvem * (.06 + 1.3 * exp(-az * az * 2.6 - max(d.y - uCanal.y * .5, 0.) * 2.2) * uCanal.z);
+  float v = d.y / uCanal.y;
+  if (uCanal.x < .5 || v > 1. || v < -.02 || abs(az) > 1.2) return r;
+  float s = uRaio.w, w = .0011, x = az / uCanal.y - torto(v, s), f = 0.;
+  f = exp(-x * x / (w * w) * uCanal.y * uCanal.y) + .012 * exp(-abs(x) * uCanal.y * 60.);
+  for (int k = 1; k < 4; k++) {
+    float q = float(k), v0 = .3 + .21 * q, desce = v0 - v, lado = (fract(s * 3.7 + q * .41) - .5) * 1.7;
+    if (desce < 0. || desce > .42) continue;
+    float g = az / uCanal.y - torto(v0, s) - desce * lado - (torto(v * 1.6, s + q * 31.) - torto(v0 * 1.6, s + q * 31.)) * .7;
+    f += exp(-g * g / (w * w) * uCanal.y * uCanal.y * 2.2) * .5 * (1. - desce / .42);
+  }
+  return r + azul * f * uRaio.z * uCanal.z * 26.;
+}
 #ifdef NUVEM_FINA
 uniform highp sampler3D tFino;
 uniform vec2 uAncora; // onde a câmera tá em relação à nuvem (km): o miolo do algodão não pode escorregar
@@ -52,7 +71,9 @@ void main() {
   if (uViaLactea > 0. && d.y > 0.) {
     vec3 g = uGalaxia * d;
     float b = asin(clamp(g.z, -1., 1.)), l = atan(g.y, g.x);
-    float faixa = exp(-b * b * 34.) * (.42 + .9 * exp(-l * l * .55)), poeira = ruidoV(vec2(l * 5., b * 16.)) * .6 + ruidoV(vec2(l * 13., b * 40.)) * .4;
+    float faixa = exp(-b * b * 34.) * (.42 + .9 * exp(-l * l * .55)), poeira;
+    vec2 q = normalize(g.xy + 1e-5) * (8. + b * 12.); // em círculo, senão a volta não fecha e abre um rasgo no céu
+    poeira = ruidoV(q) * .6 + ruidoV(q * 2.6 + 17.) * .4;
     c += vec3(.86, .9, 1.) * uViaLactea * faixa * (1. - .7 * exp(-b * b * 300.) * smoothstep(.2, .55, poeira) - .35 * poeira) * d.y;
   }
   // lua: esfera iluminada de verdade, com fase, inclinação e aquele cinzinha da luz da Terra
@@ -76,6 +97,7 @@ void main() {
     c += uDiscoCor.rgb * smoothstep(1.06, .94, r) * (.4 + .6 * bor);
   }
   c = c * mix(n.a, n.a * limpo, step(uDisco.w - 1e-5, cs)) + n.rgb;
+  if (uRaio.z > .01) { vec2 h = normalize(d.xz + 1e-5); c += raio(d, atan(dot(h, vec2(uRaio.y, -uRaio.x)), dot(h, uRaio.xy)), 1. - n.a); }
   cor = vec4(min(c, 3e4), 0.);
 }
 // RNCWEB

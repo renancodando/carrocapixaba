@@ -31,10 +31,16 @@ vec3 farol(vec3 p, vec3 n, vec3 cor) {
   vec3 lado = normalize(cross(uFarolD.xyz, vec3(0, 1, 0)));
   float sobe = dot(l, cross(lado, uFarolD.xyz));
   float esp = dot(l, lado);
-  // facho baixo com corte: ilumina o asfalto, não a cara dos outros
-  float facho = smoothstep(.78, .98, c) * smoothstep(.05, -.02, sobe - uFarolD.w * .3) * (.35 + .65 * exp(-esp * esp * 9.));
+  // facho baixo de verdade: corte reto na esquerda, sobe na direita pra pegar a placa, e o miolo forte fica lá na frente
+  float corte = sobe + .004 - uFarolD.w * .3 - .2 * clamp(esp, 0., .35);
+  float facho = smoothstep(.03, -.014, corte) * (.08 + .92 / (1. + corte * corte * 90.)) * (.08 + .92 * exp(-esp * esp * 5.5)) * smoothstep(.4, .86, c) * 1.5;
   float nl = max(dot(n, -l), 0.) * .85 + .15 * float(dot(n, -l) > 0.);
-  return cor * vec3(1., .95, .86) * (uFarolP.w * facho * nl / (d2 * .55 + 3.));
+  vec3 r = vec3(1., .95, .86) * (uFarolP.w * facho * nl / (d2 * .55 + 3.));
+  // lanterna pinta o chão de vermelho atrás do carro, e no freio a rua inteira fica sabendo
+  vec3 t = p - uFarolP.xyz + uFarolD.xyz * uPoste.w;
+  float t2 = dot(t, t);
+  if (t2 < 160.) { t /= sqrt(t2); r += vec3(1., .05, .03) * uLanterna * max(.12 - dot(t, uFarolD.xyz), 0.) * (max(dot(n, -t), 0.) * .85 + .15) / (t2 + .5); }
+  return cor * r;
 }
 struct Luzes { float sol; float oc; float poste; };
 vec3 iluminar(vec3 cor, vec3 n, vec3 p, float rug, float f0, Luzes z) {

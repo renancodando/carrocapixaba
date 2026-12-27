@@ -69,6 +69,9 @@ void main() {
   vec4 macro = texture(tCor, uv);
   macro.rgb = mix(macro.rgb, dot(macro.rgb, vec3(.3, .55, .15)) * vec3(1.05, 1.08, .55), .5);
   vec3 n = normalize(vN);
+  vec2 pele = textureLod(tLuz, uv, 0.).rg;
+  // em cima da ponte a foto aérea é mar. sem isso o asfalto fica verde-água e com areia de praia a 60 m de altura
+  if ((fl & 64) != 0) { macro = vec4(.13, .128, .122, 1.); pele.g = 0.; }
   Material m;
   m.n = n; m.oc = mix(macro.a, 1., .15); m.f0 = .04; m.rug = .8; m.espelha = 0.;
   float baixo = .5, poros = .85, plano = 1.;
@@ -76,7 +79,6 @@ void main() {
   bool lateral = abs(normalize(cross(dFdx(vP), dFdy(vP))).y) < .45;
   vec2 deita = lateral ? vec2(v, vP.y + uAltCam) : xz;
   bool rola = t == 0 || t == 1 || t == 8 || t == 9;
-  vec2 pele = textureLod(tLuz, uv, 0.).rg;
   float areia = 0., poste = pele.r * 1.7;
   if (rola && piso < 1) {
     // asfalto: massa nova, massa velha, remendo, trilha de pneu, piche na trinca e óleo no meio da faixa

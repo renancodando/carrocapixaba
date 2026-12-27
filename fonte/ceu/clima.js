@@ -90,6 +90,7 @@ export class Clima {
     this.manual = null;
     this.proxima = 0;
     this.raio = 0;
+    this.relampago = { forca: 0, rumo: 0, semente: 0, dist: 3000, volta: 0, espera: 0, chao: true };
     this.trovoes = [];
     try {
       const g = JSON.parse(localStorage.getItem(CHAVE));
@@ -140,11 +141,14 @@ export class Clima {
   }
 
   trovoada(dt, ativa) {
-    this.raio = Math.max(0, this.raio - dt * 5);
-    if (this.raio > 0.2 && Math.random() < dt * 14) this.raio = 1;
+    const r = this.relampago;
+    this.raio = Math.max(0, this.raio - dt * 6);
+    // o mesmo raio repete pelo mesmo caminho, duas ou três vezes. mais que isso vira balada e faz mal pra quem tem fotossensibilidade
+    if (r.volta > 0 && (r.espera -= dt) <= 0) { r.volta--; r.espera = 0.1 + Math.random() * 0.2; this.raio = r.forca * (0.45 + Math.random() * 0.4); }
     if (ativa && Math.random() < dt / 14) {
       const dist = 600 + Math.random() ** 0.7 * 9000;
       this.raio = 1.4 - dist / 9600;
+      Object.assign(r, { forca: this.raio, rumo: Math.random() * Math.PI * 2, semente: Math.random() * 97, dist, volta: Math.floor(Math.random() * 2.99), espera: 0.12, chao: Math.random() < 0.6 });
       this.trovoes.push({ em: dist / 343, dist });
     }
     this.trovoes.forEach((t) => { t.em -= dt; });

@@ -13,7 +13,7 @@ void main() {
   float mag = aBri.x * 255. / 30. - 2., bv = aBri.y * 2.55 - .5;
   gl_Position = uVP * vec4(d * 1000., 1.);
   gl_Position.z = gl_Position.w * .999999;
-  float brilho = pow(2.512, -mag);
+  float brilho = pow(2.512, -mag * .7); // o olho achata a diferença entre a forte e a fraca, a câmera não
   // cintilação: ar grosso perto do horizonte faz a estrela tremer, lá no alto ela fica quieta
   float am = 1. / max(d.y + .08, .08), id = float(gl_VertexID);
   float pisca = 1. + .11 * am * .3 * sin(uTempo * (9. + 7. * azar(id)) + id) * step(d.y, .7);

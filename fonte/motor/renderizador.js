@@ -107,7 +107,7 @@ export class Renderizador {
     this.sombras.quadro(cam, ceu.astro.dir, q, direta, (c, pl, r) => cena.sombra(c, pl, r));
 
     q.por('VP', cam.vp);
-    q.por('Luz', est.noite, ceu.fatorReflexo, this.n % 4096, est.clarao);
+    q.por('Luz', est.noite, ceu.fatorReflexo, this.n % 4096, est.lanterna ?? 0);
     q.enviar(0);
     const i = this.n & 1;
     usarAlvo(this.cena[i]);

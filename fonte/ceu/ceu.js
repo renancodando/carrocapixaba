@@ -128,7 +128,7 @@ export class Ceu {
     this.astro = { dir, el, fora, direta: fora.map((c, i) => c * T[i] * some), nuvem: fora.map((c, i) => c * Tn[i] * someN) };
     this.outro = noite ? { dir: sol.dir, fora: SOL_FORA } : { dir: lua.dir, fora: sol.el < 3 ? [forcaLua * 0.86, forcaLua * 0.94, forcaLua] : [0, 0, 0] };
     const escuro = suavizar(2, -8, sol.el);
-    this.clarao = [1, 0.74, 0.5].map((c) => c * (4e-7 + 1.7e-5 * cidade) * escuro * (1 + 1.6 * this.nuv.real));
+    this.clarao = [1, 0.83, 0.64].map((c) => c * (1e-7 + 8.5e-6 * cidade) * escuro * (1 + 1.6 * this.nuv.real));
     this.brilhoNoite = 5.5e-7 * escuro;
   }
 
@@ -139,7 +139,7 @@ export class Ceu {
     this.luzCeu = ceu;
     const [x, y, z] = frente ?? [0, 1, 0], m = (c) => s[c] + s[4 + c] * y + s[8 + c] * z + s[12 + c] * x + s[16 + c] * x * y + s[20 + c] * y * z + s[24 + c] * (3 * z * z - 1) + s[28 + c] * x * z + s[32 + c] * (x * x - y * y);
     const mira = s ? Math.PI * Math.max(lum([m(0), m(1), m(2)]), 0) : ceu;
-    return ceu * 0.6 + mira * 0.5 + dir + acesas * (4.2e-4 + 1.1e-3 * posteAqui);
+    return ceu * 0.6 + mira * 0.5 + dir + acesas * (2.1e-4 + 1.3e-3 * posteAqui);
   }
 
   /** Quanto a câmera abre ou fecha em cima da conta do céu, olhando a imagem que saiu. De noite quase não mexe: noite tem que ser noite. */
@@ -354,6 +354,7 @@ export class Ceu {
     this.meteorologia(est.clima, dt);
     this.media = est.clima.media;
     this.alta = est.clima.alta;
+    this.clarear = est.clarao ?? 0;
     this.luzes(est.astros, est.cidade);
   }
 
@@ -403,7 +404,8 @@ export class Ceu {
     q.por('Sol', ...a.dir, this.noite ? 1 : 0);
     q.por('SolCor', ...a.direta.map((c) => c * e), e / this.escala);
     for (let i = 0; i < 36; i++) this.sh[i] = s ? s[i] * e : 0;
-    q.por('SH', this.sh);
+    // relâmpago: clareia tudo de uma vez, azulado, e a câmera não tem tempo de se defender
+    if (this.clarear > 0.01) { const s = Float32Array.from(this.sh); [0.27, 0.31, 0.4].forEach((c, i) => { s[i] += c * this.clarear; }); q.por('SH', s); } else q.por('SH', this.sh);
     const f = this.sombraFoto, larg = 24000;
     q.por('Nuvem', cam[0] - f.olho[0] + (this.vento[0] - f.vento[0]) * 1000 + larg / 2, cam[2] - f.olho[1] + (this.vento[1] - f.vento[1]) * 1000 + larg / 2, 1 / larg, 1);
     q.por('Chao', ...(this.chaoRad ?? [0.1, 0.1, 0.1]).map((c) => c * e), 0);
@@ -434,8 +436,10 @@ export class Ceu {
     const vl = this.brilhoNoite * e * 54 * (1 - 0.93 * est.cidade) * (1 - 0.8 * A.lua.iluminada * suavizar(0, 20, A.lua.el));
     p.f('uViaLactea', vl > 1e-4 ? vl : 0);
     p.m3('uGalaxia', galaxia(A.estrelas));
+    const R = est.relampago, f = est.clarao ?? 0;
+    p.v4('uRaio', Math.sin(R?.rumo ?? 0), Math.cos(R?.rumo ?? 0), f, R?.semente ?? 0).v3('uCanal', R?.chao ? 1 : 0, Math.min(1100 / (R?.dist ?? 3000), 0.9), Math.exp(-(R?.dist ?? 3000) / 5200));
     telaCheia();
-    const forca = suavizar(-3, -11, A.sol.el) * (1 - 0.72 * est.cidade);
+    const forca = suavizar(-3, -11, A.sol.el) * 4 * (1 - 0.8 * est.cidade);
     if (forca > 0.01 && this.estrelas) {
       const s = this.uniNuvem(this.p.estrelas.usar(), cam.pos);
       s.m3('uGiro', A.estrelas).f('uForca', forca * 2.6).f('uPonto', pixel);

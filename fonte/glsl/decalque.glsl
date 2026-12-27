@@ -15,7 +15,7 @@ out vec3 vP;
 flat out vec3 vM;
 void main() {
 #ifdef FACHO
-  float t = aG.y * 4., z = DIST[int(t)], w = 1.1 + max(z, 0.) * .3, h = t < .5 ? 0. : t < 1.5 ? iH.x : t < 2.5 ? iH.y : t < 3.5 ? iH.z : iH.w;
+  float t = aG.y * 4., z = DIST[int(t)], w = 2.6 + max(z, 0.) * .3, h = t < .5 ? 0. : t < 1.5 ? iH.x : t < 2.5 ? iH.y : t < 3.5 ? iH.z : iH.w;
   vU = vec2(aG.x * w, z);
   vec3 p = vec3(aG.x * w, h + .05 + z * .003, z);
   p.xz = mat2(cos(iPos.w), -sin(iPos.w), sin(iPos.w), cos(iPos.w)) * p.xz;
@@ -43,7 +43,7 @@ void main() {
   float z = vU.y, l = 1. + max(z, 0.) * .13;
   vec2 q = (vec2(vU.x - .55, vU.x + .55)) / l;
   float e = (exp(-q.x * q.x * 1.5) + exp(-q.y * q.y * 1.5)) * smoothstep(-.4, 3., z) * smoothstep(32., 14., z) / (1. + z * z * .028);
-  vec3 a = texture(tCor, atlas(vP.xz)).rgb;
+  vec3 a = vec3(.1, .098, .093); // foto aérea aqui não: em cima da ponte o farol saía verde
   cor = vec4(neblina(a * vec3(1., .94, .84) * e * vM.x * uEmissao, vP) - neblina(vec3(0), vP), 0.);
 #else
   // embaixo do carro é escuro, até de noite. sem isso ele flutua

@@ -100,6 +100,8 @@ vec3 brilhoSol(vec3 n, vec3 v, float rug, vec3 f0) {
 vec3 fosco(vec3 c, vec3 n, float oc) {
   vec3 r = c * (uSolCor.rgb * (max(dot(n, uSol.xyz), 0.) * gSol / PI) + harmonico(n) * oc + uChao.rgb * (1. - oc) * .3) + farol(vP, n, c);
 #ifdef HEROI
+  // o clarão do próprio farol volta da pista. sem isso, em rodovia sem poste o carro vira uma mancha preta
+  r += c * vec3(1., .93, .82) * uFarolP.w * 2.2e-5 * oc * (.75 + .45 * dot(n, uFarolD.xyz));
   for (int i = 0; i < 8; i++) {
     vec3 l = uLampadas[i].xyz - vP;
     float d2 = dot(l, l);
@@ -222,7 +224,7 @@ void main() {
     vec2 q = vec2(mod(vMs.z, 4.), floor(vMs.z / 4.));
     vec3 t = texture(tChapa, (q + clamp(vCor.xy, .004, .996)) * vec2(.25, 1. / 12.)).rgb;
     c = envernizar(fosco(t * .85, n, max(oc, .5)), n, v, oc, .15, .6);
-    luz = t * uEmissao * step(vFre.x * n.x + vFre.z * n.z, 0.) * vLz.x * 55.; // luzinha da placa
+    luz = t * uEmissao * step(vFre.x * n.x + vFre.z * n.z, 0.) * vLz.x * 13.; // luzinha da placa
   } else if (vC == 17) {
     vec3 t = texture(tChapa, (vec2(3., 11.) + clamp(vCor.xy, .01, .99)) * vec2(.25, 1. / 12.)).rgb;
     c = envernizar(fosco(t * .85, n, max(oc, .6)), n, v, oc, .1, .8) + t * farol(vP, v, vec3(2.));

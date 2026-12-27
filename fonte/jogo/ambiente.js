@@ -20,6 +20,7 @@ export class Ambiente {
     this.tAstro = 0;
     this.poste = 0;
     this.cidade = 0.5;
+    this.ultimo = [1e9, 0];
     this.est = {};
     this.ar = { molhado: 0, rho: 1.18, vento: [0, 0], mar: 0 };
   }
@@ -47,9 +48,11 @@ export class Ambiente {
     if (this.tAstro <= 0 || !this.A) { this.geo = paraGeo(pos[0], pos[2]); this.A = astros(ms, ...this.geo); this.tAstro = 0.25; }
     const A = this.A, el = A.sol.el, v = this.clima.quadro(dt, ms, ...this.geo, el), h = horaLocal(ms), escuroChuva = 0.35 * saturar(v.chuva / 12) * saturar(v.baixa);
     const acesas = saturar(suavizar(1.2, -2.2, el) + suavizar(9, 3, el) * escuroChuva * 2), noite = suavizar(2, -8, el);
-    this.poste = aproximar(this.poste, mundo.posteEm(pos[0], pos[2]), 1.2, dt);
-    const b = mundo.em(pos[0], pos[2]);
-    this.cidade = aproximar(this.cidade, b ? saturar(b.postes.length / 9 / 260) : 0, 0.25, dt);
+    const b = mundo.em(pos[0], pos[2]), pulou = Math.hypot(pos[0] - this.ultimo[0], pos[2] - this.ultimo[1]) > 300 || !this.viu;
+    this.poste = aproximar(this.poste, mundo.posteEm(pos[0], pos[2]), pulou ? 1e3 : 1.2, dt);
+    this.cidade = aproximar(this.cidade, b ? saturar(b.postes.length / 9 / 260) : 0, pulou ? 1e3 : 0.25, dt);
+    this.ultimo = [pos[0], pos[2]];
+    this.viu = !!b;
     mundo.janela = [em(CASA, h) * acesas, em(LOJA, h), Math.floor(ms / 3600000) % 97];
     this.acesas = acesas;
     this.hora = h;
@@ -57,14 +60,14 @@ export class Ambiente {
     Object.assign(this.ar, { molhado: this.clima.molhado, poca: this.clima.poca, rho: (v.pressao * 100) / (287.05 * (v.temp + 273.15)), vento: [-s * v.vento * 0.6 * raj, c * v.vento * 0.6 * raj], mar: this.clima.nivelMar(ms), temp: v.temp });
     this.ventoDir = [-s, c];
     this.v = v;
-    return Object.assign(this.est, { astros: A, clima: v, cam: pos, cidade: this.cidade, poste: this.poste, acesas, noite, tempo: t % 3600, clarao: this.clima.raio, frente });
+    return Object.assign(this.est, { astros: A, clima: v, cam: pos, cidade: this.cidade, poste: this.poste, acesas, noite, tempo: t % 3600, clarao: this.clima.raio, relampago: this.clima.relampago, frente });
   }
 
   /** Preenche a parte do bloco uniforme que é clima, luz de poste e farol. */
   uniformes(u, ceu, cam, mundo, farol) {
     const v = this.v, e = ceu.expo, P = (4.6e-3 / Math.PI) * e * this.acesas, w = this.ventoDir;
     u.por('Clima', this.clima.molhado, limitar(v.chuva / 8, 0, 1.6), this.clima.poca, e * 1e-4);
-    u.por('Poste', P, P * 0.86, P * 0.68, 0);
+    u.por('Poste', P, P * 0.86, P * 0.68, farol?.compr ?? 4.2);
     u.por('Vento', w[0], w[1], v.vento, cam.pos[1]);
     u.por('Mar', v.onda, v.ondaT, v.ondaDir, 0);
     if (farol?.forca > 0) { u.por('FarolP', farol.p[0] - cam.pos[0], farol.p[1] - cam.pos[1], farol.p[2] - cam.pos[2], farol.forca * e); u.por('FarolD', farol.d[0], farol.d[1], farol.d[2], farol.alto); } else u.por('FarolP', 0, 0, 0, 0);

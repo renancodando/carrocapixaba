@@ -22,6 +22,7 @@ void main() {}
 #else
 #incluir mundo
 #incluir mata
+#incluir relva
 in vec3 vP;
 in vec3 vN;
 in float vCopa;
@@ -47,19 +48,15 @@ void main() {
   vec2 pele = textureLod(tLuz, uv, 0.).rg;
   // ortofoto puxa tudo pro cinza azulado (neblina do avião). aqui o verde volta a ser verde
   float lum = dot(m.cor, vec3(.3, .55, .15)), tufo = ruidoV(xz * .12) * .6 + ruidoV(xz * .5) * .4;
-  if (k == 2 || k == 8) m.cor = mix(m.cor, lum * mix(vec3(.84, 1.08, .4), vec3(1.16, 1.06, .56), tufo * tufo), .62);
-  else if (k == 3 || k == 4 || k == 9) {
-    // do avião a copa tampa tudo e a foto sai preta. embaixo dela tem folha seca, capim e cipó
-    vec3 sub = mix(vec3(.098, .078, .044), vec3(.066, .098, .03), smoothstep(.34, .6, tufo + (k == 4 ? -.06 : .08)));
-    m.cor = mix(m.cor, sub * clamp(.72 + lum * 5., .8, 1.45), .78);
+  if (k == 7) m.cor = mix(m.cor, mix((lum * .55 + .085) * vec3(1.12, 1., .84), lum * vec3(.9, 1.1, .42), smoothstep(.52, .62, tufo)), .72);
+  else if (k != 6 && k > 1) m.cor = relva(macro.rgb, xz, k);
+  // pátio: a foto aérea conta se é cimento ou asfalto cansado
+  float claro = 0., px = max(length(dFdx(xz)), length(dFdy(xz)));
+  if (k == 10) {
+    claro = smoothstep(.1, .19, lum);
+    m.cor = mix(lum * mix(vec3(.96, .98, 1.), vec3(1.07, 1.02, .92), claro) * mix(.8, 1., claro), m.cor, .3);
+    mt = claro > .5 ? MAT[10] : vec4(1, .4, .7, 1.);
   }
-  else if (k == 7) m.cor = mix(m.cor, mix((lum * .55 + .085) * vec3(1.12, 1., .84), lum * vec3(.9, 1.1, .42), smoothstep(.52, .62, tufo)), .72);
-  // pasto e gramado: touceira viva, palha seca e terra batida aparecendo
-  if (k == 2 || k == 8 || k == 9) {
-    float seca = smoothstep(.45, .8, ruidoV(xz * .19 + 4.) * .6 + ruidoV(xz * .9) * .4);
-    m.cor = mix(m.cor, vec3(dot(m.cor, vec3(.4, .5, .1))) * vec3(1.5, 1.28, .62), seca * .5);
-  }
-  if (k == 2 || k == 8) m.cor *= max(1., .062 / max(dot(m.cor, vec3(.3, .55, .15)), .012));
   // fundo de praia: o vento cobre tudo de areia e a restinga rasteira segura o que dá
   if (k == 1 || (k != 0 && k != 6 && pele.g > .03)) {
     float cobre = k == 1 ? 1. : smoothstep(.0, .3, pele.g * 1.1 - .1 + (ruidoV(xz * .16) - .5) * .5 + (ruidoV(xz * 1.3) - .5) * .2), seco = smoothstep(1.6, 2.6, alt - uAtlas.w);
@@ -85,6 +82,17 @@ void main() {
       d = mix(d, r, ingreme);
     }
     m.cor *= mix(1., mix(1., d.x, mt.w), perto);
+    if (k == 10 || k == 7) {
+      // junta de dilatação, placa de cada cor, óleo pingado e capim que nasce onde ninguém passa
+      vec2 w = mat2(.92, .39, -.39, .92) * xz / 3.4, q = .5 - abs(fract(w) - .5);
+      float junta = min(q.x, q.y) * 3.4, risco = clamp((.012 + px - junta) / px, 0., 1.) * min(.024 / px, 1.) * claro, sujo = ruidoV(xz * .8) * .6 + ruidoV(xz * 2.7) * .4;
+      m.cor *= mix(1., (.88 + .24 * acaso(floor(w))) * (1. - .6 * risco), perto * step(9.5, float(k))) * (1. - .34 * smoothstep(.56, .78, sujo) * perto);
+      if (dist < 60.) {
+        float b = racha(xz * (k == 10 ? .36 : 1.7) + .06 * vec2(ruidoV(xz * 1.9), ruidoV(xz * 1.9 + 7.))), aa = max(fwidth(b), .002);
+        m.cor *= 1. - (k == 10 ? .55 : .3) * smoothstep(60., 30., dist) * smoothstep(.016 + aa, .004, b) * smoothstep(.4, .62, ruidoV(xz * .11 + 13.));
+      }
+      m.cor = mix(m.cor, relva(macro.rgb, xz, 8) * (.6 + d.x * .5), perto * smoothstep(.5, .72, ruidoV(xz * .27 + 40.) * .7 + ruidoV(xz * 3.1) * .3 + (k == 7 ? .02 : .2 * smoothstep(.16, .0, junta) * claro - .1)) * .85);
+    }
     m.n = torce(n, d.zw * mt.z * perto);
     m.rug = clamp(.95 - d.y * .12, .4, 1.);
     m.oc *= mix(1., .7 + .3 * smoothstep(.0, .5, d.y), perto);
