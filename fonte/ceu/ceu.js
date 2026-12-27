@@ -124,6 +124,7 @@ export class Ceu {
     // com o sol já sumido aqui embaixo, a nuvem lá em cima ainda pega fogo
     const someN = noite ? 1 : suavizar(-2.6, -0.4, sol.el);
     this.noite = noite;
+    this.solEl = sol.el;
     this.astro = { dir, el, fora, direta: fora.map((c, i) => c * T[i] * some), nuvem: fora.map((c, i) => c * Tn[i] * someN) };
     this.outro = noite ? { dir: sol.dir, fora: SOL_FORA } : { dir: lua.dir, fora: sol.el < 3 ? [forcaLua * 0.86, forcaLua * 0.94, forcaLua] : [0, 0, 0] };
     const escuro = suavizar(2, -8, sol.el);
@@ -141,12 +142,19 @@ export class Ceu {
     return ceu * 0.6 + mira * 0.5 + dir + acesas * (2e-4 + 9e-4 * posteAqui) + 2.2e-4 * acesas;
   }
 
+  /** Quanto a câmera abre ou fecha em cima da conta do céu, olhando a imagem que saiu. De noite quase não mexe: noite tem que ser noite. */
+  olho(base) {
+    if (!this.imagem) return 1;
+    const dia = suavizar(-6, 5, this.solEl), quer = misturar(0.16, 0.25, dia) * (1 - 0.32 * this.nuv.real);
+    return limitar((quer / Math.max(this.imagem * base, 1e-3)) ** misturar(0.3, 0.64, dia), 0.5, 2.7);
+  }
+
   exposicao(E, dt) {
     const l = Math.log10(Math.max(E, 1.6e-4));
     const pts = [[-3.8, 0.3], [-3, 0.55], [-2, 1.05], [-1, 1.5], [0, 2.05], [1.2, 2.35]];
     let k = pts[0][1];
     for (let i = 1; i < pts.length; i++) if (l > pts[i - 1][0]) k = misturar(pts[i - 1][1], pts[i][1], saturar((l - pts[i - 1][0]) / (pts[i][0] - pts[i - 1][0])));
-    const alvo = (Math.PI / 10 ** l) * k;
+    const base = (Math.PI / 10 ** l) * k, alvo = base * this.olho(base);
     this.expo = this.expo ? Math.exp(aproximar(Math.log(this.expo), Math.log(alvo), 0.9, dt)) : alvo;
   }
 

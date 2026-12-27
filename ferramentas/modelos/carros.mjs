@@ -1,4 +1,4 @@
-// Carro do Sketchfab entra gordo, com logo e textura de 1 MB. Sai magro: classe + cor por vértice, roda separada, oclusão assada e 3 níveis.
+// Carro do Sketchfab entra gordo, com logo e textura de 1 MB. Sai magro: classe + cor por vértice, roda separada, oclusão assada e 4 níveis.
 // uso: node carros.mjs <pasta dos glb> [id...]
 import fs from 'node:fs';
 import path from 'node:path';
@@ -183,16 +183,68 @@ function oclusao(m, solidos, rnd, raios = 28, alc = 1.1) {
 }
 
 const FORA = [C.farol, C.lanterna, C.seta, C.re];
-function reduzir(m, alvo, tira) {
-  const idx0 = Uint32Array.from(m.idx.filter((_, k) => !tira.includes(m.cl[m.idx[k - (k % 3)]]))), pos = Float32Array.from(m.pos), n = m.cl.length;
-  if (idx0.length / 3 <= alvo) return idx0;
-  const at = new Float32Array(n * 3);
-  at.set(m.nor);
-  const [r] = MeshoptSimplifier.simplifyWithAttributes(idx0, pos, 3, at, 3, [0.35, 0.35, 0.35], null, alvo * 3, 0.06, ['Prune']);
-  if (r.length <= alvo * 3 * 1.35) return r;
-  const partes = [], cls = [...new Set(m.cl)].filter((c) => !tira.includes(c));
-  for (const c of cls) { const q = Uint32Array.from([...r].filter((_, k) => m.cl[r[k - (k % 3)]] === c)); if (q.length) partes.push(MeshoptSimplifier.simplifySloppy(q, pos, 3, null, Math.min(q.length, Math.max(12, Math.floor((q.length * alvo * 3) / r.length / 3) * 3)), 0.2)[0]); }
-  return Uint32Array.from(partes.flatMap((q) => [...q]));
+
+/**
+ * Olha o carro de 90 lados e anota quantos pixels cada triângulo mostra. O que ninguém vê (motor, forro de porta, avesso do para-lama)
+ * comia 2/3 do orçamento dos níveis de longe e a lataria chegava rasgada. Vidro é transparente: o banco atrás dele conta.
+ */
+function visiveis(m, N = 420) {
+  const nt = m.idx.length / 3, conta = new Float32Array(nt), P = m.pos, nv = P.length / 3;
+  let R = 0;
+  const cen = [0, 0, 0], cx = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9];
+  for (let i = 0; i < P.length; i++) { cx[i % 3] = Math.min(cx[i % 3], P[i]); cx[3 + (i % 3)] = Math.max(cx[3 + (i % 3)], P[i]); }
+  for (let e = 0; e < 3; e++) { cen[e] = (cx[e] + cx[3 + e]) / 2; R += ((cx[3 + e] - cx[e]) / 2) ** 2; }
+  R = Math.sqrt(R);
+  const q = new Float32Array(nv * 3), Z = new Float32Array(N * N), dono = new Int32Array(N * N), k = (N / 2 - 1) / R;
+  for (let d = 0; d < 90; d++) {
+    const y = 1 - ((d + 0.5) / 90) * 1.36, h = Math.sqrt(1 - y * y), g = d * 2.399963, w = [Math.cos(g) * h, y, Math.sin(g) * h], u = [-Math.sin(g), 0, Math.cos(g)], v = [w[1] * u[2], w[2] * u[0] - w[0] * u[2], -w[1] * u[0]];
+    for (let i = 0; i < nv; i++) { const a = P[i * 3] - cen[0], b = P[i * 3 + 1] - cen[1], c = P[i * 3 + 2] - cen[2]; q[i * 3] = (a * u[0] + c * u[2]) * k + N / 2; q[i * 3 + 1] = (a * v[0] + b * v[1] + c * v[2]) * k + N / 2; q[i * 3 + 2] = a * w[0] + b * w[1] + c * w[2]; }
+    Z.fill(-1e9);
+    for (const vidro of [false, true]) {
+      dono.fill(-1);
+      for (let t = 0; t < nt; t++) {
+        const [A, B, D] = [m.idx[t * 3] * 3, m.idx[t * 3 + 1] * 3, m.idx[t * 3 + 2] * 3];
+        if ((m.cl[A / 3] === C.vidro) !== vidro) continue;
+        const ax = q[A], ay = q[A + 1], bx = q[B], by = q[B + 1], dx = q[D], dy = q[D + 1], ar = (bx - ax) * (dy - ay) - (dx - ax) * (by - ay);
+        if (Math.abs(ar) < 1e-7) continue;
+        const x0 = Math.max(0, Math.ceil(Math.min(ax, bx, dx) - 0.5)), x1 = Math.min(N - 1, Math.floor(Math.max(ax, bx, dx) - 0.5)), y0 = Math.max(0, Math.ceil(Math.min(ay, by, dy) - 0.5)), y1 = Math.min(N - 1, Math.floor(Math.max(ay, by, dy) - 0.5));
+        for (let py = y0; py <= y1; py++) for (let px = x0; px <= x1; px++) {
+          const X = px + 0.5 - ax, Y = py + 0.5 - ay, s = (X * (dy - ay) - (dx - ax) * Y) / ar, r = ((bx - ax) * Y - X * (by - ay)) / ar;
+          if (s < 0 || r < 0 || s + r > 1) continue;
+          const z = q[A + 2] + s * (q[B + 2] - q[A + 2]) + r * (q[D + 2] - q[A + 2]), o = py * N + px;
+          if (z > Z[o] + (vidro ? -0.004 : 0)) { if (!vidro) Z[o] = z; dono[o] = t; }
+        }
+      }
+      for (let o = 0; o < dono.length; o++) if (dono[o] >= 0) conta[dono[o]] += y < -0.05 ? 0.25 : 1;
+    }
+  }
+  return conta;
+}
+
+/**
+ * Enxuga sem rasgar: joga fora o que não aparece, protege a fronteira entre pintura, vidro e lanterna e deixa o simplificador mexer no resto.
+ * Devolve a malha com posição e normal já ajustadas.
+ */
+function reduzir(m, alvo, { tira = [], ver = null, minimo = 0.5 } = {}) {
+  const idx = [];
+  for (let t = 0; t < m.idx.length; t += 3) if (!tira.includes(m.cl[m.idx[t]]) && (!ver || ver[t / 3] >= minimo)) idx.push(m.idx[t], m.idx[t + 1], m.idx[t + 2]);
+  const n = m.cl.length, pos = Float32Array.from(m.pos), CL = 18, at = new Float32Array(n * (3 + CL)), I = Uint32Array.from(idx);
+  if (idx.length / 3 <= alvo) return { m, idx: I };
+  for (let i = 0; i < n; i++) { for (let e = 0; e < 3; e++) at[i * (3 + CL) + e] = m.nor[i * 3 + e]; at[i * (3 + CL) + 3 + m.cl[i]] = 1; }
+  // vértice onde duas classes se encontram segura a linha. sem isso o vidro escorria pra porta
+  const irmao = MeshoptSimplifier.generatePositionRemap(pos, 3), classe = new Map(), trava = new Uint8Array(n);
+  for (const i of I) { const r = irmao[i], c = classe.get(r); if (c === undefined) classe.set(r, m.cl[i]); else if (c !== m.cl[i]) classe.set(r, -1); }
+  for (const i of I) if (classe.get(irmao[i]) === -1) trava[i] = 2;
+  const pesos = [0.4, 0.4, 0.4, ...Array(CL).fill(0.5)];
+  let quer = alvo * 3, q = I, fim = I.length;
+  for (const [erro, tr, op] of [[0.02, trava, ['Prune', 'Permissive', 'RegularizeLight']], [0.05, trava, ['Prune', 'Permissive', 'RegularizeLight']], [0.12, null, ['Prune', 'Permissive']]]) {
+    q = Uint32Array.from(q.subarray(0, fim));
+    [fim] = MeshoptSimplifier.simplifyWithUpdate(q, pos, 3, at, 3 + CL, pesos, tr, quer, erro, op);
+    if (fim <= quer * 1.12) break;
+  }
+  const nor = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { const o = i * (3 + CL), l = Math.hypot(at[o], at[o + 1], at[o + 2]) || 1; for (let e = 0; e < 3; e++) nor[i * 3 + e] = at[o + e] / l; }
+  return { m: { ...m, pos, nor }, idx: q.subarray(0, fim) };
 }
 
 /** Reordena pro cache de vértice da placa (e o gzip agradece). */
@@ -315,13 +367,14 @@ for (const id of ids) {
     for (let a = 0; a < 4; a++) for (let g = 0; g < 24; g++) { const i = a * 24 + g, j = a * 24 + ((g + 1) % 24); if (a) corpo.idx.push(anel[i], anel[i + 24], anel[j]); corpo.idx.push(anel[j], anel[i + 24], anel[j + 24]); }
   }
   const espelha = (m, s) => (s > 0 ? m : { pos: m.pos.map((v, k) => (k % 3 === 1 ? v : -v)), idx: m.idx });
-  const solidos = [{ pos: corpo.pos, idx: reduzir(corpo, 9000, [C.vidro]) }, ...rodas.map((r, k) => { const e = espelha({ pos: roda.pos, idx: [...reduzir(roda, 700, [])] }, k % 2 ? -1 : 1); return { ...e, d: r.c }; })];
+  const verC = visiveis(corpo), verR = visiveis(roda, 260), solido = (m, n, op) => { const r = reduzir(m, n, op); return { pos: r.m.pos, idx: [...r.idx] }; };
+  const solidos = [solido(corpo, 9000, { tira: [C.vidro] }), ...rodas.map((r, k) => ({ ...espelha(solido(roda, 700), k % 2 ? -1 : 1), d: r.c }))];
   const aoC = rapido ? new Float32Array(corpo.cl.length).fill(1) : oclusao(corpo, solidos, rnd, 40);
-  const aoR = rapido ? new Float32Array(roda.cl.length).fill(1) : oclusao(roda, [{ pos: roda.pos, idx: [...reduzir(roda, 2500, [])] }], rnd, 20, 0.35);
-  const esq = id === 'busao' ? 2 : 1, cheio = { m: corpo, ao: aoC }, aro = { m: roda, ao: aoR };
-  const solto = (nc, nr) => [serializar([{ ...cheio, idx: reduzir(corpo, nc, []) }], esq), serializar([{ ...aro, idx: reduzir(roda, nr, []) }])];
-  const junto = (nc, nr) => { const ir = reduzir(roda, nr, []); return serializar([{ ...cheio, idx: reduzir(corpo, nc, [C.interior]) }, ...rodas.map((r, k) => ({ ...aro, idx: ir, d: r.c, s: k % 2 ? -1 : 1, k: r.r / rodas[0].r }))], esq); };
-  const [c0, r0] = solto(cfg.tris, cfg.transito ? 900 : 2600), [c1, r1] = solto(5600, 420), c2 = junto(1300, 80), c3 = junto(330, 18), malhas = { c0, r0, c1, r1, c2, c3 };
+  const aoR = rapido ? new Float32Array(roda.cl.length).fill(1) : oclusao(roda, [solido(roda, 2500)], rnd, 20, 0.35);
+  const esq = id === 'busao' ? 2 : 1, oC = (minimo, tira) => ({ ver: verC, minimo, tira }), oR = { ver: verR, minimo: 0.5 };
+  const solto = (nc, nr, min) => [serializar([{ ...reduzir(corpo, nc, oC(min)), ao: aoC }], esq), serializar([{ ...reduzir(roda, nr, oR), ao: aoR }])];
+  const junto = (nc, nr, min) => { const r = reduzir(roda, nr, oR); return serializar([{ ...reduzir(corpo, nc, oC(min, [C.interior])), ao: aoC }, ...rodas.map((w, k) => ({ ...r, ao: aoR, d: w.c, s: k % 2 ? -1 : 1, k: w.r / rodas[0].r }))], esq); };
+  const [c0, r0] = solto(cfg.tris, cfg.transito ? 1100 : 2600, 0.2), [c1, r1] = solto(7400, 720, 1), c2 = junto(2300, 170, 3), c3 = junto(620, 44, 8), malhas = { c0, r0, c1, r1, c2, c3 };
   const meta = { compr: cfg.compr, larg: +(meiaL * 2).toFixed(3), alt: +alt.toFixed(3), esc: esq, rodas: rodas.map((r) => r.c.map((v) => +v.toFixed(3))), raio: rodas.map((r) => +r.r.toFixed(3)), largRoda: +rodas[0].l.toFixed(3), malhas: Object.fromEntries(Object.entries(malhas).map(([n, m]) => [n, m.cab])) };
   // onde nasce o facho de cada lado
   const luz = (cl, s1) => { const s = [0, 0, 0, 0]; for (let k = 0; k < corpo.idx.length; k += 3) { const i = corpo.idx[k]; if (corpo.cl[i] !== cl || corpo.pos[i * 3] < 0 || corpo.pos[i * 3 + 2] * s1 < cfg.compr * 0.3) continue; for (let e = 0; e < 3; e++) s[e] += corpo.pos[i * 3 + e]; s[3]++; } return s[3] ? s.slice(0, 3).map((v) => +(v / s[3]).toFixed(3)) : null; };

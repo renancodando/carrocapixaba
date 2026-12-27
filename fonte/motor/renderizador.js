@@ -130,6 +130,41 @@ export class Renderizador {
     gl.disable(gl.BLEND);
     gl.disable(gl.DEPTH_TEST);
     this.finalizar(i, ceu);
+    ceu.imagem = this.medirImagem(ceu.expo);
+  }
+
+  /**
+   * Fotômetro de verdade: olha a foto pronta (o último degrau do brilho, uns 15x8 px) e conta quanta luz tem ali.
+   * Sem isso, carro na sombra do prédio às 2 da tarde saía parecendo noite. Lê com atraso pra não travar a placa.
+   */
+  medirImagem(expo) {
+    const b = this.bri.at(-1), l = b.t.larg, a = b.t.alt, m = (this.fotometro ??= { pbo: gl.createBuffer(), luz: null });
+    if (m.cerca) {
+      if (gl.getSyncParameter(m.cerca, gl.SYNC_STATUS) !== gl.SIGNALED) return m.luz;
+      gl.deleteSync(m.cerca);
+      m.cerca = null;
+      const px = m.px;
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, m.pbo);
+      gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, px);
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+      let s = 0, t = 0;
+      for (let y = 0; y < m.a; y++) for (let x = 0; x < m.l; x++) {
+        const o = (y * m.l + x) * 4, v = px[o] * 0.2126 + px[o + 1] * 0.7152 + px[o + 2] * 0.0722;
+        // o chão e o carro mandam, o céu só dá palpite
+        const w = (1 - 0.55 * Math.abs((x + 0.5) / m.l * 2 - 1)) * ((y + 0.5) / m.a > 0.6 ? 0.4 : 1);
+        if (v >= 0 && v < 1e4) { s += w * Math.log(v + 1e-3); t += w; }
+      }
+      if (t) m.luz = Math.exp(s / t) / m.expo;
+    } else if (this.n % 6 === 0) {
+      if (m.l !== l || m.a !== a) { Object.assign(m, { l, a, px: new Float32Array(l * a * 4) }); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, m.pbo); gl.bufferData(gl.PIXEL_PACK_BUFFER, m.px.byteLength, gl.STREAM_READ); } else gl.bindBuffer(gl.PIXEL_PACK_BUFFER, m.pbo);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, b.a.id);
+      gl.readPixels(0, 0, l, a, gl.RGBA, gl.FLOAT, 0);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+      m.cerca = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      m.expo = expo;
+    }
+    return m.luz;
   }
 
   finalizar(i, ceu) {
