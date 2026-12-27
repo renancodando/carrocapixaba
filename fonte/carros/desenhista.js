@@ -1,6 +1,6 @@
 // Desenha tudo que tem roda: jogador, rival, trânsito e carro parado no meio-fio.
 import { gl, programa, criarMalha, desenhar } from '../motor/gl.js';
-import { deitar, matrizDeQP, qMult, qGirar } from '../base/matematica.js';
+import { deitar, limitar, matrizDeQP, qMult, qGirar } from '../base/matematica.js';
 import { Garagem, dividir, subirPilha } from './modelos.js';
 import { Chapas, CHAPAS } from './chapas.js';
 import { Arredores } from './arredores.js';
@@ -55,13 +55,32 @@ export default class Carros {
       const x = C[i] + b.ox, z = C[i + 2] + b.oz, sem = C[i + 4], giro = C[i + 3];
       let r = ((sem * 7919) % 997) / 997, m = PARADOS[0][0];
       for (const [id, p] of PARADOS) { m = id; if ((r -= p) < 0) break; }
-      if (this.livre?.dentro(x, z, 1.4) || !this.mundo.chao(x, z, C[i + 1] + 2, s)) continue;
-      const q = deitar(giro, s.nx, s.ny, s.nz), cor = m === 'firma' ? CORES_RUA[0] : CORES_RUA[(sem * 31) % CORES_RUA.length], g = this.garagem.pega(m);
-      const c = { m, pos: [x, s.y, z], q, tinta: tintaDe(cor, m === 'besouro' ? CORES_RUA[0] : [30, 31, 33, 0], (sem % 5) ? ARO.padrao : [40, 41, 43, 255]), luz: PARADA, mais: Uint8Array.from([0, (sem * 17) % 120, 1 + (sem % (CHAPAS - 3)), 0]), azar: C[i + 5], parado: true };
-      if (g) c.rodas = g.meta.rodas.map((w, k) => { const p = qGirar(q, w); return { p: [x + p[0], s.y + p[1], z + p[2]], q: k % 2 ? qMult(q, VIRA) : q, e: g.meta.raio[k] / g.meta.raio[0] }; });
+      const g = this.garagem.pega(m), a = this.livre?.dentro(x, z, 1.4) || !g ? null : this.assentar(x, z, giro, C[i + 1] + 2, g.meta, s);
+      if (!a) continue;
+      const q = deitar(giro, ...a.n), cor = m === 'firma' ? CORES_RUA[0] : CORES_RUA[(sem * 31) % CORES_RUA.length];
+      const c = { m, pos: [a.x, a.y, a.z], q, tinta: tintaDe(cor, m === 'besouro' ? CORES_RUA[0] : [30, 31, 33, 0], (sem % 5) ? ARO.padrao : [40, 41, 43, 255]), luz: PARADA, mais: Uint8Array.from([0, (sem * 17) % 120, 1 + (sem % (CHAPAS - 3)), 0]), azar: C[i + 5], parado: true };
+      c.rodas = g.meta.rodas.map((w, k) => { const p = qGirar(q, w); return { p: [a.x + p[0], limitar(a.y + p[1], a.chao[k] + g.meta.raio[k] - 0.02, a.chao[k] + g.meta.raio[k] + 0.05), a.z + p[2]], q: k % 2 ? qMult(q, VIRA) : q, e: g.meta.raio[k] / g.meta.raio[0] }; });
       l.push(c);
     }
     return l;
+  }
+
+  /** Cada roda no seu chão. Caiu em cima da guia, chega pro lado da rua. Não coube? Fica com duas na calçada, igual todo mundo faz. */
+  assentar(x, z, giro, teto, meta, s) {
+    const c = Math.cos(giro), k = Math.sin(giro), R = meta.rodas;
+    for (let t = 0; ; t++) {
+      const y = [], alto = [];
+      for (const [lx, , lz] of R) {
+        const a = lx + Math.sign(lx) * 0.13;
+        if (!this.mundo.chao(x + c * a + k * lz, z - k * a + c * lz, teto, s)) return null;
+        y.push(s.y); alto.push(s.tipo === 2 || s.tipo === 3 || s.tipo === 5 || s.tipo === 6);
+      }
+      const esq = alto[0] || alto[2], dir = alto[1] || alto[3];
+      if (esq !== dir && t < 5) { const d = esq ? -0.13 : 0.13; x += c * d; z -= k * d; continue; }
+      const f = (y[0] + y[1] - y[2] - y[3]) / 2 / (R[0][2] - R[2][2]), l = (y[0] + y[2] - y[1] - y[3]) / 2 / (R[0][0] - R[1][0]), n = Math.hypot(f, l, 1);
+      if (Math.abs(l) > 0.16 || Math.abs(y[0] + y[3] - y[1] - y[2]) > 0.16) return null; // torto demais pra alguém ter parado ali
+      return { x, z, y: (y[0] + y[1] + y[2] + y[3]) / 4 - (f * (R[0][2] + R[1][2] + R[2][2] + R[3][2])) / 4, n: [(-l * c - f * k) / n, 1 / n, (l * k - f * c) / n], chao: y };
+    }
   }
 
   por(c, cam) {

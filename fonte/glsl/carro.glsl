@@ -44,6 +44,7 @@ void main() {
   vP = curvar(gira(iQ, p) + iPos.xyz);
   vC = int(aCl.x + .5); vAo = aCl.y / 255.;
   vCor = aCor;
+  if (vC == 11) vCor.r = abs(aNor.x); // pneu: quanto disso é flanco
   vT1 = iPinta; vT2 = iPinta2; vLz = iLuz; vMs = vec4(iMais.xy, floor(iMais.zw * 255. + .5));
   vFre = gira(iQ, vec3(0, 0, 1));
   gl_Position = uVP * vec4(vP, 1.);
@@ -193,6 +194,15 @@ vec3 pintura(vec4 tinta, vec3 n, vec3 v, float oc, float suj) {
   vec3 r = envernizar(b, nc, v, oc, .012 + lama * .4 + po * .12, 1. - lama * .85);
   return mix(r, fosco(vec3(.21, .15, .095), n, oc), min(lama, .92));
 }
+// tudo aqui gira junto com a roda sem piscar: friso, sulco e poeira são só função do raio e da largura
+vec3 borracha(vec3 n, vec3 v, float oc, float suj) {
+  float r = length(vL.yz), flanco = smoothstep(.5, .9, vCor.r), banda = 1. - flanco;
+  float friso = sin(r * 1050.) * flanco * smoothstep(.0035, .0012, fwidth(r)), q = abs(fract(vL.x * 24. + .5) - .5);
+  float sulco = banda * smoothstep(.16, .1, q) * smoothstep(.02, .006, fwidth(vL.x));
+  float po = suj * (.16 + .34 * banda + .2 * smoothstep(.02, 0., abs(r - .285)) * flanco) * (.65 + .35 * ruidoV(vec2(r * 60., vL.x * 40.)));
+  vec3 a = mix(vec3(.026, .026, .027) * (1. + .22 * friso) + .012 * banda, vec3(.115, .102, .084), po) * (1. - .7 * sulco) * mix(1., .5, uMolhado);
+  return fosco(a, n, oc * (1. - .5 * sulco)) + reflexo(n, v, mix(.62, .3, uMolhado)) * (.03 + .02 * uMolhado) * oc;
+}
 void main() {
   vec3 v = -normalize(vP), n = normalize(vN), luz = vec3(0);
   float nv0 = dot(n, v);
@@ -234,7 +244,7 @@ void main() {
   } else if (vC == 8) { c = envernizar(fosco(vec3(.6), n, oc), nl, v, oc, .03, 1.); luz = vec3(1., .97, .9) * uEmissao * 6000. * vMs.x; }
   else if (vC == 9) { gSol *= .3; c = fosco(alb * .8, n, oc * .5) + uEmissao * uNoite * alb * .4; }
   else if (vC == 10) c = envernizar(fosco(alb, n, oc), nl, v, oc, .04, 1.);
-  else if (vC == 11) c = fosco(mix(vec3(.022), vec3(.12, .09, .06), suj * .7) * mix(1., .55, uMolhado), n, oc) + reflexo(n, v, .6) * .035 * oc;
+  else if (vC == 11) c = borracha(n, v, oc, suj);
   else if (vC == 12) {
     vec2 q = vec2(mod(vMs.z, 4.), floor(vMs.z / 4.));
     vec3 t = texture(tChapa, (q + clamp(vCor.xy, .004, .996)) * vec2(.25, 1. / 12.)).rgb;
