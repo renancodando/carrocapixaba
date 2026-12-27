@@ -13,6 +13,7 @@
   },
   "devDependencies": {
     "astronomy-engine": "^2.1.19",
+    "meshoptimizer": "^1.3.0",
     "vite": "^8.4.6"
   }
 }

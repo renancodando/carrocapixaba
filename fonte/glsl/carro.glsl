@@ -1,0 +1,223 @@
+#incluir quadro
+layout(location = 0) in vec3 aPos;    // 1/3200 m
+layout(location = 1) in vec2 aCl;     // classe, oclusão
+layout(location = 2) in vec4 aNor;
+layout(location = 4) in vec4 aCor;    // raiz da cor; a = rugosidade (7 bits) + metal (1 bit)
+layout(location = 5) in vec4 iPos;    // relativa à câmera, escala
+layout(location = 6) in vec4 iQ;
+layout(location = 7) in vec4 iPinta;  // na roda é a cor do aro
+layout(location = 8) in vec4 iPinta2;
+layout(location = 9) in vec4 iLuz;    // farol, freio, seta esq., seta dir. (na roda: calor do disco)
+layout(location = 10) in vec4 iMais;  // ré, sujeira, placa, id
+uniform float uEsc;
+#ifdef HEROI
+uniform vec4 uAmasso[6];
+uniform vec3 uAmassoD[6];
+#endif
+out vec3 vP;
+out vec3 vN;
+out vec3 vL;
+out vec4 vCor;
+out float vAo;
+flat out int vC;
+flat out vec4 vT1;
+flat out vec4 vT2;
+flat out vec4 vLz;
+flat out vec4 vMs;
+flat out vec3 vFre;
+vec3 gira(vec4 q, vec3 v) { return v + 2. * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
+void main() {
+  vec3 p = aPos * (uEsc / 3200.) * iPos.w, n = aNor.xyz;
+#ifdef HEROI
+  // lataria amassa pra dentro onde bateu, com um amarrotado por cima
+  for (int i = 0; i < 6; i++) {
+    float f = uAmasso[i].w;
+    if (f < .001) continue;
+    vec3 d = p - uAmasso[i].xyz, c = floor(p * 11.);
+    float k = f * exp(-dot(d, d) * 5.5), h = fract(sin(dot(c, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+    p += uAmassoD[i] * k * (.55 + .9 * h);
+    n = normalize(n + (d * 3. + (h - .5) * vec3(1, .6, -1)) * k * 2.4);
+  }
+#endif
+  vL = p;
+  vN = gira(iQ, n);
+  vP = curvar(gira(iQ, p) + iPos.xyz);
+  vC = int(aCl.x + .5); vAo = aCl.y / 255.;
+  vCor = aCor;
+  vT1 = iPinta; vT2 = iPinta2; vLz = iLuz; vMs = vec4(iMais.xy, floor(iMais.zw * 255. + .5));
+  vFre = gira(iQ, vec3(0, 0, 1));
+  gl_Position = uVP * vec4(vP, 1.);
+}
+//@fragmento
+#ifdef PASSE_SOMBRA
+void main() {}
+#else
+#incluir mundo
+uniform sampler2D tChapa;
+uniform vec2 uHorizonte[16]; // tangente da altura do que tem em volta, quanto disso é prédio
+#ifdef HEROI
+uniform vec4 uLampadas[8];
+#endif
+in vec3 vP;
+in vec3 vN;
+in vec3 vL;
+in vec4 vCor;
+in float vAo;
+flat in int vC;
+flat in vec4 vT1;
+flat in vec4 vT2;
+flat in vec4 vLz;
+flat in vec4 vMs;
+flat in vec3 vFre;
+out vec4 cor;
+float gSol, gPoste;
+vec3 acaso3(vec3 p) { p = fract(p * vec3(.1031, .1030, .0973)); p += dot(p, p.yxz + 33.33); return fract((p.xxy + p.yxx) * p.zyx); }
+// o que a lataria enxerga: céu lá em cima, prédio e mato na volta, a rua de verdade embaixo
+vec3 entorno(vec3 r, float rug) {
+  float az = atan(r.x, r.z) * 2.5464791, b = floor(az), f = smoothstep(0., 1., az - b);
+  int i = int(b) & 15;
+  vec2 h = mix(uHorizonte[i], uHorizonte[(i + 1) & 15], f);
+  float t = r.y / max(length(r.xz), .02);
+  vec3 c = textureLod(tCeu, ceuUV(normalize(vec3(r.x, max(r.y, .004), r.z))), rug * 7.).rgb * uExpo;
+  vec3 pra = normalize(vec3(-r.x, .12, -r.z)), alb = mix(vec3(.05, .065, .028), vec3(.36, .34, .31), h.y);
+  float riscos = h.y * step(.35, fract(az * 2.3)) * step(.4, fract(t / max(h.x, .05) * 3.7));
+  vec3 lado = alb * (harmonico(pra) * .8 + uSolCor.rgb * max(dot(pra, uSol.xyz), 0.) * .22) * (1. - riscos * .55 * (1. - rug)) + vec3(1., .74, .45) * riscos * uNoite * uEmissao * 9.;
+  c = mix(lado, c, smoothstep(h.x - .02 - rug * .5, h.x + .04 + rug * .5, t));
+  if (r.y < .06 + rug * .4) {
+    vec2 q = vP.xz + r.xz * min((vL.y + .02) / max(-r.y, .03), 45.);
+    vec3 chao = textureLod(tCor, atlas(q), 1. + rug * 4.).rgb * (harmonico(vec3(0, 1, 0)) + uSolCor.rgb * max(uSol.y, 0.) * gSol / PI + uPoste.rgb * gPoste);
+    c = mix(chao, c, smoothstep(-.02 - rug * .4, .02 + rug * .4, r.y));
+  }
+  return c;
+}
+float ocReflexo(float nv, float oc, float rug) { return clamp(pow(nv + oc, exp2(-16. * rug - 1.)) - 1. + oc, 0., 1.); }
+vec3 brilhoSol(vec3 n, vec3 v, float rug, vec3 f0) {
+  vec3 h = normalize(v + uSol.xyz);
+  float nl = max(dot(n, uSol.xyz), 0.), a = max(rug * rug, .004);
+  return uSolCor.rgb * (nl * gSol * ggx(max(dot(n, h), 0.), a * a) * visib(nl, max(dot(n, v), .03), a)) * fresnel3(max(dot(v, h), 0.), f0);
+}
+// luz direta e ambiente em cima de uma cor fosca
+vec3 fosco(vec3 c, vec3 n, float oc) {
+  vec3 r = c * (uSolCor.rgb * (max(dot(n, uSol.xyz), 0.) * gSol / PI) + harmonico(n) * oc) + farol(vP, n, c);
+#ifdef HEROI
+  for (int i = 0; i < 8; i++) {
+    vec3 l = uLampadas[i].xyz - vP;
+    float d2 = dot(l, l);
+    r += c * vec3(1., .84, .64) * (uLampadas[i].w * max(dot(n, l) / sqrt(d2), 0.) / (d2 + 1.) / PI * (.5 + .5 * oc));
+  }
+#else
+  r += c * uPoste.rgb * gPoste * (.35 + .65 * max(n.y, 0.)) * oc;
+#endif
+  return r;
+}
+vec3 lampadas(vec3 n, vec3 v, float rug, vec3 f0) {
+  vec3 s = vec3(0);
+#ifdef HEROI
+  float a = max(rug * rug, .012), nv = max(dot(n, v), .03);
+  for (int i = 0; i < 8; i++) {
+    if (uLampadas[i].w <= 0.) continue;
+    vec3 l = uLampadas[i].xyz - vP;
+    float d2 = dot(l, l);
+    l *= inversesqrt(d2);
+    vec3 h = normalize(l + v);
+    float nl = max(dot(n, l), 0.);
+    s += fresnel3(max(dot(v, h), 0.), f0) * (uLampadas[i].w * nl / (d2 + 1.) * min(ggx(max(dot(n, h), 0.), a * a) * visib(nl, nv, a), 900.));
+  }
+  s *= vec3(1., .84, .64);
+#endif
+  return s;
+}
+vec3 reflexo(vec3 n, vec3 v, float rug) {
+  vec3 r = reflect(-v, n), e = entorno(r, rug);
+#if defined(SSR) && defined(HEROI)
+  if (rug < .2) { vec4 s = espelho(vP + n * .12, r); e = mix(e, s.rgb, s.a * step(.001, s.a) * .85); }
+#endif
+  return e;
+}
+#ifdef HEROI
+// gota parada em cima, escorrendo do lado
+vec3 gotas(vec3 n) {
+  if (uMolhado < .02) return n;
+  vec2 uv = n.y > .55 ? vL.xz * 34. : vec2(vL.x + vL.z, vL.y * .55 + uTempo * .05 * uChuva) * 30.;
+  vec2 c = floor(uv), h = acaso2(c), d = fract(uv) - .25 - .5 * h;
+  float r = .1 + .2 * h.x, k = smoothstep(r, r * .55, length(d)) * step(h.y, .72 * uMolhado) * smoothstep(11., 4., length(vP));
+  vec3 t = normalize(cross(n, vec3(.13, .2, 1.))), b = cross(n, t);
+  return normalize(n + (t * d.x + b * d.y) / r * k * .75);
+}
+#endif
+vec3 metalico(vec3 c, vec3 n, vec3 v, float rug, float oc) {
+  float nv = max(dot(n, v), .03);
+  return reflexo(n, v, rug) * envBRDF(c, rug, nv) * ocReflexo(nv, oc, rug) + min(brilhoSol(n, v, rug, c), vec3(40.)) + lampadas(n, v, rug, c) + farol(vP, n, c * .4) + c * harmonico(n) * oc * .06;
+}
+// verniz por cima de tudo que é liso
+vec3 envernizar(vec3 base, vec3 n, vec3 v, float oc, float rug, float forca) {
+  float nv = max(dot(n, v), .03), F = fresnel(nv, .04) * forca;
+  return base * (1. - F) + reflexo(n, v, rug) * F * ocReflexo(nv, oc, .05) + (min(brilhoSol(n, v, rug + .07, vec3(.04)), vec3(60.)) + lampadas(n, v, rug + .08, vec3(.04))) * forca;
+}
+vec3 pintura(vec4 tinta, vec3 n, vec3 v, float oc, float suj) {
+  vec3 c = tinta.rgb * tinta.rgb, nf = n;
+  float met = tinta.a, d = length(vP), nv = max(dot(n, v), .03);
+  float lama = suj * smoothstep(.95, .1, vL.y + ruidoV(vL.xz * 9. + vL.y * 5.) * .5) * (.6 + .4 * ruidoV(vL.zy * 31.));
+  if (met > .05) { // floco de alumínio: cada grãozinho aponta pra um lado
+    float k = smoothstep(9., 2., d) * met;
+    nf = normalize(n + (acaso3(floor(vL * 650.)) - .5) * (.1 + .32 * k));
+  }
+  vec3 f0 = c * met * .85;
+  vec3 b = fosco(c * (1. - met * .72), n, oc) + entorno(reflect(-v, nf), .5) * envBRDF(f0, .45, nv) * oc + brilhoSol(nf, v, .42, f0) * met + lampadas(nf, v, .4, f0);
+  vec3 r = envernizar(b, n, v, oc, .015 + lama * .4, 1. - lama * .85);
+  return mix(r, fosco(vec3(.21, .15, .095), n, oc), min(lama, .92));
+}
+void main() {
+  vec3 v = -normalize(vP), n = normalize(vN), luz = vec3(0);
+  float nv0 = dot(n, v);
+  if (nv0 < -.3) n = -n; else if (nv0 < .02) n = normalize(n + v * (.03 - nv0));
+  float rm = vCor.a * 255., met = step(127.5, rm), rug = max((rm - met * 128.) / 127., .04), oc = vAo;
+  vec3 alb = vCor.rgb * vCor.rgb, c;
+  gSol = sombraMapa(vP, n) * sombraNuvem(vP);
+  gPoste = textureLod(tLuz, atlas(vP.xz), 0.).r * 1.7;
+#ifdef HEROI
+  vec3 nl = vC <= 2 || vC == 5 || vC == 6 ? gotas(n) : n;
+#else
+  vec3 nl = n;
+#endif
+  float suj = vMs.y;
+#ifdef VIDRO
+  // insulfilm: metade do Brasil roda assim, e ainda economiza motorista modelado
+  float nv = max(dot(nl, v), .03), F = fresnel(nv, .045);
+  c = reflexo(nl, v, .02) * F * ocReflexo(nv, oc, .05) + min(brilhoSol(nl, v, .07, vec3(.045)), vec3(60.)) + lampadas(nl, v, .1, vec3(.045)) + fosco(vec3(.012, .014, .015), n, oc);
+  float a = 1. - (1. - F) * .42;
+  cor = vec4(neblina(c / a, vP) * a, a);
+#else
+  if (vC == 0) c = pintura(vT1, nl, v, oc, suj);
+  else if (vC == 1) c = pintura(vT2, nl, v, oc, suj);
+  else if (vC == 2) c = envernizar(fosco(vec3(.012, .013, .014), n, oc * .6), nl, v, oc, .03, 1.);
+  else if (vC == 3) c = fosco(alb * mix(1., .6, uMolhado) + suj * .02, n, oc) + reflexo(n, v, .5) * .03 * oc;
+  else if (vC == 4) c = metalico(alb * .9, nl, v, rug, oc);
+  else if (vC == 5) { // farol: refletor facetado atrás de uma lente limpa
+    vec3 g = normalize(nl + (vec3(step(.5, fract(vL.x * 26.)), step(.5, fract(vL.y * 26.)), 0.) - .5) * .28);
+    c = envernizar(entorno(reflect(-v, g), .12) * vec3(.55, .57, .6) * oc + fosco(vec3(.1), n, oc), nl, v, oc, .02, 1.);
+    float fr = max(dot(v, vFre), 0.);
+    luz = vec3(1., .95, .86) * uEmissao * vLz.x * (2600. + 3.2e5 * vLz.x * pow(fr, 34.) + 2.2e4 * fr * fr * fr);
+  } else if (vC == 6) {
+    c = envernizar(fosco(vec3(.3, .008, .008), n, oc), nl, v, oc, .03, 1.);
+    float tr = .3 + .7 * max(-dot(v, vFre), 0.), g = .7 + .3 * step(.3, fract(vL.y * 38.));
+    luz = vec3(1., .035, .02) * uEmissao * tr * g * (min(vLz.x, .5) * 900. + vLz.y * 7000.);
+  } else if (vC == 7) {
+    c = envernizar(fosco(vec3(.62, .2, .015), n, oc), nl, v, oc, .03, 1.);
+    luz = vec3(1., .36, .02) * uEmissao * 8000. * (vL.x > 0. ? vLz.z : vLz.w);
+  } else if (vC == 8) { c = envernizar(fosco(vec3(.6), n, oc), nl, v, oc, .03, 1.); luz = vec3(1., .97, .9) * uEmissao * 6000. * vMs.x; }
+  else if (vC == 9) { gSol *= .3; c = fosco(alb * .8, n, oc * .5) + uEmissao * uNoite * alb * .4; }
+  else if (vC == 10) c = envernizar(fosco(alb, n, oc), nl, v, oc, .04, 1.);
+  else if (vC == 11) c = fosco(mix(vec3(.022), vec3(.12, .09, .06), suj * .7) * mix(1., .55, uMolhado), n, oc) + reflexo(n, v, .6) * .035 * oc;
+  else if (vC == 12) {
+    vec2 q = vec2(mod(vMs.z, 4.), floor(vMs.z / 4.));
+    vec3 t = texture(tChapa, (q + clamp(vCor.xy, .004, .996)) * vec2(.25, 1. / 12.)).rgb;
+    c = envernizar(fosco(t * .85, n, max(oc, .5)), n, v, oc, .15, .6);
+    luz = t * uEmissao * step(vFre.x * n.x + vFre.z * n.z, 0.) * vLz.x * 55.; // luzinha da placa
+  } else if (vC == 13) { c = metalico(vec3(.5), n, v, .34, oc); luz = vec3(1., .16, .02) * uEmissao * vLz.x * vLz.x * 2600.; }
+  else c = envernizar(metalico(vT1.rgb * vT1.rgb, n, v, .3, oc) * vT1.a + fosco(vT1.rgb * vT1.rgb, n, oc) * (1. - vT1.a), n, v, oc, .1 + suj * .4, .8);
+  cor = vec4(neblina(min(c, vec3(80.)), vP) + min(luz, vec3(400.)), vMs.w);
+#endif
+}
+#endif
+// RNCWEB

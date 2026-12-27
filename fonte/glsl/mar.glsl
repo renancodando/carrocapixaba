@@ -1,0 +1,90 @@
+#incluir quadro
+layout(location = 0) in vec2 aPolar; // raio 0–1, ângulo 0–1
+uniform sampler2DArray tOnda;
+uniform sampler2D tAltura;
+uniform sampler2D tAbrigo;
+uniform vec4 uAbrigoL;
+uniform vec4 uPraia; // altura, período, fase, -
+out vec3 vP;
+out vec4 vM;   // fundo, abrigo, crista, espuma de quebra
+float aberto(vec2 xz) { return textureLod(tAbrigo, (xz + uAbrigoL.xy) * uAbrigoL.zw, 0.).r; }
+void main() {
+  float r = aPolar.x < .002 ? 0. : 1.5 * pow(26000. / 1.5, aPolar.x), a = aPolar.y * 6.2831853;
+  vec2 xz = vec2(cos(a), sin(a)) * r;
+  float esp = max(r * .049, r * .105), fundo = uAtlas.w - textureLod(tAltura, (xz + uAtlas.xy) * uAtlas.z + .5 / 1024., 0.).r;
+  if (r > 3000.) fundo = max(fundo, 12.);
+  float ab = aberto(xz), lodA = log2(max(esp * 256. / 128., 1.)), y = uAtlas.w;
+  vec4 o = textureLod(tOnda, vec3((xz + uAtlas.xy) / 128., 0.), lodA);
+  float raso = smoothstep(.1, 3.5, fundo), h = o.z * ab * raso;
+  vec2 lado = -o.xy * 2.2 * ab * raso;
+  // na beirada a onda alinha com a praia, empina e quebra. a fase anda junto com a profundidade
+  float d = max(fundo, 0.), n = sin(dot(xz + uAtlas.xy, vec2(.0061359, .0138058))) * .5 + sin(dot(xz + uAtlas.xy, vec2(-.0099709, .0053689)) + 1.7) * .5;
+  float fase = 3.4 * sqrt(d + .02) + uPraia.z + n * .55, f = fract(fase), serie = .55 + .45 * sin(floor(fase) * 2.4 + n * 2.);
+  float H = min(uPraia.x * 1.25 * serie, .72 * d + .1) * ab * smoothstep(7., 2.2, d);
+  float perfil = pow(1. - f, 3.2) * smoothstep(0., .09, f) * 1.35;
+  h = mix(h, h * .35, smoothstep(3., .8, d) * ab) + H * (perfil - .28) * smoothstep(-.2, .5, fundo);
+  h += uPraia.x * .16 * ab * sin((uPraia.z + n * .55) * 6.2831853 + 1.2) * smoothstep(1.4, 0., d);
+  vP = curvar(vec3(xz.x + lado.x, y + h, xz.y + lado.y) - vec3(0, uAltCam, 0));
+  vM = vec4(fundo, ab, o.w * ab, f);
+  gl_Position = uVP * vec4(vP, 1.);
+}
+//@fragmento
+#incluir mundo
+uniform sampler2DArray tOnda;
+uniform sampler2D tAbrigo;
+uniform vec4 uAbrigoL;
+uniform vec4 uPraia;
+in vec3 vP;
+in vec4 vM;
+out vec4 cor;
+void main() {
+  float dist = length(vP);
+  vec2 xz = vP.xz + uAtlas.xy, uv = xz * uAtlas.z;
+  float ab = vM.y, alt = dist < 3000. ? textureLod(tAltura, uv + .5 / 1024., 0.).r : -14., nivel = vP.y + uAltCam, d = nivel - alt;
+  if (d < 0.) discard;
+  vec4 a = texture(tOnda, vec3(xz / 128., 0.)), b = texture(tOnda, vec3(mat2(.8, .6, -.6, .8) * xz / 11., 1.)), c2 = texture(tOnda, vec3(mat2(.6, -.8, .8, .6) * xz / 37., 1.));
+  float ferve = mix(.28, 1., ab), rasga = smoothstep(.05, .8, d);
+  vec2 sl = a.xy * ab * smoothstep(.2, 3., d) + (b.xy * .75 + c2.xy * 1.1) * ferve * rasga;
+  // onda da praia de novo aqui, agora por pixel, pra dar a crista e a espuma no lugar certo
+  float n = sin(dot(xz, vec2(.0061359, .0138058))) * .5 + sin(dot(xz, vec2(-.0099709, .0053689)) + 1.7) * .5;
+  float dd = max(uAtlas.w - alt, 0.), torto = (ruidoV(xz * .11) - .5) * .16, fase = 3.4 * sqrt(dd + .02) + uPraia.z + n * .55 + torto, f = fract(fase), serie = .55 + .45 * sin(floor(fase) * 2.4 + n * 2.);
+  float quebra = smoothstep(uPraia.x * 2.4 * serie + .25, uPraia.x * 1.3 * serie, dd) * ab * smoothstep(.02, .25, uPraia.x);
+  vec2 g = vec2(textureLod(tAltura, uv + vec2(1.5, .5) / 1024., 0.).r - textureLod(tAltura, uv + vec2(-.5, .5) / 1024., 0.).r, textureLod(tAltura, uv + vec2(.5, 1.5) / 1024., 0.).r - textureLod(tAltura, uv + vec2(.5, -.5) / 1024., 0.).r);
+  vec2 pra = g / max(length(g), .02);
+  if (dist < 900.) sl += pra * ab * smoothstep(6., 2., dd) * uPraia.x * (smoothstep(0., .07, f) * smoothstep(.3, .07, f)) * -.55;
+  float longe = smoothstep(60., 2200., dist);
+  vec3 nor = normalize(vec3(-sl.x, 1.35, -sl.y)), v = -vP / dist;
+  nor = normalize(mix(nor, vec3(0, 1, 0), longe * .6));
+  if (uChuva > .02) nor = normalize(nor + vec3(aneis(xz), 0.).xzy * .12 * uChuva * smoothstep(40., 10., dist));
+  float nv = max(dot(nor, v), .03), rug = mix(.06, .23, longe) + .05 * uMar.y * .1, F = .02 + .98 * pow(1. - nv, 5.) / (1. + 9. * rug);
+  // cor da água: perto da costa quem sabe é a ortofoto, lá fora é o azul fundo
+  vec3 foto = textureLod(tCor, uv, 5.).rgb, amb = harmonico(vec3(0, 1, 0)), luz = amb + uSolCor.rgb / PI * max(uSol.y, 0.) * sombraNuvem(vP);
+  vec3 azul = vec3(.0035, .021, .031), verde = mix(vec3(.012, .058, .052), foto * vec3(.42, .55, .5) + .004, dist < 2600. ? .55 : 0.);
+  vec3 corpo = mix(verde, azul, smoothstep(5., 26., d + dist * .004)), kd = mix(vec3(.62, .3, .34), vec3(1.4, .95, 1.1), 1. - ab);
+  vec3 areia = texture(tCor, uv).rgb * .5 * mix(1., .75, smoothstep(0., .5, d)), some = exp(-kd * d * (1. + .8 / nv * .4));
+  vec3 agua = (corpo * (1. - some) + areia * some) * luz;
+  // luz atravessando a crista: aquele verde-garrafa que dura meio segundo antes de quebrar
+  float crista = smoothstep(.02, .1, f) * smoothstep(.34, .1, f) * quebra;
+  agua += vec3(.02, .11, .085) * uSolCor.rgb * pow(max(dot(-v, uSol.xyz), 0.) * .5 + .5, 3.) * (max(a.z, 0.) * .25 * ab + crista * .5);
+  vec3 r = reflect(-v, nor);
+  r.y = abs(r.y);
+  vec3 refl = ceuReflexo(r, rug);
+#ifdef SSR
+  if (dist < 1500.) { vec4 e = espelho(vP, normalize(vec3(r.x, r.y + .02, r.z))); refl = mix(refl, e.rgb, e.a * .85); }
+#endif
+  vec3 h = normalize(v + uSol.xyz);
+  float al = max(rug * rug, .003), nh = max(dot(nor, h), 0.), sol = sombraNuvem(vP) * (dist < uSombraLim.z ? sombraMapa(vP, vec3(0, 1, 0)) : 1.);
+  vec3 col = agua * (1. - F) + refl * F + uSolCor.rgb * sol * min(ggx(nh, al * al), 220.) * visib(max(dot(nor, uSol.xyz), 0.), nv, al) * (.02 + .98 * pow(1. - max(dot(v, h), 0.), 5.)) * max(dot(nor, uSol.xyz), 0.);
+  // espuma: carneirinho lá fora, rolo na quebra e renda no raso
+  float renda = ruidoV(xz * .9 + n) * .5 + ruidoV(xz * 2.7 - uTempo * .15) * .3 + ruidoV(xz * 8.3) * .2;
+  float rolo = quebra * smoothstep(.0, .03, f) * smoothstep(.95, .02, f) * smoothstep(.18 + .75 * f, .5 + .5 * f, renda + .3 * (1. - f));
+  float carneiro = smoothstep(.62, .95, vM.z * 1.15 + renda * .45 + uMar.y * .018 - .22) * smoothstep(5.5, 11., uMar.y) * ab * (1. - longe * .7);
+  float beira = ab * smoothstep(.22, .02, d) * smoothstep(.3, .6, renda + .15) * .8 + smoothstep(.09, .0, abs(d - .05)) * ab * .35 * renda;
+  float esp = clamp(rolo + carneiro * .8 + beira, 0., 1.);
+  vec3 branco = vec3(.78, .8, .8) * (amb + uSolCor.rgb / PI * max(uSol.y, 0.) * sol * .95 + uPoste.rgb * textureLod(tLuz, uv, 0.).r);
+  col = mix(col, branco, esp);
+  float cobre = max(smoothstep(.0, .16, d), esp * smoothstep(0., .04, d));
+  vec3 nb = neblina(col, vP);
+  cor = vec4(nb * cobre, cobre);
+}
+// RNCWEB

@@ -1,0 +1,80 @@
+// atlas do mundo + chão molhado. todo shader de coisa espetada no planeta passa por aqui. RNCWEB
+#incluir luz
+uniform sampler2D tCor;
+uniform sampler2D tLuz;
+uniform sampler2D tAltura;
+uniform highp sampler2D tPiso;
+uniform sampler2DArray tDetalhe;
+vec2 atlas(vec2 xz) { return (xz + uAtlas.xy) * uAtlas.z; }
+vec3 torce(vec3 n, vec2 d) { return normalize(vec3(n.x + d.x, n.y, n.z + d.y)); }
+// r = luz (média .5), g = altura, ba = normal
+vec4 detalhe(vec2 uv, float camada) { vec4 d = texture(tDetalhe, vec3(uv, camada)); return vec4(d.r * 2., d.g, d.ba * 2. - 1.); }
+#ifdef SSR
+uniform sampler2D tAnterior;
+uniform sampler2D tProfAnterior;
+float linear(float z) { return 2. * .22 * 90000. / (90000.22 - (z * 2. - 1.) * 89999.78); }
+// reflexo de verdade no asfalto molhado, catando o quadro passado
+vec4 espelho(vec3 p, vec3 r) {
+  float t = .25 + .02 * length(p) * (.5 + grao(gl_FragCoord.xy + 5.588 * mod(uQuadroN, 16.))), ant = 0.;
+  for (int i = 0; i < 16; i++) {
+    vec4 c = uVPant * vec4(p + r * t, 1.);
+    if (c.w <= .2) break;
+    vec2 s = c.xy / c.w * .5 + .5;
+    if (s.x < 0. || s.y < 0. || s.x > 1. || s.y > 1.) break;
+    float z = linear(textureLod(tProfAnterior, s, 0.).r), f = c.w - z;
+    if (f > 0. && f < (t - ant) * 1.6 + .4) {
+      float a = ant, b = t;
+      for (int k = 0; k < 4; k++) {
+        float m = (a + b) * .5;
+        vec4 q = uVPant * vec4(p + r * m, 1.);
+        vec2 u = q.xy / q.w * .5 + .5;
+        if (q.w > linear(textureLod(tProfAnterior, u, 0.).r)) { b = m; s = u; } else a = m;
+      }
+      vec2 e = smoothstep(vec2(0), vec2(.08), s) * smoothstep(vec2(1), vec2(.92), s);
+      return vec4(textureLod(tAnterior, s, 0.).rgb, e.x * e.y);
+    }
+    ant = t;
+    t *= 1.48;
+  }
+  return vec4(0);
+}
+#endif
+struct Material { vec3 cor; vec3 n; float rug; float f0; float oc; float espelha; };
+vec2 aneis(vec2 m) {
+  vec2 s = vec2(0);
+  for (int k = 0; k < 2; k++) {
+    vec2 q = m * (k == 0 ? 3.1 : 4.7) + float(k) * 17.3, c = floor(q), h = acaso2(c);
+    float t = fract(uTempo * 1.3 + h.x * 7.);
+    vec2 d = fract(q) - .3 - .4 * h;
+    float r = length(d), w = sin((r - t * .5) * 46.) * smoothstep(.12, 0., abs(r - t * .5)) * (1. - t);
+    s += d / max(r, .01) * w;
+  }
+  return s;
+}
+// água escurece o que é poroso, alisa tudo e empoça no que é baixo
+void molhar(inout Material m, vec2 xz, float poros, float baixo, float plano) {
+  float w = uMolhado * plano;
+  if (w < .01) return;
+  float mancha = ruidoV(xz * .13) * .55 + ruidoV(xz * .47) * .3 + (1. - baixo) * .15;
+  float poca = smoothstep(.74 - uPoca * .36, .8 - uPoca * .3, mancha) * smoothstep(0., .12, uPoca) * plano;
+  m.cor *= mix(1., mix(1., .42, poros), max(w, poca));
+  m.rug = mix(mix(m.rug, m.rug * .42 + .04, w), .025, poca);
+  m.f0 = mix(m.f0, .022, max(w * .6, poca));
+  m.n = normalize(mix(m.n, vec3(0, 1, 0), poca * .97 + (1. - poca) * w * .35));
+  if (uChuva > .02) m.n = normalize(m.n + vec3(1, 0, 1) * vec3(aneis(xz), 0).xzy * (poca * .16 + w * .03) * uChuva);
+  m.espelha = max(poca, w * .55);
+}
+vec3 acender(Material m, vec3 p, float sol, float poste) {
+  vec3 c = iluminar(m.cor, m.n, p, m.rug, m.f0, Luzes(sol, m.oc, poste));
+#ifdef SSR
+  if (m.espelha > .02 && dot(p, p) < 14400.) {
+    vec3 v = normalize(p), r = reflect(v, m.n);
+    vec4 e = espelho(p, r);
+    float k = envBRDF(vec3(m.f0), m.rug, max(dot(m.n, -v), .02)).x * m.espelha;
+    c += (e.rgb - ceuReflexo(r, m.rug) * m.oc) * e.a * k * step(.001, e.a);
+  }
+#endif
+  return c;
+}
+// luz de poste sem LUT: brilho na horizontal e reflexo comprido quando molha
+vec3 claraoPoste(Material m, float poste) { return uPoste.rgb * poste * m.f0 * (1. - m.rug) * 6.; }

@@ -1,0 +1,285 @@
+// O pedaço do Espírito Santo que tá em volta da câmera: carrega, guarda, desenha e responde "o que tem embaixo da roda?".
+import { gl, programa, criarTextura, recortar, amarrar, UNIDADES, malhaAosPoucos, criarMalha, desenhar, apagarMalha } from '../motor/gl.js';
+import { caixaVisivel, limitar } from '../base/matematica.js';
+import { gradeFixa, alturaNoTriangulo } from './malha_terreno.js';
+import { pisoVia, vizinhas } from './colisao.js';
+import { Materiais } from './materiais.js';
+
+export const LADO = 1024, ATLAS = 8192, LESTE0 = 360000, NORTE0 = 7750000;
+export const blocoDe = (x, z) => [Math.floor((x + LESTE0) / LADO), Math.floor((NORTE0 - z) / LADO)];
+export const cantoDe = (bx, by) => [bx * LADO - LESTE0, NORTE0 - (by + 1) * LADO];
+const mod = (a, n) => ((a % n) + n) % n;
+const FUNDO = -14;
+
+export class Mundo {
+  constructor(nivel) {
+    this.nivel = nivel;
+    const N = nivel.luzCor;
+    this.tCor = criarTextura({ formato: 'SRGB8_ALPHA8', larg: 2048, alt: 2048, niveis: 9, borda: 'repete', aniso: nivel.aniso });
+    this.tLuz = criarTextura({ formato: 'R8', larg: 2048, alt: 2048, borda: 'repete' });
+    this.tAltura = criarTextura({ formato: 'R16F', larg: 1024, alt: 1024, borda: 'repete' });
+    this.tPiso = criarTextura({ formato: 'R8', larg: 1024, alt: 1024, borda: 'repete', filtro: 'ponto' });
+    recortar(this.tAltura, 0, 0, 0, 1024, 1024, new Float32Array(1024 * 1024).fill(FUNDO), gl.FLOAT);
+    this.mat = new Materiais(nivel);
+    const defs = { SSR: nivel.ssr, SOMBRA_LEVE: nivel.sombraLeve };
+    this.p = Object.fromEntries(['terreno', 'vias', 'predios'].flatMap((n) => [[n, programa(n, defs)], [`${n}_s`, programa(n, { PASSE_SOMBRA: true })]]));
+    this.blocos = new Map();
+    this.pedidos = new Map();
+    this.fila = [];
+    this.obra = null;
+    this.existe = new Set();
+    this.id = 0;
+    this.vis = [];
+    this.janela = [0.4, 0.8, 0];
+    this.camadas = [];   // vegetação, mar, postes... cada um se vira pra desenhar
+    this.ouvintes = [];  // quem quer saber de bloco que entra e sai
+    this.N = N;
+  }
+
+  async iniciar(base, andar) {
+    const [ind] = await Promise.all([fetch(`${base}mapa/indice.json`).then((r) => r.json()), this.mat.carregar(base)]);
+    for (const [y, l] of Object.entries(ind.b)) for (let k = 0; k < l.length; k += 2) for (let x = 0; x < l[k + 1]; x++) this.existe.add(`${l[k] + x}_${y}`);
+    this.grade = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.grade);
+    gl.bufferData(gl.ARRAY_BUFFER, gradeFixa(), gl.STATIC_DRAW);
+    const n = Math.min(2, Math.max(1, (navigator.hardwareConcurrency || 4) >> 2));
+    const url = new URL(base || './', location.href).href, lista = [...this.existe];
+    this.peoes = Array.from({ length: n }, () => {
+      const w = new Worker(new URL('./bloco.worker.js', import.meta.url), { type: 'module' });
+      w.postMessage({ tipo: 'inicio', base: url, blocos: lista });
+      w.livre = true;
+      w.onmessage = ({ data }) => { w.livre = true; this.receber(data); };
+      return w;
+    });
+    andar?.(1);
+  }
+
+  /** Lista do que precisa, mais perto primeiro. frente puxa a fila pro lado que o carro tá indo. */
+  planejar(x, z, vx = 0, vz = 0) {
+    const R = this.nivel.raio, [cx, cy] = blocoDe(x, z), quer = [];
+    for (let j = -R - 1; j <= R + 1; j++) for (let i = -R - 1; i <= R + 1; i++) {
+      const bx = cx + i, by = cy + j, k = `${bx}_${by}`;
+      if (!this.existe.has(k)) continue;
+      const [ox, oz] = cantoDe(bx, by), dx = Math.max(ox - x, 0, x - ox - LADO), dz = Math.max(oz - z, 0, z - oz - LADO), d = Math.hypot(dx, dz);
+      if (d < (R - 0.45) * LADO) quer.push([Math.hypot(ox + 512 - x - vx * 7, oz + 512 - z - vz * 7) + d, k, bx, by]);
+    }
+    quer.sort((a, b) => a[0] - b[0]);
+    this.quer = quer;
+    for (const [k, b] of this.blocos) {
+      const dx = Math.max(b.ox - x, 0, x - b.ox - LADO), dz = Math.max(b.oz - z, 0, z - b.oz - LADO);
+      if (Math.hypot(dx, dz) > (R + 0.1) * LADO) this.soltar(k);
+    }
+  }
+
+  despachar() {
+    if (this.fila.length > 2) return;
+    for (const w of this.peoes) {
+      if (!w.livre) continue;
+      const q = this.quer.find(([, k]) => !this.blocos.has(k) && !this.pedidos.has(k));
+      if (!q) return;
+      w.livre = false;
+      this.pedidos.set(q[1], ++this.id);
+      w.postMessage({ id: q[1], bx: q[2], by: q[3] });
+    }
+  }
+
+  receber({ id, r, erro }) {
+    if (erro) {
+      console.warn('bloco', id, erro);
+      // rede caiu? tenta de novo daqui a pouco, sem martelar o servidor
+      setTimeout(() => this.pedidos.delete(id), 4000);
+      return;
+    }
+    this.fila.push(r);
+  }
+
+  * subir(r) {
+    const [ox, oz] = cantoDe(r.bx, r.by), k = `${r.bx}_${r.by}`, ax = mod(r.bx, 8), az = mod(-(r.by + 1), 8);
+    const b = { k, bx: r.bx, by: r.by, ox, oz, min: r.min, max: r.max, topo: r.max + 60, alt: r.alt, err: r.err, chao: r.chao, muro: r.muro, rede: r.rede, piso: r.piso, arv: r.arv, carros: r.carros, sois: r.sois, sinais: r.sinais, postes: r.postes, fios: r.fios, ax, az };
+    let l = 256;
+    for (let n = 0; n < 9; n++, l >>= 1) recortar(this.tCor, n, ax * l, az * l, l, l, r.cor[n]);
+    recortar(this.tLuz, 0, ax * 256, az * 256, 256, 256, r.luz);
+    const h = new Float32Array(16384);
+    for (let j = 0; j < 128; j++) h.set(r.alt.subarray(j * 129, j * 129 + 128), j * 128);
+    recortar(this.tAltura, 0, ax * 128, az * 128, 128, 128, h, gl.FLOAT);
+    recortar(this.tPiso, 0, ax * 128, az * 128, 128, 128, r.piso);
+    yield;
+    const t = r.terreno, junto = new Uint16Array(t.i[0].length + t.i[1].length + t.i[2].length);
+    b.nivelT = [];
+    let o = 0;
+    for (const q of t.i) { junto.set(q, o); b.nivelT.push([o, q.length]); o += q.length; }
+    b.terreno = yield* malhaAosPoucos([{ buffer: this.grade, passo: 2, campos: [[0, 2, gl.UNSIGNED_BYTE, 0]] }, { dados: t.v, passo: 4, campos: [[1, 1, gl.SHORT, 0], [2, 2, gl.BYTE, 2, true]] }], junto);
+    yield;
+    if (r.via.i.length) b.via = yield* malhaAosPoucos([{ dados: r.via.v, passo: 32, campos: [[0, 4, gl.FLOAT, 0], [1, 2, gl.SHORT, 16], [2, 2, gl.UNSIGNED_SHORT, 20], [3, 4, gl.UNSIGNED_BYTE, 24], [4, 3, gl.BYTE, 28, true]] }], r.via.i);
+    b.fv = r.via.faixas;
+    yield;
+    if (r.casa.i.length) b.casa = yield* malhaAosPoucos([{ dados: r.casa.v, passo: 24, campos: [[0, 4, gl.SHORT, 0], [1, 4, gl.BYTE, 8], [2, 2, gl.SHORT, 12], [3, 4, gl.UNSIGNED_BYTE, 16], [4, 1, gl.UNSIGNED_SHORT, 20], [5, 2, gl.UNSIGNED_BYTE, 22]] }], r.casa.i);
+    b.fc = r.casa.faixas;
+    b.ponte = r.rede.vias.some((v) => v.ponte);
+    for (const v of r.rede.vias) v.bloco = b;
+    this.blocos.set(k, b);
+    this.pedidos.delete(k);
+    for (const f of this.ouvintes) f.entrou?.(b, this);
+  }
+
+  soltar(k) {
+    const b = this.blocos.get(k);
+    this.blocos.delete(k);
+    [b.terreno, b.via, b.casa].forEach(apagarMalha);
+    // devolve o mar pro buraco que ficou no atlas, se ninguém novo sentou no lugar
+    if (![...this.blocos.values()].some((q) => q.ax === b.ax && q.az === b.az)) recortar(this.tAltura, 0, b.ax * 128, b.az * 128, 128, 128, new Float32Array(16384).fill(FUNDO), gl.FLOAT);
+    for (const f of this.ouvintes) f.saiu?.(b, this);
+  }
+
+  /** Roda um pedacinho da obra por quadro. verba em ms. */
+  quadro(cam, dt, verba = 2) {
+    this.tique = (this.tique ?? 0) + 1;
+    if (this.tique % 12 === 1) this.planejar(cam.pos[0], cam.pos[2], this.vel?.[0], this.vel?.[2]);
+    this.despachar();
+    const t = performance.now();
+    while (this.obra || this.fila.length) {
+      if (!this.obra) {
+        const r = this.fila.shift(), k = `${r.bx}_${r.by}`;
+        if (!this.quer.some((q) => q[1] === k)) { this.pedidos.delete(k); continue; }
+        this.obra = this.subir(r);
+      }
+      if (this.obra.next().done) this.obra = null;
+      if (performance.now() - t > verba) break;
+    }
+  }
+
+  get faltam() { return this.quer ? this.quer.filter((q) => !this.blocos.has(q[1])).length : 99; }
+
+  /** Espera o entorno ficar pronto (carregamento e viagem rápida). */
+  async encher(cam, raio, andar) {
+    this.planejar(cam.pos[0], cam.pos[2]);
+    const alvo = this.quer.filter(([, , bx, by]) => { const [ox, oz] = cantoDe(bx, by); return Math.hypot(Math.max(ox - cam.pos[0], 0, cam.pos[0] - ox - LADO), Math.max(oz - cam.pos[2], 0, cam.pos[2] - oz - LADO)) < raio; }).map((q) => q[1]);
+    for (;;) {
+      this.quadro(cam, 0, 12);
+      const n = alvo.filter((k) => this.blocos.has(k)).length;
+      andar?.(alvo.length ? n / alvo.length : 1);
+      if (n >= alvo.length) return;
+      await new Promise((r) => setTimeout(r, 4));
+    }
+  }
+
+  /** Quadras de 256 m visíveis de um bloco, em 16 bits. */
+  quadras(b, pos, pl, longe = 1e9) {
+    let m = 0;
+    const cy = (b.min + b.topo) / 2 - pos[1], ey = (b.topo - b.min) / 2 + 2;
+    for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) {
+      const cx = b.ox + i * 256 + 128 - pos[0], cz = b.oz + j * 256 + 128 - pos[2];
+      if (Math.hypot(Math.max(Math.abs(cx) - 128, 0), Math.max(Math.abs(cz) - 128, 0)) < longe && caixaVisivel(pl, cx, cy, cz, 160, ey, 160)) m |= 1 << (j * 4 + i);
+    }
+    return m;
+  }
+
+  pedacos(malha, faixas, cortes, mascara) {
+    let ini = -1, fim = 0;
+    for (let c = 0; c < cortes; c++) for (let q = 0; q < 16; q++) {
+      const a = faixas[c * 16 + q], b = faixas[c * 16 + q + 1];
+      if (a === b || !(mascara & (1 << q))) continue;
+      if (ini >= 0 && a === fim) { fim = b; continue; }
+      if (ini >= 0) desenhar(malha, ini, fim - ini);
+      ini = a;
+      fim = b;
+    }
+    if (ini >= 0) desenhar(malha, ini, fim - ini);
+  }
+
+  distancia(b, p) { return Math.hypot(Math.max(b.ox - p[0], 0, p[0] - b.ox - LADO), Math.max(b.oz - p[2], 0, p[2] - b.oz - LADO)); }
+
+  prepararVista(cam) {
+    const p = cam.pos;
+    this.vis = [...this.blocos.values()].filter((b) => caixaVisivel(cam.planos, b.ox + 512 - p[0], (b.min + b.topo) / 2 - p[1], b.oz + 512 - p[2], 530, (b.topo - b.min) / 2 + 4, 530)).map((b) => ({ b, d: this.distancia(b, p), m: this.quadras(b, p, cam.planos) })).sort((a, b) => a.d - b.d);
+  }
+
+  amarrar() {
+    amarrar(UNIDADES.tCor, this.tCor);
+    amarrar(UNIDADES.tLuz, this.tLuz);
+    amarrar(UNIDADES.tAltura, this.tAltura);
+    amarrar(UNIDADES.tPiso, this.tPiso);
+    this.mat.amarrar();
+  }
+
+  /** Coisas do atlas no bloco uniforme. */
+  uniformes(q, cam, nivelMar) {
+    q.por('Atlas', mod(cam.pos[0] + LESTE0, ATLAS), mod(cam.pos[2] - NORTE0, ATLAS), 1 / ATLAS, nivelMar);
+  }
+
+  sombra(cam, c, planos, raio) {
+    const p = cam.pos, L = [30, 150, 700][c], lista = [];
+    for (const b of this.blocos.values()) if (this.distancia(b, p) < raio * 2) { const m = this.quadras(b, p, planos); if (m) lista.push({ b, m }); }
+    const s = this.p.predios_s.usar();
+    for (const { b, m } of lista) if (b.casa) { s.v3('uBloco', b.ox - p[0], -p[1], b.oz - p[2]); this.pedacos(b.casa, b.fc, c === 2 ? 2 : 3, m); }
+    if (c > 0) {
+      const v = this.p.vias_s.usar();
+      gl.disable(gl.CULL_FACE);
+      for (const { b, m } of lista) if (b.ponte) { v.v3('uBloco', b.ox - p[0], -p[1] - 0.05, b.oz - p[2]); this.pedacos(b.via, b.fv, 1, m); }
+      gl.enable(gl.CULL_FACE);
+      const t = this.p.terreno_s.usar();
+      for (const { b } of lista) { if (b.max - b.min < 18 && c < 2) continue; t.v3('uBloco', b.ox - p[0], -p[1] - 0.4, b.oz - p[2]); const [o, n] = b.nivelT[c]; desenhar(b.terreno, o, n); }
+    }
+    for (const k of this.camadas) k.sombra?.(cam, c, planos, L);
+  }
+
+  opaco(cam) {
+    const p = cam.pos;
+    this.amarrar();
+    const v = this.p.vias.usar().tex('tPlacas', this.mat.placas);
+    for (const { b, d, m } of this.vis) if (b.via) { v.v3('uBloco', b.ox - p[0], -p[1], b.oz - p[2]); this.pedacos(b.via, b.fv, d < 260 ? 3 : d < 1400 ? 2 : 1, m); }
+    const c = this.p.predios.usar().tex('tFachada', this.mat.fachada).tex('tFachadaN', this.mat.fachadaN).tex('tPlacas', this.mat.placas).v4('uJanela', this.janela[0], this.janela[1], this.janela[2], 0);
+    for (const { b, d, m } of this.vis) if (b.casa) { c.v3('uBloco', b.ox - p[0], -p[1], b.oz - p[2]); this.pedacos(b.casa, b.fc, d < 420 ? 3 : d < 1700 ? 2 : 1, m); }
+    const t = this.p.terreno.usar();
+    gl.enable(gl.POLYGON_OFFSET_FILL);
+    for (const { b, d } of this.vis) {
+      const l = d < 220 ? 0 : d < 1300 ? 1 : 2, [o, n] = b.nivelT[l];
+      // de longe o relevo simplificado sobe em cima da rua. empurra ele pra trás e pronto
+      gl.polygonOffset(l ? 3 * l : 0, l ? 60 * l : 0);
+      t.v3('uBloco', b.ox - p[0], -p[1], b.oz - p[2]);
+      desenhar(b.terreno, o, n);
+    }
+    gl.disable(gl.POLYGON_OFFSET_FILL);
+    for (const k of this.camadas) k.opaco?.(cam);
+  }
+
+  transparente(cam) { for (const k of this.camadas) k.transparente?.(cam); }
+
+  /* ---------- perguntas da física e do jogo ---------- */
+  em(x, z) { const [bx, by] = blocoDe(x, z); return this.blocos.get(`${bx}_${by}`); }
+
+  /** Superfície embaixo do ponto. s: { y, nx, ny, nz, tipo, piso }. tipo 255 = fora da rua */
+  chao(x, z, teto, s) {
+    const b = this.em(x, z);
+    if (!b) return false;
+    const lx = x - b.ox, lz = z - b.oz, n = NORMAL;
+    const y = alturaNoTriangulo(b.alt, b.err, 0.1, lx, lz, n);
+    s.y = y; s.nx = n[0]; s.ny = n[1]; s.nz = n[2];
+    s.tipo = 255;
+    s.piso = b.piso[(lz >> 3) * 128 + (lx >> 3)];
+    if (pisoVia(b.chao, lx, lz, teto, VIA) && (VIA.y > y - 0.05 || y > teto)) Object.assign(s, VIA);
+    return true;
+  }
+
+  paredes(x, z, raio, fn, fnT) {
+    for (const [dx, dz] of [[0, 0], [raio, 0], [-raio, 0], [0, raio], [0, -raio]]) {
+      const b = this.em(x + dx, z + dz);
+      if (!b || b.visto === this.passagem) continue;
+      b.visto = this.passagem;
+      vizinhas(b.muro, x - b.ox, z - b.oz, raio, (ax, az, bx, bz, y0, y1) => fn(ax + b.ox, az + b.oz, bx + b.ox, bz + b.oz, y0, y1), (tx, tz, r) => fnT(tx + b.ox, tz + b.oz, r));
+    }
+    this.passagem = (this.passagem ?? 0) + 1;
+  }
+
+  /** Quanta luz de poste chega aqui (0–1), pra exposição. */
+  posteEm(x, z) {
+    const b = this.em(x, z);
+    if (!b) return 0;
+    const P = b.postes, lx = x - b.ox, lz = z - b.oz;
+    let s = 0;
+    for (let i = 0; i < P.length; i += 9) { if (!P[i + 7]) continue; const d = (P[i] - lx) ** 2 + (P[i + 2] - lz) ** 2; if (d < 3600) s += 1 / (1 + d / 90); }
+    return Math.min(s, 1);
+  }
+}
+const NORMAL = [0, 1, 0], VIA = { y: 0, nx: 0, ny: 1, nz: 0, tipo: 0, piso: 0 };
+// RNCWEB

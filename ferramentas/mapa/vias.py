@@ -5,6 +5,8 @@ Saída (cache/vias.pkl): lista de trechos prontos pra virar bloco. RNCWEB
 import heapq
 import json
 import pickle
+import re
+import sys
 import time
 from collections import Counter, defaultdict
 
@@ -21,6 +23,7 @@ CLASSE = {
 }
 #            BR   ES   sec  terc resid serv trilha
 MEIA = np.array([7.6, 5.2, 4.6, 4.0, 3.5, 2.3, 1.6])
+NOME_RUA = re.compile(r"(Avenida|Rua|Alameda|Travessa|Praça|Beco|Ladeira)\b")
 RAIO_CURVA = [260, 170, 110, 55, 16, 9, 22]
 SUP = {k: v for ks, v in (
     (("asphalt", "paved", "chipseal"), 0),
@@ -207,6 +210,25 @@ def largura(ar, predios):
         a["meia"] = float(np.clip(m, 1.4, 12))
 
 
+def cidade(ar, predios):
+    """Orla tem prédio de um lado só e longe do meio-fio, mas continua sendo rua de cidade: calçada, poste e faixa."""
+    alvo = [a for a in ar if not a["urb"] and not a["ponte"] and 1 <= a["c"] <= 4 and a["sup"] not in (4, 5)]
+    pts, dono = [], []
+    for i, a in enumerate(alvo):
+        n = max(1, int(a["s"][-1] / 25))
+        for t in (np.arange(n) + .5) / n:
+            pts.append([np.interp(t * a["s"][-1], a["s"], a["p"][:, 0]), np.interp(t * a["s"][-1], a["s"], a["p"][:, 1])])
+            dono.append(i)
+    r, p = shapely.STRtree(predios).query(shapely.points(np.array(pts)), predicate="dwithin", distance=48)
+    peso = np.bincount(r, 1 + np.minimum(shapely.area(predios)[p] / 350, 3), len(pts))
+    soma, n = np.bincount(dono, peso), np.bincount(dono)
+    muda = 0
+    for a, v in zip(alvo, soma / np.maximum(n, 1)):
+        a["urb"] = bool(v >= (1.6 if NOME_RUA.match(a["nome"]) else 5))
+        muda += a["urb"]
+    print("viraram cidade", muda, "de", len(alvo), flush=True)
+
+
 def alturas_de_ponte(ar):
     """Exige vão livre em cima de rua/água e espalha a rampa pelas vias ligadas, com inclinação de gente."""
     rel = Relevo()
@@ -356,6 +378,7 @@ def monta():
     completa_piso(ar)
     predios = pickle.load(open(CACHE / "pegadas.pkl", "rb"))["geo"]
     largura(ar, predios)
+    cidade(ar, predios)
     print("larguras", f"{time.time() - t:.0f}s", flush=True)
     alturas_de_ponte(ar)
     suaviza_perfil(ar)
@@ -366,4 +389,9 @@ def monta():
 
 
 if __name__ == "__main__":
-    monta()
+    if "--cidade" in sys.argv:  # só refaz a marcação urbana em cima do que já tá pronto
+        trechos = pickle.load(open(CACHE / "vias.pkl", "rb"))
+        cidade(trechos, pickle.load(open(CACHE / "pegadas.pkl", "rb"))["geo"])
+        pickle.dump(trechos, open(CACHE / "vias.pkl", "wb"), protocol=5)
+    else:
+        monta()

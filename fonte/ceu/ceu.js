@@ -143,7 +143,7 @@ export class Ceu {
 
   exposicao(E, dt) {
     const l = Math.log10(Math.max(E, 1.6e-4));
-    const pts = [[-3.8, 0.24], [-3, 0.42], [-2, 0.8], [-1, 1.05], [0, 1.32], [1.2, 1.45]];
+    const pts = [[-3.8, 0.3], [-3, 0.55], [-2, 1.05], [-1, 1.5], [0, 2.05], [1.2, 2.35]];
     let k = pts[0][1];
     for (let i = 1; i < pts.length; i++) if (l > pts[i - 1][0]) k = misturar(pts[i - 1][1], pts[i][1], saturar((l - pts[i - 1][0]) / (pts[i][0] - pts[i - 1][0])));
     const alvo = (Math.PI / 10 ** l) * k;

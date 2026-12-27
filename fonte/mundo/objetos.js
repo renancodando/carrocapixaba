@@ -1,0 +1,176 @@
+// Mobiliário de rua: poste, fio, semáforo, placa, ponto de ônibus, radar e guarda-sol.
+import { gl, programa, criarMalha, desenhar, apagarMalha } from '../motor/gl.js';
+import { caixaVisivel } from '../base/matematica.js';
+import { Peca } from './peca.js';
+
+const ZINCO = [0.42, 0.43, 0.44], CONCRETO = [0.36, 0.345, 0.32], PRETO = [0.02, 0.02, 0.022], BRANCO = [0.7, 0.7, 0.68];
+export const CICLO = 45;
+
+/** 2 = verde, 1 = amarelo, 0 = vermelho. Gêmea da conta que tá no objeto.glsl. */
+export function faseSemaforo(k, tempo) {
+  const m = (a) => ((a % CICLO) + CICLO) % CICLO, t = m(m((tempo % 3600) + k * 7) - (k % 2 ? CICLO / 2 : 0));
+  return t < 18 ? 2 : t < 21 ? 1 : 0;
+}
+/** nó + eixo da aproximação viram a chave do sinal: quem cruza tá sempre no contrário */
+export const chaveSinal = (no, giro) => (no % 500) * 2 + (Math.abs(Math.round(giro / (Math.PI / 2))) % 2);
+
+function modelos() {
+  const metal = new Peca().tubo([[0, -0.3, 0], [0, 0.35, 0], [0, 0.36, 0], [0, 8, 0], [0, 8.9, 0.35], [0, 9.2, 1.1], [0, 9.3, 2.1]], [0.13, 0.13, 0.085, 0.06, 0.05, 0.042, 0.036], 7, 1, ZINCO).caixa([0, 9.31, 2.45], [0.28, 0.09, 0.72], 1, [0.3, 0.31, 0.33]);
+  metal.quad(...[[-0.11, 2.15], [-0.11, 2.75], [0.11, 2.75], [0.11, 2.15]].map(([x, z]) => metal.por([x, 9.255, z], [0, -1, 0], 2, BRANCO)));
+  const concreto = new Peca().tubo([[0, -0.3, 0], [0, 8.4, 0]], [0.17, 0.095], 8, 10, CONCRETO).caixa([0, 8.05, 0], [1.9, 0.1, 0.09], 9, [0.12, 0.09, 0.065]);
+  for (const x of [-0.85, 0, 0.85]) concreto.tubo([[x, 8.08, 0], [x, 8.28, 0]], [0.05, 0.03], 5, 0, [0.16, 0.08, 0.05]);
+  concreto.tubo([[0, 6.75, 0.08], [0, 7.25, 0.8], [0, 7.38, 1.5]], [0.03, 0.028, 0.026], 5, 1, ZINCO).caixa([0, 7.36, 1.75], [0.24, 0.1, 0.55], 1, [0.35, 0.36, 0.37]);
+  concreto.quad(...[[-0.09, 1.52], [-0.09, 1.98], [0.09, 1.98], [0.09, 1.52]].map(([x, z]) => concreto.por([x, 7.3, z], [0, -1, 0], 2, BRANCO)));
+  const trafo = new Peca().tubo([[0.42, 6.1, 0], [0.42, 6.15, 0], [0.42, 7.1, 0], [0.42, 7.18, 0]], [0.1, 0.3, 0.3, 0.12], 10, 0, [0.24, 0.27, 0.28]).caixa([0.16, 6.6, 0], [0.24, 0.12, 0.3], 1, ZINCO);
+  for (const z of [-0.14, 0, 0.14]) trafo.tubo([[0.42, 7.15, z], [0.42, 7.42, z]], [0.035, 0.022], 5, 0, [0.2, 0.09, 0.05]);
+  const longe = new Peca().tubo([[0, -0.3, 0], [0, 8.8, 0]], [0.12, 0.07], 4, 10, CONCRETO).tubo([[0, 7.6, 0], [0, 8.2, 2.2]], [0.04, 0.04], 3, 1, ZINCO).caixa([0, 8.22, 2.2], [0.24, 0.1, 0.6], 2, BRANCO);
+  const sinal = new Peca().tubo([[0, -0.2, 0], [0, 5.9, 0], [-0.5, 6.15, 0], [-4.1, 6.3, 0]], [0.1, 0.08, 0.075, 0.05], 7, 1, ZINCO);
+  for (const [x, y] of [[-3.7, 5.75], [0, 3.2]]) {
+    sinal.caixa([x, y, 0.06], [0.36, 1.06, 0.2], 0, PRETO).caixa([x, y, 0], [0.62, 1.32, 0.02], 0, PRETO);
+    [6, 7, 8].forEach((m, k) => sinal.chapa([x, y + 0.33 - k * 0.33, 0.17], 0.25, 0.25, m, BRANCO));
+    for (let k = 0; k < 3; k++) sinal.caixa([x, y + 0.47 - k * 0.33, 0.25], [0.28, 0.02, 0.18], 0, PRETO);
+  }
+  const onibus = new Peca();
+  for (const z of [-1.35, 1.35]) onibus.tubo([[1.15, -0.1, z], [1.15, 2.45, z]], [0.045], 6, 1, [0.2, 0.32, 0.42]);
+  onibus.caixa([0.55, 2.5, 0], [1.6, 0.08, 3.3], 1, [0.14, 0.3, 0.45]).caixa([1.17, 1.35, 0], [0.02, 1.7, 2.6], 5, PRETO).caixa([0.85, 0.46, 0], [0.38, 0.05, 2.1], 9, [0.2, 0.13, 0.08]);
+  for (const z of [-0.8, 0.8]) onibus.caixa([0.85, 0.22, z], [0.3, 0.44, 0.05], 1, ZINCO);
+  onibus.tubo([[-0.05, -0.1, 1.9], [-0.05, 2.7, 1.9]], [0.03], 5, 1, ZINCO).chapa([-0.05, 2.4, 1.94], 0.55, 0.55, 3, BRANCO);
+  const radar = new Peca().tubo([[0, -0.2, 0], [0, 4.6, 0]], [0.09, 0.075], 7, 1, ZINCO).caixa([0, 4.4, 0.05], [0.5, 0.42, 0.55], 0, [0.62, 0.62, 0.6]).chapa([-0.1, 4.42, 0.335], 0.2, 0.2, 5, PRETO).caixa([0, 3.4, 0], [0.34, 0.5, 0.25], 0, [0.5, 0.5, 0.48]).tubo([[0.6, -0.1, 4], [0.6, 2.9, 4]], [0.03], 5, 1, ZINCO).chapa([0.6, 2.6, 4.04], 0.75, 0.75, 3, BRANCO);
+  const placa = new Peca().tubo([[0, -0.1, 0], [0, 2.75, 0]], [0.03], 5, 1, ZINCO).chapa([0, 2.45, 0.035], 0.72, 0.72, 3, BRANCO, 0.1);
+  const sol = new Peca().tubo([[0, -0.1, 0], [0.06, 2.25, 0]], [0.022], 5, 0, BRANCO), topo = [0.066, 2.4, 0];
+  for (let k = 0; k < 8; k++) {
+    const a = (k / 8) * 6.28318, b = ((k + 1) / 8) * 6.28318, c = k % 2 ? [1, 1, 1] : [0, 0, 0], p = (t) => [0.06 + Math.cos(t) * 1.12, 1.95, Math.sin(t) * 1.12], n = (t) => [Math.cos(t) * 0.4, 1, Math.sin(t) * 0.4], q = (t) => [0.06 + Math.cos(t) * 1.13, 1.8, Math.sin(t) * 1.13];
+    const i = [sol.por(topo, [0, 1, 0], 4, c), sol.por(p(b), n(b), 4, c, [0, 0], 0.1), sol.por(p(a), n(a), 4, c, [0, 0], 0.1), sol.por(q(b), n(b), 4, c, [0, 0], 0.3), sol.por(q(a), n(a), 4, c, [0, 0], 0.3)];
+    sol.i.push(i[0], i[1], i[2]);
+    sol.quad(i[2], i[1], i[3], i[4]);
+  }
+  for (const [x, z] of [[-0.75, 0.55], [0.8, 0.6]]) { // cadeirinha de praia
+    sol.caixa([x, 0.3, z], [0.52, 0.03, 0.5], 4, [1, 1, 1]).caixa([x, 0.62, z - 0.34], [0.52, 0.62, 0.03], 4, [0, 0, 0]);
+    for (const [i, k] of [[-0.25, -0.25], [0.25, -0.25], [-0.25, 0.25], [0.25, 0.25]]) sol.caixa([x + i, 0.15, z + k], [0.025, 0.32, 0.025], 1, BRANCO);
+  }
+  return { metal, concreto, trafo, longe, sinal, onibus, radar, placa, sol };
+}
+
+export default class Objetos {
+  constructor(mundo, nivel) {
+    this.mundo = mundo;
+    this.raio = { 420: 260, 700: 380, 1100: 520, 1600: 700 }[nivel.alcanceArv] ?? 380;
+    this.p = { objeto: programa('objeto', { SOMBRA_LEVE: true }), sombra: programa('objeto', { PASSE_SOMBRA: true }), fio: programa('fio'), lume: programa('lume') };
+    this.m = Object.fromEntries(Object.entries(modelos()).map(([k, p]) => [k, p.malha()]));
+    this.blocos = new Map();
+    this.base = null;
+    this.acesas = 0;
+    this.praia = 1;
+    this.lona = new Float32Array([0.62, 0.05, 0.04, 0.72, 0.72, 0.7, 0.05, 0.18, 0.5, 0.75, 0.5, 0.03, 0.04, 0.32, 0.16, 0.72, 0.24, 0.03, 0.5, 0.06, 0.2, 0.05, 0.4, 0.45]);
+  }
+
+  entrou(b) {
+    const l = [], P = b.postes, r = b.rede;
+    for (let i = 0; i < P.length; i += 9) {
+      const base = [P[i] + b.ox, P[i + 1], P[i + 2] + b.oz, P[i + 3], 0, 0, 0, 125];
+      l.push([P[i + 4] ? 'metal' : 'concreto', base], ['longe', base]);
+      if (P[i + 8]) l.push(['trafo', base]);
+    }
+    for (let i = 0; i < b.sinais.length; i += 6) {
+      const s = b.sinais, t = s[i + 4];
+      l.push([t === 1 ? 'sinal' : t === 3 ? 'onibus' : 'radar', [s[i] + b.ox, s[i + 1], s[i + 2] + b.oz, s[i + 3], 0, t === 1 ? chaveSinal(s[i + 5], s[i + 3]) : 0, t === 3 ? 8 : 2, t === 1 ? 320 : 200]]);
+    }
+    for (let i = 0; i < b.sois.length; i += 5) { const s = b.sois; l.push(['sol', [s[i] + b.ox, s[i + 1], s[i + 2] + b.oz, s[i + 3], s[i + 4], 0, 0, 240]]); }
+    // placa sai da própria rua: velocidade da via, PARE de quem não tem preferência, lombada e praia
+    const poe = (v, s, sentido, placa, folga = 0.7) => {
+      let k = v.i0;
+      while (k < v.i1 - 2 && r.pts[(k + 1) * 4 + 2] < s) k++;
+      const o = k * 4, dx = r.pts[o + 4] - r.pts[o], dz = r.pts[o + 5] - r.pts[o + 1], L = Math.hypot(dx, dz) || 1, f = (s - r.pts[o + 2]) / L, tx = (dx / L) * sentido, tz = (dz / L) * sentido;
+      const x = r.pts[o] + dx * f - tz * (v.meia + folga), z = r.pts[o + 1] + dz * f + tx * (v.meia + folga);
+      if (x < 1 || z < 1 || x > 1023 || z > 1023) return;
+      l.push(['placa', [x + b.ox, null, z + b.oz, Math.atan2(-tx, -tz), 0, 0, placa, 150]]);
+    };
+    r.vias.forEach((v, i) => {
+      if (v.ponte || v.alca || v.rotatoria || v.classe > 5) return;
+      const f = v.urbana ? 0.7 : 1.9, sent = v.mao ? [1] : [1, -1];
+      if (v.classe <= 2 && v.L > 160 && i % 2 === 0) for (const q of sent) poe(v, v.L * (q > 0 ? 0.3 : 0.7), q, v.vmax >= 100 ? 4 : v.vmax >= 80 ? 3 : v.vmax >= 60 ? 2 : 1, f);
+      if (v.classe > 2 && v.classe < 5 && v.L > 45) { if (v.cruzB) poe(v, v.t1 - 2.2, 1, 0, f); if (v.cruzA && !v.mao) poe(v, v.t0 + 2.2, -1, 0, f); }
+      for (const s of v.lombas ?? []) for (const q of sent) poe(v, Math.max(1, Math.min(v.L - 1, s - q * 28)), q, 5, f);
+    });
+    const s = {};
+    for (const [, d] of l) if (d[1] === null) { this.mundo.chao(d[0], d[2], 1e4, s); d[1] = s.y ?? 0; }
+    const g = { b, l };
+    if (b.fios.length) g.fios = criarMalha([{ dados: b.fios, passo: 24, campos: [[0, 3, gl.FLOAT, 0, false, 4], [1, 3, gl.FLOAT, 12, false, 4]] }], null, gl.TRIANGLE_STRIP);
+    const luz = [];
+    for (let i = 0; i < P.length; i += 9) if (P[i + 7]) { const c = P[i + 4] ? 2.45 : 1.75; luz.push(P[i] + Math.sin(P[i + 3]) * c, P[i + 1] + (P[i + 4] ? 9.25 : 7.3), P[i + 2] + Math.cos(P[i + 3]) * c); }
+    if (luz.length) { g.lumes = criarMalha([{ dados: new Float32Array(luz), passo: 12, campos: [[0, 3, gl.FLOAT, 0]] }], null, gl.POINTS); g.nl = luz.length / 3; }
+    this.blocos.set(b.k, g);
+    this.base = null;
+  }
+
+  saiu(b) {
+    const g = this.blocos.get(b.k);
+    if (g?.fios) apagarMalha(g.fios);
+    if (g?.lumes) apagarMalha(g.lumes);
+    this.blocos.delete(b.k);
+  }
+
+  quadro(cam, dt, est) {
+    this.acesas = est.acesas;
+    const praia = est.astros.sol.el > 8 && est.clima.chuva < 0.3 ? 1 : 0, p = cam.pos;
+    if (this.base && praia === this.praia && Math.hypot(p[0] - this.base[0], p[2] - this.base[2]) < 12) return;
+    this.praia = praia;
+    this.base = [...p];
+    const l = Object.fromEntries(Object.keys(this.m).map((k) => [k, []]));
+    for (const g of this.blocos.values()) {
+      if (this.mundo.distancia(g.b, p) > this.raio) continue;
+      for (const [t, d] of g.l) {
+        const x = d[0] - p[0], z = d[2] - p[2], r = Math.hypot(x, z);
+        if (t === 'longe' ? r < 118 || r > this.raio : r > d[7] + 14) continue;
+        if (t === 'sol' && !praia) continue;
+        l[t].push(x, d[1] - p[1], z, d[3], d[4], d[5], d[6], t === 'longe' ? this.raio : d[7]);
+      }
+    }
+    for (const [k, q] of Object.entries(l)) {
+      const m = this.m[k];
+      m.qtd = q.length / 8;
+      if (!m.qtd) continue;
+      gl.bindBuffer(gl.ARRAY_BUFFER, m.inst);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(q), gl.DYNAMIC_DRAW);
+    }
+  }
+
+  todos(p, cam, sombra) {
+    p.v3('uBase', this.base[0] - cam.pos[0], this.base[1] - cam.pos[1], this.base[2] - cam.pos[2]);
+    for (const [k, m] of Object.entries(this.m)) if (m.qtd && !(sombra && k === 'longe')) desenhar(m, 0, m.n, m.qtd);
+  }
+
+  sombra(cam, c) {
+    if (!this.base || c > 1) return;
+    gl.disable(gl.CULL_FACE);
+    this.todos(this.p.sombra.usar(), cam, true);
+    gl.enable(gl.CULL_FACE);
+  }
+
+  opaco(cam) {
+    if (!this.base) return;
+    gl.disable(gl.CULL_FACE);
+    this.todos(this.p.objeto.usar().f('uAcesas', this.acesas).vs('uLona', this.lona, 3).tex('tPlacas', this.mundo.mat.placas), cam);
+    gl.enable(gl.CULL_FACE);
+  }
+
+  transparente(cam) {
+    const pixel = (2 * Math.tan(cam.fov / 2)) / cam.altPx;
+    let p = this.p.fio.usar().f('uPixel', pixel);
+    gl.disable(gl.CULL_FACE);
+    const ve = (b) => caixaVisivel(cam.planos, b.ox + 512 - cam.pos[0], (b.min + b.max) / 2 + 6 - cam.pos[1], b.oz + 512 - cam.pos[2], 530, (b.max - b.min) / 2 + 12, 530);
+    for (const { b, fios } of this.blocos.values()) {
+      if (!fios || this.mundo.distancia(b, cam.pos) > 420 || !ve(b)) continue;
+      p.v3('uBloco', b.ox - cam.pos[0], -cam.pos[1], b.oz - cam.pos[2]);
+      desenhar(fios, 0, 22, (b.fios.length / 6) * 4);
+    }
+    if (this.acesas > 0.01) {
+      p = this.p.lume.usar().v4('uForca', 2600 * this.acesas, 1 / pixel, 30, 5000);
+      gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE);
+      for (const g of this.blocos.values()) if (g.lumes && ve(g.b)) { p.v3('uBloco', g.b.ox - cam.pos[0], -cam.pos[1], g.b.oz - cam.pos[2]); desenhar(g.lumes, 0, g.nl); }
+      gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
+    }
+    gl.enable(gl.CULL_FACE);
+  }
+}
+// RNCWEB

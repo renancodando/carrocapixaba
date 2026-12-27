@@ -1,0 +1,180 @@
+// Árvore de perto é malha, de longe é cartaz com 8 vistas. A troca é pontilhada e o TAA esconde a costura. RNCWEB
+import { gl, programa, criarTextura, criarAlvo, usarAlvo, apagarAlvo, criarMalha, desenhar, apagarMalha, preencher, gerarMips } from '../motor/gl.js';
+import { caixaVisivel } from '../base/matematica.js';
+import { abrirPacote } from './materiais.js';
+import { deCopa, palmeira, pintarFolha, PASSO } from './arvores_malha.js';
+
+const ESP = 6, FLUTUA = 6;
+
+export default class Vegetacao {
+  constructor(mundo, nivel) {
+    this.mundo = mundo;
+    this.nivel = nivel;
+    this.perto = { leve: 34, medio: 52, alto: 72, ultra: 105 }[Object.entries({ leve: 420, medio: 700, alto: 1100, ultra: 1600 }).find(([, v]) => v === nivel.alcanceArv)?.[0] ?? 'medio'];
+    const L = nivel.luzCor < 2048 ? 512 : 1024, C = nivel.luzCor < 2048 ? 512 : 768;
+    this.folha = criarTextura({ tipo: 'lista', larg: L, alt: L, prof: 3, niveis: 'todos', aniso: Math.min(nivel.aniso, 4) });
+    this.cartaz = criarTextura({ tipo: 'lista', larg: C, alt: C / 2, prof: ESP, niveis: 6 });
+    this.cartazN = criarTextura({ tipo: 'lista', larg: C, alt: C / 2, prof: ESP, niveis: 6 });
+    const d = { SOMBRA_LEVE: true };
+    this.p = { perto: programa('vegetacao', d), sombra: programa('vegetacao', { PASSE_SOMBRA: true }), assar: programa('vegetacao', { ASSAR: true }), longe: programa('cartaz', d), longeS: programa('cartaz', { PASSE_SOMBRA: true }) };
+    this.blocos = new Map();
+    this.base = null;
+    this.tam = new Float32Array(ESP * 2);
+    this.tintas = new Float32Array(ESP * 4);
+    this.flores = new Float32Array(ESP * 3);
+  }
+
+  async carregar(url = '') {
+    const pac = await abrirPacote(`${url}modelos/arvores.bin`), L = this.folha.larg, txt = (n) => JSON.parse(new TextDecoder().decode(pac[n].bytes));
+    const img = await Promise.all(['castanheira', 'oiti'].map((n) => createImageBitmap(new Blob([pac[`${n}.webp`].bytes], { type: 'image/webp' }), { colorSpaceConversion: 'none', premultiplyAlpha: 'none', ...(L < 1024 ? { resizeWidth: L, resizeHeight: L, resizeQuality: 'high' } : {}) })));
+    img.push(await createImageBitmap(pintarFolha(), { premultiplyAlpha: 'none', ...(L < 1024 ? { resizeWidth: L, resizeHeight: L, resizeQuality: 'high' } : {}) }));
+    img.forEach((im, i) => { preencher(this.folha, im, i); im.close(); });
+    gerarMips(this.folha);
+    const cas = txt('castanheira.json'), oit = txt('oiti.json'), pouca = this.nivel.luzCor < 2048 ? { qtd: 100, tam: 1.28 } : {};
+    const malhas = [
+      palmeira({ alt: 8.2, inclina: 1.5, raio: 0.2, folhas: 24, compr: 4.1, larg: 0.56, semente: 11, camada: 3, cocos: 6 }),
+      palmeira({ alt: 11.5, inclina: 0.1, raio: 0.27, folhas: 18, compr: 3.9, larg: 0.62, semente: 5, camada: 3, liso: true, arco: 0.8 }),
+      deCopa(cas, 1, { tronco: 0.21, ...pouca }), deCopa(oit, 2, { tronco: 0.24, ...pouca }), deCopa(oit, 2, { tronco: 0.2, esc: [0.85, 1.12, 0.85], ...pouca }),
+      deCopa(cas, 1, { tronco: 0, so: [...cas.cartas[7], 1.5], tam: 0.8 }),
+    ];
+    this.cascas = [[0.24, 0.215, 0.18], [0.4, 0.39, 0.36], cas.casca, oit.casca, oit.casca.map((c) => c * 0.8), cas.casca];
+    this.verdes = [[0.72, 0.74, 0.66], [0.68, 0.76, 0.66], [0.95, 0.95, 0.85], [0.6, 0.78, 0.55], [0.46, 0.68, 0.46], [0.9, 0.95, 0.8]];
+    this.malhas = malhas.map((m) => {
+      const inst = gl.createBuffer();
+      const r = criarMalha([{ dados: m.v, passo: PASSO, campos: [[0, 3, gl.SHORT, 0], [1, 2, gl.UNSIGNED_BYTE, 6], [2, 4, gl.BYTE, 8, true], [3, 2, gl.UNSIGNED_SHORT, 12, true], [6, 2, gl.SHORT, 16]] }, { buffer: inst, passo: FLUTUA * 4, campos: [[4, 4, gl.FLOAT, 0, false, 1], [5, 2, gl.FLOAT, 16, false, 1]] }], m.i);
+      return Object.assign(r, { inst, qtd: 0, alt: m.alt, raio: m.raio });
+    });
+    malhas.forEach((m, i) => { this.tam[i * 2] = m.raio; this.tam[i * 2 + 1] = m.alt; });
+    this.epoca(new Date().getMonth());
+    this.pendente = true;
+  }
+
+  /** Flamboyant pega fogo em dezembro, ipê fica pelado e amarelo no fim do inverno. */
+  epoca(mes) {
+    const flamb = [0.4, 0.15, 0, 0, 0, 0, 0, 0, 0, 0.05, 0.3, 0.55][mes], ipe = [0, 0, 0, 0, 0, 0.15, 0.4, 0.6, 0.45, 0.1, 0, 0][mes];
+    this.verdes.forEach((v, i) => this.tintas.set([...v, i === 2 ? flamb : i === 3 ? ipe : 0], i * 4));
+    this.flores.set([0, 0, 0, 0, 0, 0, 0.62, 0.05, 0.02, 0.78, 0.5, 0.03, 0, 0, 0, 0, 0, 0]);
+  }
+
+  assar() {
+    const p = this.p.assar.usar().tex('tFolha', this.folha), L = this.cartaz.larg / 4;
+    this.mundo.mat.amarrar();
+    gl.enable(gl.DEPTH_TEST);
+    gl.disable(gl.CULL_FACE);
+    gl.disable(gl.BLEND);
+    const rb = gl.createRenderbuffer();
+    gl.bindRenderbuffer(gl.RENDERBUFFER, rb);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, this.cartaz.larg, this.cartaz.alt);
+    this.malhas.forEach((m, e) => {
+      const a = criarAlvo({ cor: [this.cartaz, this.cartazN], prof: { rb }, camada: e });
+      usarAlvo(a);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      p.v3('uCasca', ...this.cascas[e]).v4('uTinta', ...this.verdes[e], 0);
+      gl.vertexAttrib4f(4, 0, 0, 0, 1);
+      for (let k = 0; k < 8; k++) {
+        gl.viewport((k % 4) * L, Math.floor(k / 4) * L, L, L);
+        p.v4('uAssar', m.raio, m.alt, (k / 8) * 6.2831853, 0);
+        gl.bindBuffer(gl.ARRAY_BUFFER, m.inst);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 0, 1, 0, 0]), gl.DYNAMIC_DRAW);
+        desenhar(m, 0, m.n, 1);
+      }
+      apagarAlvo(a);
+    });
+    gl.deleteRenderbuffer(rb);
+    gerarMips(this.cartaz);
+    gerarMips(this.cartazN);
+    this.pendente = false;
+  }
+
+  entrou(b) {
+    const n = b.arv.length / 7;
+    if (!n) return;
+    const buf = new ArrayBuffer(n * 10), h = new Int16Array(buf), uh = new Uint16Array(buf), u = new Uint8Array(buf);
+    for (let i = 0; i < n; i++) {
+      const o = i * 7, a = b.arv;
+      uh[i * 5] = a[o] * 60;
+      h[i * 5 + 1] = Math.round(a[o + 1] * 16);
+      uh[i * 5 + 2] = a[o + 2] * 60;
+      u[i * 10 + 6] = Math.min(255, a[o + 3] * 100);
+      u[i * 10 + 7] = a[o + 4];
+      u[i * 10 + 8] = (a[o + 5] / 6.2831853) * 255;
+      u[i * 10 + 9] = a[o + 6] * 255;
+    }
+    const m = criarMalha([{ dados: buf, passo: 10, campos: [[0, 3, gl.SHORT, 0, false, 1], [1, 4, gl.UNSIGNED_BYTE, 6, false, 1]] }], null, gl.TRIANGLE_STRIP);
+    // x e z passam de 32767 quando o bloco é cheio: lê como sem sinal
+    gl.bindVertexArray(m.vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, m.bufs[0]);
+    gl.vertexAttribPointer(0, 1, gl.UNSIGNED_SHORT, false, 10, 0);
+    gl.vertexAttribPointer(2, 1, gl.SHORT, false, 10, 2);
+    gl.vertexAttribPointer(3, 1, gl.UNSIGNED_SHORT, false, 10, 4);
+    for (const l of [2, 3]) { gl.enableVertexAttribArray(l); gl.vertexAttribDivisor(l, 1); }
+    gl.bindVertexArray(null);
+    this.blocos.set(b.k, { b, m, n });
+    this.base = null;
+  }
+
+  saiu(b) {
+    const q = this.blocos.get(b.k);
+    if (q) apagarMalha(q.m);
+    this.blocos.delete(b.k);
+  }
+
+  /** Recolhe quem tá perto da câmera. Só refaz a cada 6 m andados. */
+  quadro(cam) {
+    if (this.pendente) this.assar();
+    const p = cam.pos;
+    if (this.base && Math.hypot(p[0] - this.base[0], p[2] - this.base[2]) < 6) return;
+    this.base = [...p];
+    const R = this.perto + 8, l = this.malhas.map(() => []);
+    for (const { b } of this.blocos.values()) {
+      const x = p[0] - b.ox, z = p[2] - b.oz, a = b.arv;
+      if (x < -R || z < -R || x > 1024 + R || z > 1024 + R) continue;
+      for (let i = 0; i < a.length; i += 7) {
+        const dx = a[i] - x, dz = a[i + 2] - z;
+        if (dx * dx + dz * dz < R * R) l[a[i + 4]].push(dx, a[i + 1] - p[1], dz, a[i + 3], a[i + 5], a[i + 6]);
+      }
+    }
+    l.forEach((q, i) => {
+      const m = this.malhas[i];
+      m.qtd = q.length / FLUTUA;
+      if (!m.qtd) return;
+      gl.bindBuffer(gl.ARRAY_BUFFER, m.inst);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(q), gl.DYNAMIC_DRAW);
+    });
+  }
+
+  malhasPerto(p, cam) {
+    p.v3('uBase', this.base[0] - cam.pos[0], this.base[1] - cam.pos[1], this.base[2] - cam.pos[2]).v4('uLimite', this.perto, 8, 0, 0).tex('tFolha', this.folha);
+    this.malhas.forEach((m, e) => {
+      if (!m.qtd) return;
+      p.v3('uCasca', ...this.cascas[e]).v4('uTinta', ...this.tintas.subarray(e * 4, e * 4 + 4)).v3('uFlor', ...this.flores.subarray(e * 3, e * 3 + 3));
+      desenhar(m, 0, m.n, m.qtd);
+    });
+  }
+
+  cartazes(p, cam, planos, longe, dens) {
+    p.v4('uLimite', this.perto, 8, longe, dens).vs('uTam', this.tam, 2).tex('tCartaz', this.cartaz).tex('tCartazN', this.cartazN);
+    for (const { b, m, n } of this.blocos.values()) {
+      if (this.mundo.distancia(b, cam.pos) > longe || !caixaVisivel(planos, b.ox + 512 - cam.pos[0], (b.min + b.max) / 2 + 6 - cam.pos[1], b.oz + 512 - cam.pos[2], 520, (b.max - b.min) / 2 + 10, 520)) continue;
+      p.v3('uBloco', b.ox - cam.pos[0], -cam.pos[1], b.oz - cam.pos[2]);
+      desenhar(m, 0, 4, n);
+    }
+  }
+
+  sombra(cam, c, planos) {
+    if (!this.base) return;
+    gl.disable(gl.CULL_FACE);
+    if (c < 2) this.malhasPerto(this.p.sombra.usar(), cam);
+    if (c > 0) this.cartazes(this.p.longeS.usar(), cam, planos, this.nivel.cascatas[c] * 1.3, 1);
+    gl.enable(gl.CULL_FACE);
+  }
+
+  opaco(cam) {
+    if (!this.base) return;
+    gl.disable(gl.CULL_FACE);
+    this.malhasPerto(this.p.perto.usar(), cam);
+    this.cartazes(this.p.longe.usar().vs('uTintas', this.tintas).vs('uFlores', this.flores, 3), cam, cam.planos, this.nivel.alcanceArv, this.nivel.arvore);
+    gl.enable(gl.CULL_FACE);
+  }
+}

@@ -3,6 +3,7 @@ import gzip
 import io
 import json
 import pickle
+import re
 import sys
 import time
 from multiprocessing import Pool
@@ -28,6 +29,7 @@ WC = {10: 4, 20: 3, 30: 2, 40: 8, 50: 7, 60: 5, 70: 5, 80: 0, 90: 9, 95: 9, 100:
 AREA = {"beach": 1, "sand": 1, "dune": 1, "shoal": 1, "bare_rock": 6, "cliff": 6, "scrub": 3, "heath": 3, "wood": 4, "forest": 4, "wetland": 9,
         "grass": 2, "meadow": 2, "grassland": 2, "pitch": 2, "park": 2, "golf_course": 2, "garden": 2, "recreation_ground": 2, "quarry": 5, "construction": 5,
         "parking": 10, "apron": 10, "runway": 10, "taxiway": 10, "port": 10, "farmland": 8, "orchard": 8}
+ORLA = re.compile(r"Beira.?Mar|Praiana|Dante Michelini|Gil Veloso|Saturnino|Orla|Estudante|Atl[âa]ntica|Oce[âa]nica|Itaparica|Castelo Branco|Beira Rio", re.I)
 g_ = {}
 
 
@@ -244,7 +246,8 @@ def malha(bx, by):
             elif a["urb"] or a["c"] == 5:
                 perto = ped.query(q.buffer(5), predicate="intersects")
                 folga = shapely.distance(q, geo[perto]).min() if len(perto) else 9
-                tipo, larg = 1, float(np.clip(folga - .15, .9, 2.4 if a["c"] > 2 else 3.0))
+                orla = not len(perto) and a["c"] <= 3 and ORLA.search(a["nome"])
+                tipo, larg = 1, 4.8 if orla else float(np.clip(folga - .15, .9, 2.4 if a["c"] > 2 else 3.0))
             else:
                 tipo, larg = 0, 1.3 if a["c"] > 1 else 2.0
             guias.append((tipo, larg, np.array(q.coords)))
@@ -518,5 +521,19 @@ if __name__ == "__main__":
             n += len(r)
             if k % 10 == 0 or len(alvo) < 9:
                 print(k + 1, len(alvo), f"{tot / 1e6:.1f} MB", n, "blocos", f"{time.time() - t:.0f}s", flush=True)
+    linhas = {}
+    for q in (SAIDA / "b").glob("*.bin"):
+        x, y = map(int, q.stem.split("_"))
+        linhas.setdefault(y, []).append(x)
+    ind = {}
+    for y, xs in sorted(linhas.items()):
+        l = []
+        for x in sorted(xs):
+            if l and l[-2] + l[-1] == x:
+                l[-1] += 1
+            else:
+                l += [x, 1]
+        ind[y] = l
+    (SAIDA / "indice.json").write_text(json.dumps({"b": ind}, separators=(",", ":")))
     print("pronto", n, f"{tot / 1e6:.1f} MB", f"{time.time() - t:.0f}s")
 # RNCWEB / litoral inteiro no bolso

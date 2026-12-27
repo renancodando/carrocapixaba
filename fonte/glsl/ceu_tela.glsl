@@ -1,3 +1,9 @@
+// céu mora no fundo do poço: profundidade 1, só pinta onde não tem nada na frente
+out vec2 vUV;
+void main() {
+  vUV = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
+  gl_Position = vec4(vUV * 2. - 1., 1., 1.);
+}
 //@fragmento
 #incluir quadro
 #incluir nuvem_le

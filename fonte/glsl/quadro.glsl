@@ -32,3 +32,7 @@ layout(std140) uniform Quadro {
 #define uNoite uLuz.x
 #define uExpo uLuz.y
 #define uQuadroN uLuz.z
+#define uEmissao uClima.w
+#define uAltCam uVento.w
+// a Terra é redonda (sério): a 20 km o pé do morro já afundou 30 m
+vec3 curvar(vec3 p) { p.y -= dot(p.xz, p.xz) * 7.85e-8; return p; }

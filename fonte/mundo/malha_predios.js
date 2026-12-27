@@ -1,0 +1,222 @@
+// Casas, prédios, galpões, igrejas, muros e caixas d'água. O desenho da fachada fica por conta do shader.
+import { Montador, triangular, porQuadra } from './montador.js';
+import { sorteador, semente2 } from '../base/matematica.js';
+
+export const P = { casa: 0, alto: 1, medio: 2, galpao: 3, igreja: 4, muro: 5, grade: 6, telha: 7, laje: 8, tanque: 9, metal: 10, reboco: 11 };
+
+// cor de parede que se vê por aqui: muito branco e bege, casa colorida de praia e tijolo sem reboco
+const CASAS = [[232, 226, 214], [240, 236, 226], [221, 208, 184], [236, 214, 160], [206, 160, 120], [214, 190, 176], [168, 196, 200], [186, 206, 172], [226, 178, 152], [198, 104, 78], [238, 238, 236], [172, 118, 92], [210, 200, 190], [142, 170, 190]];
+const TORRES = [[238, 236, 230], [226, 220, 208], [210, 200, 184], [198, 182, 160], [240, 240, 240], [186, 176, 168], [220, 206, 190], [168, 160, 156], [206, 196, 200], [150, 132, 118], [232, 224, 200], [120, 118, 120]];
+
+export function malhaPredios(b, pr, gs, H, rua) {
+  const m = new Montador(24, 9000), paredes = [], grupos = [[], [], []], tanques = [];
+  const ocup = new Uint8Array(512 * 512), topo = new Float32Array(256 * 256);
+  const vert = (x, y, z, sem, nx, ny, nz, t, u, v, cor, and, larg, alt, ex) => {
+    const k = m.novo(), o = k * 24, h = o / 2;
+    m.h[h] = Math.round(x * 16); m.h[h + 1] = Math.round(y * 16); m.h[h + 2] = Math.round(z * 16); m.uh[h + 3] = sem;
+    m.i[o + 8] = nx * 127; m.i[o + 9] = ny * 127; m.i[o + 10] = nz * 127; m.u[o + 11] = t;
+    m.h[h + 6] = Math.round(u * 16); m.h[h + 7] = Math.round(v * 16);
+    m.u[o + 16] = cor[0]; m.u[o + 17] = cor[1]; m.u[o + 18] = cor[2]; m.u[o + 19] = and;
+    m.uh[h + 10] = Math.min(Math.round(larg * 16), 65535); m.u[o + 22] = Math.min(Math.round(alt * 2), 255); m.u[o + 23] = ex;
+    return k;
+  };
+  // parede do ponto p pro q, com o lado de fora à direita de quem anda (anel anti-horário no mapa)
+  const parede = (px, pz, qx, qz, y0, y1, zero, s, t, cor, and, alt, ex) => {
+    const dx = qx - px, dz = qz - pz, L = Math.hypot(dx, dz);
+    if (L < 0.08) return;
+    const nx = -dz / L, nz = dx / L, a = vert(px, y0, pz, s, nx, 0, nz, t, 0, y0 - zero, cor, and, L, alt, ex), c = vert(qx, y0, qz, s, nx, 0, nz, t, L, y0 - zero, cor, and, L, alt, ex), d = vert(qx, y1, qz, s, nx, 0, nz, t, L, y1 - zero, cor, and, L, alt, ex), e = vert(px, y1, pz, s, nx, 0, nz, t, 0, y1 - zero, cor, and, L, alt, ex);
+    m.quad(a, c, d, e);
+  };
+  const plano = (pts, s, t, cor, ex, eixo) => {
+    const [a, bb, c] = pts, ux = bb[0] - a[0], uy = bb[1] - a[1], uz = bb[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+    let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    const l = Math.hypot(nx, ny, nz) || 1;
+    nx /= l; ny /= l; nz /= l;
+    const k = pts.map((p) => vert(p[0], p[1], p[2], s, nx, ny, nz, t, (p[0] - a[0]) * eixo[0] + (p[2] - a[2]) * eixo[1], ((p[0] - a[0]) * -eixo[1] + (p[2] - a[2]) * eixo[0]) / Math.max(ny, 0.3), cor, 0, 0, 0, ex));
+    for (let i = 2; i < k.length; i++) m.tri(k[0], k[i - 1], k[i]);
+  };
+  const caixote = (cx, cz, ax, az, a, l, y0, y1, s, t, cor, tampa = P.laje) => {
+    const c = [[-a, -l], [-a, l], [a, l], [a, -l]].map(([p, q]) => [cx + ax * p - az * q, cz + az * p + ax * q]);
+    for (let i = 0; i < 4; i++) parede(c[i][0], c[i][1], c[(i + 1) % 4][0], c[(i + 1) % 4][1], y0, y1, y0, s, t, cor, 1, y1 - y0, 0);
+    plano([...c].map((p) => [p[0], y1, p[1]]), s, tampa, cor, 0, [ax, az]);
+  };
+
+  const ordem = Array.from(pr.tipo, (_, i) => i);
+  const vol = ordem.map((i) => pr.alt[i]);
+  ordem.sort((x, y) => vol[y] - vol[x]);
+  for (const i of ordem) {
+    const a = pr.ini[i], n = pr.n[i], p = pr.p, t = pr.tipo[i] & 7, reto = !!(pr.tipo[i] & 8), h = pr.alt[i] / 2;
+    const sem = semente2(Math.round((b.bx * 1024 + p[a * 2]) * 4), Math.round((b.by * 1024 - p[a * 2 + 1]) * 4)), rnd = sorteador(sem), s = sem & 65535;
+    const xs = [], zs = [];
+    let lo = 1e9, hi = -1e9, med = 0, area = 0, cx = 0, cz = 0;
+    for (let k = 0; k < n; k++) {
+      const x = p[(a + k) * 2], z = p[(a + k) * 2 + 1], y = H.em(x, z);
+      xs.push(x); zs.push(z);
+      lo = Math.min(lo, y); hi = Math.max(hi, y); med += y / n; cx += x / n; cz += z / n;
+    }
+    for (let k = 0; k < n; k++) { const j = (k + 1) % n; area += xs[k] * zs[j] - xs[j] * zs[k]; }
+    area = Math.abs(area) / 2;
+    const zero = Math.min(med + 0.15, hi + 0.1), base = lo - 0.7, alto = zero + h, bruto = rnd();
+    const tijolo = t === 0 && bruto > 0.93, cor = (t === 1 || (t === 2 && h > 9) ? TORRES[(rnd() * TORRES.length) | 0] : tijolo ? [164, 96, 66] : CASAS[(rnd() * CASAS.length) | 0]).map((c) => Math.min(255, Math.round(c * (0.93 + rnd() * 0.1))));
+    const andares = Math.max(1, Math.round(h / (t === 1 ? 3.05 : 3.0))), q = pr.cor[i], tel = [((q >> 11) & 31) * 8 + 4, ((q >> 5) & 63) * 4 + 2, (q & 31) * 8 + 4];
+    const ini = m.idx.length;
+    // telhado inclinado só qdo a planta é quase um retângulo; o resto vira laje, que aqui é o que mais tem mesmo
+    const obb = retangulo(xs, zs), barro = tel[0] > tel[2] * 1.12 && tel[0] > tel[1] * 1.05, inclina = (reto && obb.l > 2.4 && (t === 0 || t === 3 || t === 4) && (t !== 0 || barro || rnd() < 0.55)) || t === 4;
+    const platibanda = inclina ? 0 : t === 1 ? 1.1 : t === 0 ? 0.25 : 0.7;
+    const ex = tijolo ? 1 : 0;
+    for (let k = 0; k < n; k++) {
+      const j = (k + 1) % n, dx = xs[j] - xs[k], dz = zs[j] - zs[k], L = Math.hypot(dx, dz) || 1, mx = (xs[k] + xs[j]) / 2, mz = (zs[k] + zs[j]) / 2;
+      // fachada que olha pra rua ganha loja, portão e sacada. fundo de terreno não
+      let frente = 0;
+      for (const d of [4, 8, 12]) if (rua(mx - (dz / L) * d, mz + (dx / L) * d)) { frente = 2; break; }
+      parede(xs[k], zs[k], xs[j], zs[j], base, alto + platibanda, zero, s, t, cor, andares, h, ex | frente);
+      paredes.push(xs[k], zs[k], xs[j], zs[j], base, alto);
+    }
+    if (inclina) {
+      const { cx: ox, cz: oz, ax, az, a: ca, l: cl } = obb, be = t === 3 ? 0.25 : 0.5, A = ca + be, B = cl + be, cai = t === 3 ? 0.14 : t === 4 ? 0.62 : barro ? 0.36 : 0.2, sobe = B * cai, y0 = alto - be * cai + 0.06, y1 = y0 + sobe, quatro = t === 0 && rnd() < 0.55, rec = quatro ? Math.min(B, A * 0.95) : 0, mat = t === 3 || !barro && t === 0 ? P.metal : P.telha;
+      const W = (u, v, y) => [ox + ax * u - az * v, y, oz + az * u + ax * v];
+      const ct = mat === P.telha && !barro ? [150, 92, 66] : tel;
+      plano([W(-A, B, y0), W(A, B, y0), W(A - rec, 0, y1), W(-A + rec, 0, y1)], s, mat, ct, 0, [ax, az]);
+      plano([W(A, -B, y0), W(-A, -B, y0), W(-A + rec, 0, y1), W(A - rec, 0, y1)], s, mat, ct, 0, [-ax, -az]);
+      if (quatro) {
+        plano([W(A, B, y0), W(A, -B, y0), W(A - rec, 0, y1)], s, mat, ct, 0, [az, -ax]);
+        plano([W(-A, -B, y0), W(-A, B, y0), W(-A + rec, 0, y1)], s, mat, ct, 0, [-az, ax]);
+      } else for (const g of [1, -1]) {
+        const A2 = ca * g, y2 = alto - 0.02;
+        plano(g > 0 ? [W(A2, cl, y2), W(A2, -cl, y2), W(A2, 0, y2 + cl * cai)] : [W(A2, -cl, y2), W(A2, cl, y2), W(A2, 0, y2 + cl * cai)], s, P.reboco, cor, ex, [ax, az]);
+      }
+      if (t === 4) { // torre da igreja, na ponta que olha pra rua (chute honesto: a mais longe do meio do bloco)
+        const g = (ox + ax * ca - 512) * ax + (oz + az * ca - 512) * az > 0 ? 1 : -1, tx = ox + ax * (ca + 0.2) * g, tz = oz + az * (ca + 0.2) * g, lt = Math.min(1.7, cl * 0.4), yt = y1 + 3.5 + h * 0.3;
+        caixote(tx, tz, ax, az, lt, lt, base, yt, s, P.reboco, cor);
+        for (let k = 0; k < 4; k++) { const f = [[-1, -1], [1, -1], [1, 1], [-1, 1]], u = f[k], w = f[(k + 1) % 4], Q = (e) => [tx + ax * e[0] * (lt + 0.15) - az * e[1] * (lt + 0.15), yt, tz + az * e[0] * (lt + 0.15) + ax * e[1] * (lt + 0.15)]; plano([Q(w), Q(u), [tx, yt + lt * 2.4, tz]], s, P.telha, [150, 88, 64], 0, [ax, az]); }
+        caixote(tx, tz, ax, az, 0.06, 0.06, yt + lt * 2.3, yt + lt * 2.4 + 1.6, s, P.reboco, [240, 240, 236]);
+        caixote(tx, tz, ax, az, 0.05, 0.45, yt + lt * 2.4 + 0.95, yt + lt * 2.4 + 1.1, s, P.reboco, [240, 240, 236]);
+      }
+    } else {
+      const pts = new Float32Array(n * 2);
+      xs.forEach((x, k) => { pts[k * 2] = x; pts[k * 2 + 1] = zs[k]; });
+      const tri = triangular(pts), ks = xs.map((x, k) => vert(x, alto, zs[k], s, 0, 1, 0, P.laje, x - xs[0], zs[k] - zs[0], tel, 0, 0, 0, 0));
+      for (let k = 0; k < tri.length; k += 3) m.tri(ks[tri[k]], ks[tri[k + 1]], ks[tri[k + 2]]);
+      if (t === 1 && obb.l > 4) caixote(obb.cx, obb.cz, obb.ax, obb.az, Math.min(obb.a * 0.38, 5), Math.min(obb.l * 0.42, 3.6), alto, alto + 3.2 + rnd() * 2.6, s, P.reboco, cor);
+      else if (t === 0 && area > 34 && rnd() < 0.62) tanques.push([obb.cx + obb.ax * obb.a * (rnd() - 0.5), alto, obb.cz + obb.az * obb.a * (rnd() - 0.5), rnd()]);
+    }
+    grupos[h > 9 || area > 420 ? 0 : 1].push([ini, m.idx.length]);
+    ocupar(ocup, topo, xs, zs, i + 1, h);
+  }
+
+  const iniC = m.idx.length;
+  for (const [x, y, z, r] of tanques) {
+    const R = 0.55 + r * 0.25, cor = r < 0.75 ? [28, 84, 160] : [186, 190, 188], s = 0, k = 9, pe = 0.35 + r * 0.6;
+    for (let i = 0; i < k; i++) {
+      const a0 = (-i / k) * 6.2832, a1 = (-(i + 1) / k) * 6.2832, c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1);
+      const q = [[c0, s0, 0], [c1, s1, 0], [c1, s1, 1], [c0, s0, 1]].map(([c, q2, t]) => vert(x + c * R * (0.86 + 0.14 * t), y + pe + t * 0.95, z + q2 * R * (0.86 + 0.14 * t), s, c, 0, q2, P.tanque, 0, t, cor, 0, 0, 0, 0));
+      m.quad(q[0], q[1], q[2], q[3]);
+      const t0 = vert(x + c0 * R, y + pe + 0.95, z + s0 * R, s, c0 * 0.3, 0.95, s0 * 0.3, P.tanque, 0, 1, cor, 0, 0, 0, 0), t1 = vert(x + c1 * R, y + pe + 0.95, z + s1 * R, s, c1 * 0.3, 0.95, s1 * 0.3, P.tanque, 0, 1, cor, 0, 0, 0, 0), t2 = vert(x, y + pe + 1.12, z, s, 0, 1, 0, P.tanque, 0, 1, cor, 0, 0, 0, 0);
+      m.tri(t0, t1, t2);
+    }
+    caixote(x, z, 1, 0, R * 0.7, R * 0.7, y, y + pe, s, P.reboco, [150, 146, 140]);
+  }
+
+  muros(gs, H, ocup, parede, plano, paredes, b);
+  grupos[2].push([iniC, m.idx.length]);
+  // miudeza por último: de longe eu simplesmente não desenho esse grupo
+  const qual = new Uint8Array(m.idx.length / 3);
+  grupos.forEach((g, c) => { for (const [x, y] of g) qual.fill(c, x / 3, y / 3); });
+  const malha = m.fechar(), h16 = new Int16Array(malha.v);
+  Object.assign(malha, porQuadra(malha.i, (k, p) => { p[0] = h16[k * 12] / 16; p[1] = h16[k * 12 + 2] / 16; }, (t) => qual[t], 3));
+  return { malha, paredes: Float32Array.from(paredes), topo, ocup };
+}
+
+/** Menor retângulo que abraça a planta, girando pelas arestas. */
+function retangulo(xs, zs) {
+  let r = null, menor = 1e18;
+  const n = xs.length;
+  for (let k = 0; k < n; k++) {
+    const j = (k + 1) % n, dx = xs[j] - xs[k], dz = zs[j] - zs[k], L = Math.hypot(dx, dz);
+    if (L < 1) continue;
+    const ax = dx / L, az = dz / L;
+    let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9;
+    for (let q = 0; q < n; q++) {
+      const u = xs[q] * ax + zs[q] * az, v = -xs[q] * az + zs[q] * ax;
+      u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v);
+    }
+    const A = (u1 - u0) * (v1 - v0);
+    if (A < menor) {
+      menor = A;
+      const uc = (u0 + u1) / 2, vc = (v0 + v1) / 2, a = (u1 - u0) / 2, l = (v1 - v0) / 2, cx = uc * ax - vc * az, cz = uc * az + vc * ax;
+      r = a >= l ? { cx, cz, ax, az, a, l } : { cx, cz, ax: -az, az: ax, a: l, l: a };
+    }
+  }
+  return r ?? { cx: xs[0], cz: zs[0], ax: 1, az: 0, a: 1, l: 1 };
+}
+
+/** Só a altura, com folga em volta: serve pros prédios dos blocos vizinhos na conta da luz do céu. */
+export function alturaVizinha(topo, lado, folga, pr, ox, oz) {
+  for (let i = 0; i < pr.tipo.length; i++) {
+    const a = pr.ini[i], n = pr.n[i], h = pr.alt[i] / 2;
+    let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+    for (let k = 0; k < n; k++) { const x = pr.p[(a + k) * 2] + ox, z = pr.p[(a + k) * 2 + 1] + oz; x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+    const i0 = Math.max(0, Math.round(x0 / 4) + folga), i1 = Math.min(lado, Math.round(x1 / 4) + folga), j0 = Math.max(0, Math.round(z0 / 4) + folga), j1 = Math.min(lado, Math.round(z1 / 4) + folga);
+    for (let j = j0; j < j1; j++) for (let q = i0; q < i1; q++) topo[j * lado + q] = Math.max(topo[j * lado + q], h);
+  }
+}
+
+/** Pinta a planta numa grade de 2 m (quem mora onde) e a altura numa de 4 m (pra sombra ambiente). */
+function ocupar(ocup, topo, xs, zs, id, h) {
+  const n = xs.length, zmin = Math.max(0, Math.floor(Math.min(...zs) / 2)), zmax = Math.min(511, Math.ceil(Math.max(...zs) / 2));
+  for (let j = zmin; j <= zmax; j++) {
+    const z = j * 2 + 1, c = [];
+    for (let k = 0; k < n; k++) {
+      const q = (k + 1) % n;
+      if ((zs[k] > z) !== (zs[q] > z)) c.push(xs[k] + ((z - zs[k]) / (zs[q] - zs[k])) * (xs[q] - xs[k]));
+    }
+    c.sort((x, y) => x - y);
+    for (let k = 0; k + 1 < c.length; k += 2) for (let i = Math.max(0, Math.round(c[k] / 2)); i < Math.min(512, Math.max(Math.round(c[k + 1] / 2), Math.round(c[k] / 2) + 1)); i++) {
+      ocup[j * 512 + i] = 1 + (id % 255);
+      const t = (j >> 1) * 256 + (i >> 1);
+      topo[t] = Math.max(topo[t], h);
+    }
+  }
+}
+
+/** Muro na testada dos lotes: rua brasileira sem muro fica com cara de subúrbio americano. */
+function muros(gs, H, ocup, parede, plano, paredes, b) {
+  const tem = (x, z) => x >= 0 && z >= 0 && x < 1024 && z < 1024 && ocup[(z >> 1) * 512 + (x >> 1)] > 0;
+  for (let g = 0; g < gs.tipo.length; g++) {
+    if (gs.tipo[g] !== 1) continue;
+    const a = gs.ini[g], n = gs.ini[g + 1] - a, p = gs.p, larg = gs.larg[g] / 10 + 0.1;
+    const linha = [];
+    let c = 0;
+    for (let i = 0; i < n; i++) {
+      const q = Math.min(i, n - 2), dx = p[(a + q + 1) * 2] - p[(a + q) * 2], dz = p[(a + q + 1) * 2 + 1] - p[(a + q) * 2 + 1], L = Math.hypot(dx, dz) || 1;
+      if (i) c += Math.hypot(p[(a + i) * 2] - p[(a + i - 1) * 2], p[(a + i) * 2 + 1] - p[(a + i - 1) * 2 + 1]);
+      linha.push([p[(a + i) * 2] - (dz / L) * larg, p[(a + i) * 2 + 1] + (dx / L) * larg, c, -dz / L, dx / L]);
+    }
+    const em = (s) => { let k = 1; while (k < n - 1 && linha[k][2] < s) k++; const A = linha[k - 1], B = linha[k], f = Math.min(Math.max((s - A[2]) / (B[2] - A[2] || 1), 0), 1); return [A[0] + (B[0] - A[0]) * f, A[1] + (B[1] - A[1]) * f, B[3], B[4]]; };
+    const rnd = sorteador(semente2(b.bx * 131 + g, b.by * 977 + Math.round(p[a * 2])));
+    let s = rnd() * 3;
+    while (s < c - 2.5) {
+      const lote = Math.min(8 + rnd() * 6, c - s), [x, z, nx, nz] = em(s + lote / 2);
+      let dist = 99;
+      for (let d = 0.6; d < 17; d += 1.5) if (tem(x + nx * d, z + nz * d)) { dist = d; break; }
+      const jeito = rnd(), hM = 1.9 + rnd() * 0.9, sem = (rnd() * 65535) | 0;
+      const poe = dist > 1.8 && dist < 17 ? jeito < 0.86 : dist > 17 && jeito < 0.22;
+      if (poe) {
+        const cor = jeito < 0.3 ? [214, 206, 192] : jeito < 0.5 ? CASAS[(rnd() * CASAS.length) | 0] : jeito < 0.62 ? [170, 104, 74] : jeito < 0.75 ? [186, 182, 176] : [232, 230, 224], t = jeito > 0.76 ? P.grade : P.muro, passo = Math.min(3.2, lote);
+        for (let q = s; q < s + lote - 0.3; q += passo) {
+          const A = em(q), B = em(Math.min(q + passo, s + lote));
+          if (tem(A[0] + A[2] * 0.5, A[1] + A[3] * 0.5) || tem(B[0] + B[2] * 0.5, B[1] + B[3] * 0.5) || tem((A[0] + B[0]) / 2, (A[1] + B[1]) / 2)) continue;
+          const y0 = Math.min(H.em(A[0], A[1]), H.em(B[0], B[1])), y1 = y0 + hM + 0.15, e = 0.13;
+          const C = [A[0] + A[2] * e, A[1] + A[3] * e], D = [B[0] + B[2] * e, B[1] + B[3] * e];
+          // u contínuo no lote inteiro pro portão cair num lugar só
+          parede(B[0], B[1], A[0], A[1], y0 - 0.5, y1, y0 + 0.15, sem, t, cor, 1, hM, Math.round((q - s) / passo));
+          parede(C[0], C[1], D[0], D[1], y0 - 0.5, y1, y0 + 0.15, sem, t, cor, 1, hM, 9);
+          if (t === P.muro) plano([[A[0], y1, A[1]], [C[0], y1, C[1]], [D[0], y1, D[1]], [B[0], y1, B[1]]], sem, P.reboco, cor, 0, [1, 0]);
+          paredes.push(A[0], A[1], B[0], B[1], y0 - 0.5, y1);
+        }
+      }
+      s += lote;
+    }
+  }
+}
+// RNCWEB

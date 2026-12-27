@@ -1,0 +1,182 @@
+// Desenha tudo que tem roda: jogador, rival, trânsito e carro parado no meio-fio.
+import { gl, programa, criarMalha, desenhar } from '../motor/gl.js';
+import { matrizDeQP, qMult, qGirar } from '../base/matematica.js';
+import { Garagem, dividir, subirPilha } from './modelos.js';
+import { Chapas, CHAPAS } from './chapas.js';
+import { Arredores } from './arredores.js';
+
+const VIRA = [0, 1, 0, 0], PARADA = new Uint8Array(4), ARO = { padrao: [178, 180, 184, 255] };
+/** quem estaciona na rua: [modelo, peso] */
+const PARADOS = [['milzinho', 0.24], ['firma', 0.04], ['mare', 0.12], ['besouro', 0.11], ['tucano', 0.2], ['sertao', 0.19], ['itaunas', 0.06], ['moreno', 0.04]];
+/** cor de carro brasileiro: branco, prata, preto, cinza, vermelho... e um azul perdido. rgb em sRGB + metalicidade */
+export const CORES_RUA = [[236, 236, 232, 0], [236, 236, 232, 0], [236, 236, 232, 0], [176, 179, 182, 235], [176, 179, 182, 235], [24, 25, 27, 60], [24, 25, 27, 60], [92, 95, 99, 225], [92, 95, 99, 225], [150, 18, 20, 40], [168, 30, 26, 0], [30, 58, 112, 200], [196, 184, 156, 180], [58, 74, 58, 170], [212, 176, 40, 0]];
+export const tintaDe = (c, c2 = c, aro = ARO.padrao) => ({ corpo: Uint8Array.from([...c, ...c2]), roda: Uint8Array.from([...aro, ...aro]) });
+
+export default class Carros {
+  constructor(mundo, nivel, rend) {
+    Object.assign(this, { mundo, nivel, rend });
+    const leve = { SOMBRA_LEVE: nivel.sombraLeve }, heroi = { ...leve, HEROI: true, SSR: nivel.ssr };
+    this.p = {
+      corpo: programa('carro', leve), heroi: programa('carro', heroi), vidro: programa('carro', { ...leve, VIDRO: true }), vidroH: programa('carro', { ...heroi, VIDRO: true }),
+      sombra: programa('carro', { PASSE_SOMBRA: true }), sombraH: programa('carro', { PASSE_SOMBRA: true, HEROI: true }), sob: programa('decalque'), facho: programa('decalque', { FACHO: true }), lume: programa('lume', { CARRO: true }),
+    };
+    this.garagem = new Garagem();
+    this.arredores = new Arredores(mundo);
+    this.chapas = new Chapas(nivel);
+    this.moveis = [];
+    this.heroi = null;
+    this.parados = new Map();
+    this.k = { 420: 0.62, 700: 0.85, 1100: 1.25, 1600: 1.8 }[nivel.alcanceArv] ?? 1;
+    this.amasso = new Float32Array(24);
+    this.amassoD = new Float32Array(18);
+    const g = (n, m) => { const v = [], i = []; for (let a = 0; a <= m; a++) for (let b = 0; b <= n; b++) v.push((b / n) * 2 - 1, a / m); for (let a = 0; a < m; a++) for (let b = 0; b < n; b++) { const q = a * (n + 1) + b; i.push(q, q + n + 1, q + 1, q + 1, q + n + 1, q + n + 2); } return [new Float32Array(v), new Uint16Array(i)]; };
+    const cria = ([v, i], campos, passo) => { const inst = gl.createBuffer(), m = criarMalha([{ dados: v, passo: 8, campos: [[0, 2, gl.FLOAT, 0]] }, { buffer: inst, passo, campos }], i); return Object.assign(m, { inst, d: [] }); };
+    this.sob = cria(g(1, 1), [[5, 4, gl.FLOAT, 0, false, 1], [6, 4, gl.FLOAT, 16, false, 1], [7, 2, gl.FLOAT, 32, false, 1]], 40);
+    this.facho = cria(g(6, 4), [[5, 4, gl.FLOAT, 0, false, 1], [6, 4, gl.FLOAT, 16, false, 1], [7, 1, gl.FLOAT, 32, false, 1]], 36);
+    const lb = gl.createBuffer();
+    this.lume = Object.assign(criarMalha([{ buffer: lb, passo: 28, campos: [[0, 3, gl.FLOAT, 0], [1, 4, gl.FLOAT, 12]] }], null, gl.POINTS), { inst: lb, d: [] });
+  }
+
+  async carregar(base = '') {
+    this.garagem.base = base;
+    await Promise.all(PARADOS.map(([id]) => this.garagem.rua(id)));
+  }
+
+  entrou(b) { if (b.carros.length) this.parados.set(b.k, { b, l: null }); }
+  saiu(b) { this.parados.delete(b.k); }
+
+  /** Só resolve inclinação e modelo de quem chegou perto: chao() não é de graça. */
+  estacionar({ b }) {
+    const l = [], C = b.carros, s = {};
+    for (let i = 0; i < C.length; i += 6) {
+      const x = C[i] + b.ox, z = C[i + 2] + b.oz, sem = C[i + 4], giro = C[i + 3];
+      let r = ((sem * 7919) % 997) / 997, m = PARADOS[0][0];
+      for (const [id, p] of PARADOS) { m = id; if ((r -= p) < 0) break; }
+      if (!this.mundo.chao(x, z, C[i + 1] + 2, s)) continue;
+      const q = deitar(giro, s.nx, s.ny, s.nz), cor = m === 'firma' ? CORES_RUA[0] : CORES_RUA[(sem * 31) % CORES_RUA.length], g = this.garagem.pega(m);
+      const c = { m, pos: [x, s.y, z], q, tinta: tintaDe(cor, m === 'besouro' ? CORES_RUA[0] : [30, 31, 33, 0], (sem % 5) ? ARO.padrao : [40, 41, 43, 255]), luz: PARADA, mais: Uint8Array.from([0, (sem * 17) % 120, 1 + (sem % (CHAPAS - 1)), 0]), azar: C[i + 5], parado: true };
+      if (g) c.rodas = g.meta.rodas.map((w, k) => { const p = qGirar(q, w); return { p: [x + p[0], s.y + p[1], z + p[2]], q: k % 2 ? qMult(q, VIRA) : q, e: g.meta.raio[k] / g.meta.raio[0] }; });
+      l.push(c);
+    }
+    return l;
+  }
+
+  por(c, cam) {
+    const g = this.garagem.pega(c.m);
+    if (!g) return;
+    const P = cam.pos, x = c.pos[0] - P[0], y = c.pos[1] - P[1], z = c.pos[2] - P[2], d = Math.hypot(x, y, z), longe = c.parado ? 95 * this.k : 420 * this.k;
+    if (d > longe && !c.heroi) return;
+    const pl = cam.planos, raio = g.meta.compr * 0.6 + 3;
+    if (d > 28) for (let i = 0; i < 24; i += 4) if (pl[i] * x + pl[i + 1] * y + pl[i + 2] * z + pl[i + 3] < -raio) return;
+    const zoom = Math.tan(cam.fov / 2) / 0.55, D = (d * zoom) / this.k, bota = (m, rodas) => { for (const w of rodas) m.pilha.por(w.p[0] - P[0], w.p[1] - P[1], w.p[2] - P[2], w.e ?? 1, w.q, c.tinta.roda, w.luz ?? PARADA, c.mais); };
+    if (c.heroi) {
+      const h = (this.hm ??= {});
+      if (h.id !== c.m || (g.c0 && !h.cheio)) Object.assign(h, { id: c.m, cheio: !!g.c0, c: dividir(g.c0 ?? g.c1), r: dividir(g.r0 ?? g.r1) });
+      h.c.pilha.n = h.r.pilha.n = 0;
+      if (!c.oculto) { h.c.pilha.por(x, y, z, 1, c.q, c.tinta.corpo, c.luz, c.mais); bota(h.r, c.rodas); g.s1.pilha.por(x, y, z, 1, c.q, c.tinta.corpo, c.luz, c.mais); bota(g.sr, c.rodas); }
+      this.usa.add(g);
+    } else {
+      const lod = g.c0 && D < 13 && this.k > 1 ? 0 : D < 30 ? 1 : D < 85 ? 2 : 3, m = [g.c0, g.c1, g.c2, g.c3][lod];
+      m.pilha.por(x, y, z, 1, c.q, c.tinta.corpo, c.luz, c.mais);
+      if (lod < 2) bota(lod ? g.r1 : g.r0, c.rodas);
+      if (lod === 0) { g.s1.pilha.por(x, y, z, 1, c.q, c.tinta.corpo, c.luz, c.mais); bota(g.sr, c.rodas); }
+      this.usa.add(g);
+    }
+    const ar = c.ar ?? 0; // altura do vão entre o pneu e o chão
+    if (d < 130 * this.k) this.sob.d.push(x, y - ar, z, Math.max(0, 1 - ar * 1.4), ...c.q, g.meta.larg / 2 - 0.12, g.meta.compr / 2 - 0.12);
+    if (c.parado) return;
+    const [lf, lb] = [c.luz[0] / 255, c.luz[1] / 255], F = qGirar(c.q, [0, 0, 1]);
+    if (lf > 0.4 && !c.heroi && d < 170 * this.k && this.est.acesas > 0.05) { const n = qGirar(c.q, [0, 0, g.meta.compr / 2]); this.facho.d.push(x + n[0], y + n[1], z + n[2], Math.atan2(F[0], F[2]), ...(c.pista ?? [0, 0, 0, 0]), 5200 * lf * this.est.acesas); }
+    if (d > 22 && (lf > 0 || lb > 0)) {
+      const s = -(F[0] * x + F[1] * y + F[2] * z) / d, frente = s > 0, meta = g.meta, L = (frente ? meta.farol : meta.lanterna) ?? [meta.larg * 0.36, 0.7, frente ? meta.compr / 2 : -meta.compr / 2];
+      const cd = frente ? lf * lf * 900 * Math.max(s, 0) ** 1.5 + lf * 14000 * Math.max(s, 0) ** 18 : (lf > 0 ? 9 : 0) + lb * 90 * -s;
+      for (const q of [1, -1]) { const w = qGirar(c.q, [L[0] * q, L[1], L[2] + (frente ? 0.1 : -0.1)]); this.lume.d.push(x + w[0], y + w[1], z + w[2], 1, frente ? 0.93 : 0.05, frente ? 0.82 : 0.03, cd); }
+    }
+  }
+
+  quadro(cam, dt, est) {
+    this.est = est;
+    if (this.usa) for (const g of this.usa) for (const n of ['c0', 'r0', 'c1', 'r1', 'c2', 'c3', 's1', 'sr']) if (g[n]) g[n].pilha.n = 0;
+    this.usa = new Set();
+    this.sob.d.length = this.facho.d.length = this.lume.d.length = 0;
+    for (const g of this.parados.values()) {
+      if (this.mundo.distancia(g.b, cam.pos) > 100 * this.k) continue;
+      g.l ??= this.estacionar(g);
+      for (const c of g.l) if (!c.sumiu && c.azar < (this.lotacao ?? 0.75)) this.por(c, cam);
+    }
+    for (const c of this.moveis) this.por(c, cam);
+    if (this.heroi) this.por(this.heroi, cam);
+    for (const g of this.usa) for (const n of ['c0', 'r0', 'c1', 'r1', 'c2', 'c3', 's1', 'sr']) if (g[n]) subirPilha(g[n]);
+    if (this.heroi) { subirPilha(this.hm.c); subirPilha(this.hm.r); }
+    for (const [m, n] of [[this.sob, 10], [this.facho, 9], [this.lume, 7]]) { m.qtd = m.d.length / n; if (!m.qtd) continue; gl.bindBuffer(gl.ARRAY_BUFFER, m.inst); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(m.d), gl.DYNAMIC_DRAW); }
+    this.arredores.quadro(this.heroi?.pos ?? cam.pos, cam.pos, dt, 3400 * est.acesas * this.emissao());
+  }
+
+  emissao() { return (this.ceu?.expo ?? 0) * 1e-4; }
+
+  /** Pose de antes e de agora pro TAA não borrar quem anda junto com a câmera. */
+  registrar(cam) {
+    const P = cam.pos, todos = this.heroi ? [this.heroi, ...this.moveis] : this.moveis;
+    for (const c of todos) {
+      const agora = matrizDeQP(c.q, [c.pos[0] - P[0], c.pos[1] - P[1], c.pos[2] - P[2]]);
+      if (c.mais[3]) { const a = c.antes ?? { q: c.q, p: c.pos }; this.rend.registrarObjeto(c.mais[3], agora, matrizDeQP(a.q, [a.p[0] - P[0], a.p[1] - P[1], a.p[2] - P[2]])); }
+      c.antes = { q: [...c.q], p: [...c.pos] };
+    }
+  }
+
+  sombra(cam, c) {
+    if (c > 1 || !this.usa) return;
+    gl.disable(gl.CULL_FACE);
+    const p = this.p.sombra.usar(), um = (m, n = m.n) => { if (m?.pilha.n) { p.f('uEsc', m.esc); desenhar(m, 0, n, m.pilha.n); } };
+    for (const g of this.usa) { um(g.c1); um(g.r1); um(g.s1); um(g.sr); if (c === 0) um(g.c2); }
+    gl.enable(gl.CULL_FACE);
+  }
+
+  comum(p) { return p.vs('uHorizonte', this.arredores.h, 2).tex('tChapa', this.chapas.tex); }
+  proHeroi(p) { return this.comum(p).vs('uLampadas', this.arredores.lamp).vs('uAmasso', this.amasso).vs('uAmassoD', this.amassoD, 3); }
+
+  opaco(cam) {
+    if (!this.usa) return;
+    this.registrar(cam);
+    gl.disable(gl.CULL_FACE);
+    if (this.heroi && this.hm.c.pilha.n) {
+      const p = this.proHeroi(this.p.heroi.usar());
+      p.f('uEsc', this.hm.c.esc);
+      desenhar(this.hm.c, 0, this.hm.c.opaco, 1);
+      p.f('uEsc', 1);
+      desenhar(this.hm.r, 0, this.hm.r.n, this.hm.r.pilha.n);
+    }
+    const p = this.comum(this.p.corpo.usar());
+    for (const g of this.usa) for (const [n, tudo] of [['c0', 0], ['r0', 1], ['c1', 0], ['r1', 1], ['c2', 1], ['c3', 1]]) {
+      const m = g[n];
+      if (!m?.pilha.n) continue;
+      p.f('uEsc', m.esc);
+      desenhar(m, 0, tudo ? m.n : m.opaco, m.pilha.n);
+    }
+    gl.enable(gl.CULL_FACE);
+  }
+
+  transparente(cam) {
+    if (!this.usa) return;
+    gl.disable(gl.CULL_FACE);
+    if (this.sob.qtd) { this.p.sob.usar(); desenhar(this.sob, 0, 6, this.sob.qtd); }
+    if (this.facho.qtd) { this.p.facho.usar(); desenhar(this.facho, 0, this.facho.n, this.facho.qtd); }
+    const p = this.comum(this.p.vidro.usar());
+    for (const g of this.usa) for (const n of ['c0', 'c1']) { const m = g[n]; if (m?.pilha.n) { p.f('uEsc', m.esc); desenhar(m, m.opaco, m.n - m.opaco, m.pilha.n); } }
+    if (this.heroi && this.hm.c.pilha.n) { this.proHeroi(this.p.vidroH.usar()).f('uEsc', this.hm.c.esc); desenhar(this.hm.c, this.hm.c.opaco, this.hm.c.n - this.hm.c.opaco, 1); }
+    if (this.lume.qtd) {
+      this.p.lume.usar().v3('uBloco', 0, 0, 0).v4('uForca', 0, cam.altPx / (2 * Math.tan(cam.fov / 2)), 8, 2600);
+      gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE);
+      desenhar(this.lume, 0, this.lume.qtd);
+      gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
+    }
+    gl.enable(gl.CULL_FACE);
+  }
+}
+
+/** Giro + inclinação do chão viram quatérnio. */
+export function deitar(giro, nx, ny, nz) {
+  const g = [0, Math.sin(giro / 2), 0, Math.cos(giro / 2)], w = 1 + ny, l = Math.hypot(nz, nx, w) || 1; // menor rotação de (0,1,0) até a normal
+  return qMult([nz / l, 0, -nx / l, w / l], g);
+}
+// RNCWEB

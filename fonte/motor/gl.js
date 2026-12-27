@@ -197,6 +197,13 @@ export function preencher(t, dados, camada = 0) {
   return t;
 }
 
+/** Pedaço de um nível: é assim que o bloco entra no atlas sem refazer o resto. */
+export function recortar(t, nivel, x, y, l, a, dados, tipo = t.tp) {
+  editar(t);
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  gl.texSubImage2D(t.alvo, nivel, x, y, l, a, t.f, tipo, dados);
+}
+
 export function gerarMips(t) {
   editar(t);
   gl.generateMipmap(t.alvo);
@@ -278,6 +285,39 @@ export function criarMalha(fluxos, indices = null, modo = 4) {
     m.tamIdx = indices.BYTES_PER_ELEMENT;
   }
   gl.bindVertexArray(null);
+  return m;
+}
+
+/** Msm coisa que criarMalha, só que manda os bytes em fatias. 8 MB de uma vez é engasgo na certa. */
+export function* malhaAosPoucos(fluxos, indices, modo) {
+  const FATIA = 1 << 19, vazios = fluxos.map((f) => (f.buffer ? f : { ...f, dados: f.dados.byteLength }));
+  const m = criarMalha(vazios, null, modo);
+  let b = 0;
+  for (const f of fluxos) {
+    if (f.buffer) continue;
+    const u = new Uint8Array(f.dados.buffer ?? f.dados), alvo = m.bufs[b++];
+    for (let o = 0; o < u.length; o += FATIA) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, alvo);
+      gl.bufferSubData(gl.ARRAY_BUFFER, o, u, o, Math.min(FATIA, u.length - o));
+      yield;
+    }
+  }
+  const ib = gl.createBuffer(), u = new Uint8Array(indices.buffer, indices.byteOffset, indices.byteLength);
+  gl.bindVertexArray(m.vao);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib);
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, u.length, gl.STATIC_DRAW);
+  for (let o = 0; o < u.length; o += FATIA) {
+    gl.bindVertexArray(m.vao);
+    gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER, o, u, o, Math.min(FATIA, u.length - o));
+    gl.bindVertexArray(null);
+    yield;
+  }
+  gl.bindVertexArray(null);
+  m.bufs.push(ib);
+  m.bytes += u.length;
+  m.n = indices.length;
+  m.tipoIdx = TIPO_GL.get(indices.constructor);
+  m.tamIdx = indices.BYTES_PER_ELEMENT;
   return m;
 }
 

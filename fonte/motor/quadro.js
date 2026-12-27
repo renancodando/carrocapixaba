@@ -70,6 +70,8 @@ export class Camera {
     // VP do quadro passado, corrigida pelo tanto que a câmera andou
     if (primeira) this.posAnt = [...this.pos];
     const dx = this.pos[0] - this.posAnt[0], dy = this.pos[1] - this.posAnt[1], dz = this.pos[2] - this.posAnt[2];
+    this.aspecto = larg / alt;
+    this.altPx = alt;
     this.salto = primeira || Math.hypot(dx, dy, dz) > 60;
     const t = this.vpLisa, a = this.vpAnt;
     a.set(t);

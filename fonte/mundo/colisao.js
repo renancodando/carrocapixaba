@@ -1,0 +1,68 @@
+// Colisão do bloco. A grade nasce no worker e a consulta roda na física, em cima da msm malha que vai pra tela. RNCWEB
+const CEL = 4, N = 256; // 256 células de 4 m = 1024 m
+
+function encher(n, caixa, larg = N, cel = CEL) {
+  const conta = new Uint32Array(larg * larg + 1), cel0 = (v) => Math.min(larg - 1, Math.max(0, Math.floor(v / cel)));
+  const passa = (fn) => { for (let k = 0; k < n; k++) { const c = caixa(k); if (!c) continue; const i1 = cel0(c[2]), j1 = cel0(c[3]); for (let j = cel0(c[1]); j <= j1; j++) for (let i = cel0(c[0]); i <= i1; i++) fn(j * larg + i, k); } };
+  passa((q) => { conta[q + 1]++; });
+  for (let i = 0; i < larg * larg; i++) conta[i + 1] += conta[i];
+  const lista = new Uint32Array(conta[larg * larg]), usado = conta.slice(0, larg * larg);
+  passa((q, k) => { lista[usado[q]++] = k; });
+  return { conta, lista };
+}
+
+/** col: posição de cada triângulo pisável dentro da lista de índices. */
+export function gradeVias(buf, idx, col) {
+  const f = new Float32Array(buf);
+  const tri = new Float32Array(col.length * 9), tipo = new Uint8Array(col.length * 2), u8 = new Uint8Array(buf);
+  for (let k = 0; k < col.length; k++) {
+    for (let q = 0; q < 3; q++) { const o = idx[col[k] + q] * 8; tri[k * 9 + q * 3] = f[o]; tri[k * 9 + q * 3 + 1] = f[o + 1]; tri[k * 9 + q * 3 + 2] = f[o + 2]; }
+    const o = idx[col[k]] * 32;
+    tipo[k * 2] = u8[o + 24];
+    tipo[k * 2 + 1] = u8[o + 25];
+  }
+  const g = encher(col.length, (k) => { const o = k * 9; return [Math.min(tri[o], tri[o + 3], tri[o + 6]), Math.min(tri[o + 2], tri[o + 5], tri[o + 8]), Math.max(tri[o], tri[o + 3], tri[o + 6]), Math.max(tri[o + 2], tri[o + 5], tri[o + 8])]; });
+  return { tri, tipo, ...g };
+}
+
+/** paredes e muretas: [x0, z0, x1, z1, base, topo]; troncos: [x, z, raio] */
+export function gradeParedes(segs, troncos) {
+  const g = encher(segs.length / 6, (k) => { const o = k * 6; return [Math.min(segs[o], segs[o + 2]) - 0.1, Math.min(segs[o + 1], segs[o + 3]) - 0.1, Math.max(segs[o], segs[o + 2]) + 0.1, Math.max(segs[o + 1], segs[o + 3]) + 0.1]; }, 128, 8);
+  const t = encher(troncos.length / 3, (k) => { const o = k * 3; return [troncos[o] - troncos[o + 2], troncos[o + 1] - troncos[o + 2], troncos[o] + troncos[o + 2], troncos[o + 1] + troncos[o + 2]]; }, 128, 8);
+  return { segs, conta: g.conta, lista: g.lista, troncos, tconta: t.conta, tlista: t.lista };
+}
+
+/** Triângulo mais alto que ainda tá abaixo de `teto`. saida: { y, nx, ny, nz, tipo, piso } */
+export function pisoVia(g, x, z, teto, saida) {
+  const i = Math.floor(x / CEL), j = Math.floor(z / CEL);
+  if (i < 0 || j < 0 || i >= N || j >= N) return false;
+  const c = j * N + i, t = g.tri;
+  let melhor = -1e9, qual = -1;
+  for (let p = g.conta[c]; p < g.conta[c + 1]; p++) {
+    const k = g.lista[p], o = k * 9, ax = t[o], az = t[o + 2], bx = t[o + 3] - ax, bz = t[o + 5] - az, cx = t[o + 6] - ax, cz = t[o + 8] - az, px = x - ax, pz = z - az, d = bx * cz - cx * bz;
+    if (d > -1e-9 && d < 1e-9) continue;
+    const u = (px * cz - cx * pz) / d, v = (bx * pz - px * bz) / d;
+    if (u < -1e-4 || v < -1e-4 || u + v > 1.0001) continue;
+    const y = t[o + 1] + (t[o + 4] - t[o + 1]) * u + (t[o + 7] - t[o + 1]) * v;
+    if (y > melhor && y < teto) { melhor = y; qual = k; }
+  }
+  if (qual < 0) return false;
+  const o = qual * 9, ux = t[o + 3] - t[o], uy = t[o + 4] - t[o + 1], uz = t[o + 5] - t[o + 2], vx = t[o + 6] - t[o], vy = t[o + 7] - t[o + 1], vz = t[o + 8] - t[o + 2];
+  let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+  const l = (ny < 0 ? -1 : 1) * (Math.hypot(nx, ny, nz) || 1);
+  nx /= l; ny /= l; nz /= l;
+  saida.y = melhor; saida.nx = nx; saida.ny = ny; saida.nz = nz;
+  saida.tipo = g.tipo[qual * 2];
+  saida.piso = g.tipo[qual * 2 + 1];
+  return true;
+}
+
+/** Chama fn(ax, az, bx, bz, y0, y1) pra cada parede perto do ponto e fnT(x, z, r) pra cada tronco. */
+export function vizinhas(g, x, z, raio, fn, fnT) {
+  const c = (v) => Math.min(127, Math.max(0, Math.floor(v / 8))), i0 = c(x - raio), i1 = c(x + raio), j0 = c(z - raio), j1 = c(z + raio), s = g.segs, t = g.troncos;
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+    const q = j * 128 + i;
+    for (let p = g.conta[q]; p < g.conta[q + 1]; p++) { const o = g.lista[p] * 6; fn(s[o], s[o + 1], s[o + 2], s[o + 3], s[o + 4], s[o + 5]); }
+    for (let p = g.tconta[q]; p < g.tconta[q + 1]; p++) { const o = g.tlista[p] * 3; fnT(t[o], t[o + 1], t[o + 2]); }
+  }
+}
