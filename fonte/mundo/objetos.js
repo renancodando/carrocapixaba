@@ -165,7 +165,7 @@ export default class Objetos {
       desenhar(fios, 0, 22, (b.fios.length / 6) * 4);
     }
     if (this.acesas > 0.01) {
-      p = this.p.lume.usar().v4('uForca', 2600 * this.acesas, 1 / pixel, 30, 5000);
+      p = this.p.lume.usar().v4('uForca', 2600 * this.acesas, 1 / pixel, 9, 5000);
       gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE);
       for (const g of this.blocos.values()) if (g.lumes && ve(g.b)) { p.v3('uBloco', g.b.ox - cam.pos[0], -cam.pos[1], g.b.oz - cam.pos[2]); desenhar(g.lumes, 0, g.nl); }
       gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);

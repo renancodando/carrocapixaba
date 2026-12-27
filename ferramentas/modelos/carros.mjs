@@ -139,21 +139,45 @@ function oclusao(m, solidos, rnd, raios = 28, alc = 1.1) {
     }
     return 0;
   };
-  const cache = new Map(), n = m.cl.length, ao = new Float32Array(n);
-  for (let i = 0; i < n; i++) {
-    const P = m.pos.slice(i * 3, i * 3 + 3), N = m.nor.slice(i * 3, i * 3 + 3), k = `${P.map((v) => Math.round(v * 50))}|${N.map((v) => Math.round(v * 2))}`;
-    if (cache.has(k)) { ao[i] = cache.get(k); continue; }
+  const n = m.cl.length, ao = new Float32Array(n);
+  const aberto = (P, N, qtd) => {
     let s = 0;
     const o = P.map((v, e) => v + N[e] * 0.006);
-    for (let r = 0; r < raios; r++) {
+    for (let r = 0; r < qtd; r++) {
       let d = [rnd() * 2 - 1, rnd() * 2 - 1, rnd() * 2 - 1], l = Math.hypot(...d);
       while (l > 1 || l < 0.05) { d = [rnd() * 2 - 1, rnd() * 2 - 1, rnd() * 2 - 1]; l = Math.hypot(...d); }
       d = d.map((v, e) => v / l + N[e]);
       l = Math.hypot(...d) || 1;
       s += bate(o, d.map((v) => v / l));
     }
-    cache.set(k, (ao[i] = 1 - s / raios));
+    return 1 - s / qtd;
+  };
+  const vert = (i) => [m.pos.slice(i * 3, i * 3 + 3), m.nor.slice(i * 3, i * 3 + 3)];
+  // tem modelo com capô virado do avesso. cada painel vota pra que lado é fora
+  const pai = Int32Array.from({ length: n }, (_, i) => i), raiz = (i) => { while (pai[i] !== i) i = pai[i] = pai[pai[i]]; return i; };
+  for (let t = 0; t < m.idx.length; t += 3) { const a = raiz(m.idx[t]); pai[raiz(m.idx[t + 1])] = a; pai[raiz(m.idx[t + 2])] = a; }
+  const membros = new Map();
+  for (let i = 0; i < n; i++) { const r = raiz(i); let l = membros.get(r); if (!l) membros.set(r, (l = [])); l.push(i); }
+  let virados = 0;
+  for (const l of membros.values()) {
+    let voto = 0;
+    const passo = Math.max(1, Math.floor(l.length / 60));
+    for (let k = 0; k < l.length; k += passo) { const [P, N] = vert(l[k]); voto += aberto(P, N, 8) - aberto(P, N.map((v) => -v), 8); }
+    if (voto < 0) { virados += l.length; for (const i of l) for (let e = 0; e < 3; e++) m.nor[i * 3 + e] *= -1; }
   }
+  const cache = new Map();
+  for (let i = 0; i < n; i++) {
+    const [P, N] = vert(i), k = `${P.map((v) => Math.round(v * 50))}|${N.map((v) => Math.round(v * 2))}`;
+    if (!cache.has(k)) cache.set(k, aberto(P, N, raios));
+    ao[i] = cache.get(k);
+  }
+  // 40 raios ainda granulam. duas passadas de vizinhança resolvem
+  for (let v = 0; v < 2; v++) {
+    const s = new Float32Array(n), q = new Uint16Array(n);
+    for (let t = 0; t < m.idx.length; t += 3) for (let a = 0; a < 3; a++) for (let b = 1; b < 3; b++) { const i = m.idx[t + a]; s[i] += ao[m.idx[t + ((a + b) % 3)]]; q[i]++; }
+    for (let i = 0; i < n; i++) if (q[i]) ao[i] = ao[i] * 0.45 + (s[i] / q[i]) * 0.55;
+  }
+  ao.virados = virados / n;
   return ao;
 }
 
@@ -279,7 +303,7 @@ for (const id of ids) {
   }
   const espelha = (m, s) => (s > 0 ? m : { pos: m.pos.map((v, k) => (k % 3 === 1 ? v : -v)), idx: m.idx });
   const solidos = [{ pos: corpo.pos, idx: reduzir(corpo, 9000, [C.vidro]) }, ...rodas.map((r, k) => { const e = espelha({ pos: roda.pos, idx: [...reduzir(roda, 700, [])] }, k % 2 ? -1 : 1); return { ...e, d: r.c }; })];
-  const aoC = rapido ? new Float32Array(corpo.cl.length).fill(1) : oclusao(corpo, solidos, rnd, cfg.transito ? 18 : 26);
+  const aoC = rapido ? new Float32Array(corpo.cl.length).fill(1) : oclusao(corpo, solidos, rnd, 40);
   const aoR = rapido ? new Float32Array(roda.cl.length).fill(1) : oclusao(roda, [{ pos: roda.pos, idx: [...reduzir(roda, 2500, [])] }], rnd, 20, 0.35);
   const esq = id === 'busao' ? 2 : 1, cheio = { m: corpo, ao: aoC }, aro = { m: roda, ao: aoR };
   const solto = (nc, nr) => [serializar([{ ...cheio, idx: reduzir(corpo, nc, []) }], esq), serializar([{ ...aro, idx: reduzir(roda, nr, []) }])];
@@ -295,7 +319,7 @@ for (const id of ids) {
   const grava = (arq, it) => { const f = path.join(tmp, 'x.bin'); empacotar(f, { meta: Buffer.from(JSON.stringify(meta)), ...it }); fs.writeFileSync(path.join(dest, arq), zlib.gzipSync(fs.readFileSync(f), { level: 9 })); return fs.statSync(path.join(dest, arq)).size >> 10; };
   const pega = (ns) => Object.fromEntries(ns.flatMap((n) => [[`${n}v`, malhas[n].v], [`${n}i`, malhas[n].i]]));
   const k0 = grava(`${id}.bin`, pega(['c0', 'r0'])), k1 = grava(`${id}_rua.bin`, pega(['c1', 'r1', 'c2', 'c3']));
-  console.log(id.padEnd(9), `${cfg.compr}×${(meiaL * 2).toFixed(2)}×${alt.toFixed(2)}`, 'rodas', rodas.map((r) => `${r.c.map((v) => v.toFixed(2))}|r${r.r.toFixed(3)}`).join(' '), 'tris', Object.values(malhas).map((m) => (m.cab[1] / 3) | 0).join(' '), `${k0}/${k1} KB`, 'farol', meta.farol, 'lant', meta.lanterna, 'classes', JSON.stringify(conta), `${((performance.now() - t0) / 1000).toFixed(1)}s`);
+  console.log(id.padEnd(9), `${cfg.compr}×${(meiaL * 2).toFixed(2)}×${alt.toFixed(2)}`, 'rodas', rodas.map((r) => `${r.c.map((v) => v.toFixed(2))}|r${r.r.toFixed(3)}`).join(' '), 'tris', Object.values(malhas).map((m) => (m.cab[1] / 3) | 0).join(' '), `${k0}/${k1} KB`, 'farol', meta.farol, 'lant', meta.lanterna, 'classes', JSON.stringify(conta), `virados ${((aoC.virados ?? 0) * 100).toFixed(0)}%`, `${((performance.now() - t0) / 1000).toFixed(1)}s`);
 }
 fs.rmSync(tmp, { recursive: true });
 // RNCWEB

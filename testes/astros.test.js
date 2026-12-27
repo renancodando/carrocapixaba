@@ -39,3 +39,13 @@ test('nascer e pôr do sol em Vitória', () => {
   assert.ok(Math.abs(A.SearchRiseSet('Sun', obs, -1, ini, 1).date - r.poe) < 120000);
 });
 // RNCWEB
+
+test('UTM vai e volta com menos de 1 mm', async () => {
+  const { paraGeo, deGeo } = await import('../fonte/base/geo.js');
+  // Praia da Costa e Itaúnas, conferidos no conversor do IBGE
+  for (const [e, n] of [[366072, 7750538], [320768, 7694955], [426072, 7963204]]) {
+    const [x, z] = [e - 360000, 7750000 - n], [la, lo] = paraGeo(x, z), [x2, z2] = deGeo(la, lo);
+    assert.ok(Math.hypot(x - x2, z - z2) < 1e-3, `erro ${Math.hypot(x - x2, z - z2)}`);
+    assert.ok(la < -18 && la > -21.5 && lo < -39 && lo > -41.5);
+  }
+});

@@ -1,0 +1,110 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Carro, PASSO } from '../fonte/fisica/carro.js';
+import { paredes, lataria, carros } from '../fonte/fisica/batida.js';
+import { CARROS, fichaDe } from '../fonte/carros/catalogo.js';
+import { metaDe, pista } from './ajuda.js';
+
+const criar = (id) => { const k = id.replace(/T$/, ''), c = new Carro(fichaDe(k), metaDe(k)); c.por(0, 0, 0, [0, 0, 0, 1]); return c; };
+const rodar = (c, m, t, fn, ar) => { for (let i = 0, n = Math.round(t / PASSO); i < n; i++) { fn?.(c, i * PASSO); c.passo(PASSO, m, ar); } };
+const kmh = (c) => c.vlong * 3.6;
+// RNCWEB: valores de revista de carro, com folga. [0-100 min, máx], [final min, máx], frenagem 100-0 máx (m), g lateral mín
+const REVISTA = { besouro: [12, 24, 118, 156, 60, 0.7], mare: [9.5, 16, 145, 180, 56, 0.75], itaunas: [8, 13, 150, 195, 60, 0.7], firma: [5.8, 9.5, 165, 210, 52, 0.8], canela: [4.6, 7.6, 215, 265, 54, 0.8], moreno: [4.8, 7, 235, 285, 44, 0.95], agha: [2.4, 3.8, 300, 350, 38, 1], colibri: [2.3, 4, 360, 430, 36, 1.02] };
+
+for (const [id, [a0, a1, v0, v1, fr, gl]] of Object.entries(REVISTA)) {
+  test(`${id}: anda, freia e faz curva como carro de verdade`, () => {
+    const m = pista(), c = criar(id);
+    rodar(c, m, 1);
+    assert.ok(c.vel < 0.05, `parado devia ficar parado, tá a ${c.vel.toFixed(3)} m/s`);
+    let t100 = 0;
+    rodar(c, m, 32, (k, t) => { k.cmd.acel = 1; if (!t100 && kmh(k) >= 100) t100 = t; });
+    assert.ok(t100 > a0 && t100 < a1, `0-100 em ${t100.toFixed(2)} s`);
+    rodar(c, m, 50, (k) => { k.cmd.acel = 1; });
+    const vf = kmh(c);
+    assert.ok(vf > v0 && vf < v1, `final ${vf.toFixed(0)} km/h`);
+    const d = criar(id);
+    d.por(0, 0, 0, [0, 0, 0, 1], 100 / 3.6);
+    rodar(d, m, 0.3);
+    const z0 = d.p[2], vi = d.vlong;
+    rodar(d, m, 7, (k) => { k.cmd.freio = 1; k.cmd.re = false; });
+    const dist = (d.p[2] - z0) * (100 / 3.6 / vi) ** 2;
+    assert.ok(d.vel < 0.3 && dist < fr, `100-0 em ${dist.toFixed(1)} m, sobrou ${d.vel.toFixed(2)} m/s`);
+    const e = criar(id);
+    e.por(0, 0, 0, [0, 0, 0, 1], 18);
+    let g = 0, n = 0;
+    rodar(e, m, 9, (k, t) => { k.cmd.est = Math.min(1, t); k.cmd.acel = k.vlong < 18 ? 0.55 : 0; if (t > 4) { g += Math.abs(k.wy * k.vlong) / 9.81; n++; } });
+    g /= n;
+    assert.ok(g > gl && g < gl + 0.75, `curva de ${g.toFixed(2)} g`);
+    assert.ok(e.Y[1] > 0.95, 'capotou em pista plana');
+  });
+}
+
+test('freio de mão segura na ladeira de 18%', () => {
+  const m = pista({ altura: (x, z) => z * 0.18 });
+  for (const id of ['mare', 'busao']) {
+    const c = new Carro(fichaDe(id), metaDe(id)), a = Math.atan(0.18);
+    c.por(0, 0, 0, [-Math.sin(a / 2), 0, 0, Math.cos(a / 2)]);
+    c.cmd.mao = 1; c.cmd.freio = 1;
+    rodar(c, m, 1);
+    const z = c.p[2];
+    rodar(c, m, 5);
+    assert.ok(Math.abs(c.p[2] - z) < 0.05, `${id} desceu ${(c.p[2] - z).toFixed(3)} m`);
+  }
+});
+
+test('sobe a guia de 15 cm sem decolar nem travar', () => {
+  const m = pista({ altura: (x, z) => (z > 12 ? 0.15 : 0) });
+  for (const v of [4, 12, 25]) {
+    const c = criar('moreno');
+    c.por(0, 0, 0, [0, 0, 0, 1], v);
+    let alto = 0;
+    rodar(c, m, 4.5, (k) => { k.cmd.acel = 0.3; alto = Math.max(alto, k.origem()[1]); });
+    assert.ok(c.p[2] > 14, `travou na guia a ${v} m/s`);
+    assert.ok(alto < 0.42, `voou ${alto.toFixed(2)} m a ${v} m/s`);
+    assert.ok(Math.abs(c.origem()[1] - 0.15) < 0.03, 'não assentou em cima da calçada');
+  }
+});
+
+test('muro para o carro e raspão deixa seguir', () => {
+  const segs = Array.from({ length: 40 }, (_, i) => [-60 + i * 5, 30, -55 + i * 5, 30, -1, 3]), m = pista({ segs });
+  const passo = (c, t) => { for (let i = 0; i < t / PASSO; i++) { c.passo(PASSO, m); paredes(c, m); lataria(c, m); } };
+  const c = criar('canela');
+  c.por(0, 0, 0, [0, 0, 0, 1], 28);
+  passo(c, 3);
+  assert.ok(c.p[2] < 30 && c.vel < 6, `atravessou ou quicou: z ${c.p[2].toFixed(1)} v ${c.vel.toFixed(1)}`);
+  const d = criar('canela'), a = 1.35;
+  d.por(-40, 0, 20, [0, Math.sin(a / 2), 0, Math.cos(a / 2)], 25);
+  passo(d, 2.4);
+  assert.ok(d.p[2] < 30 && d.vel > 9 && d.Y[1] > 0.9, `raspão virou acidente: z ${d.p[2].toFixed(1)} v ${d.vel.toFixed(1)}`);
+});
+
+test('batida entre carros conserva o momento e não cria energia', () => {
+  const a = criar('milzinhoT'), b = criar('itaunas');
+  a.por(0, 0, 0, [0, 0, 0, 1], 22);
+  b.por(0.4, 0, 9, [0, 1, 0, 0], 14);
+  const pz = () => a.m * a.v[2] + b.m * b.v[2], en = () => a.m * a.vel ** 2 + b.m * b.vel ** 2, m = pista();
+  let antes = 0, dps = 0, e0 = 0, e1 = 0;
+  for (let i = 0; i < 1.2 / PASSO; i++) {
+    a.passo(PASSO, m); b.passo(PASSO, m);
+    const p0 = pz(), k0 = en(), f = carros(a, b);
+    if (f > 5) { antes = p0; dps = pz(); e0 = k0; a.vel = Math.hypot(...a.v); b.vel = Math.hypot(...b.v); e1 = en(); }
+  }
+  assert.ok(antes && Math.abs(antes - dps) < 1, `momento foi de ${antes.toFixed(0)} pra ${dps.toFixed(0)}`);
+  assert.ok(e1 < e0, 'batida criou energia');
+  assert.ok(Math.abs(a.p[2] - b.p[2]) > 2.5, 'um carro entrou no outro');
+});
+
+test('capotado escorrega no teto e para', () => {
+  const c = criar('besouro'), m = pista();
+  c.por(0, 1.9, 0, [0, 0, 1, 0]);
+  c.v = [0, 0, 12];
+  for (let i = 0; i < 6 / PASSO; i++) { c.passo(PASSO, m); lataria(c, m); }
+  assert.ok(c.vel < 0.4 && c.p[1] > 0.1 && c.p[1] < 1.4, `v ${c.vel.toFixed(2)} y ${c.p[1].toFixed(2)}`);
+  assert.ok(c.tombado > 1);
+});
+
+test('chuva alonga a freada e poça a 130 km/h tira a direção', () => {
+  const freada = (ar, v) => { const c = criar('moreno'); c.por(0, 0, 0, [0, 0, 0, 1], v); rodar(c, pista(), 9, (k) => { k.cmd.freio = 1; }, ar); return c.p[2]; };
+  const seco = freada({ molhado: 0 }, 28), molhado = freada({ molhado: 1 }, 28);
+  assert.ok(molhado > seco * 1.2 && molhado < seco * 1.8, `${seco.toFixed(0)} m seco, ${molhado.toFixed(0)} m molhado`);
+});

@@ -127,8 +127,8 @@ export class Ceu {
     this.astro = { dir, el, fora, direta: fora.map((c, i) => c * T[i] * some), nuvem: fora.map((c, i) => c * Tn[i] * someN) };
     this.outro = noite ? { dir: sol.dir, fora: SOL_FORA } : { dir: lua.dir, fora: sol.el < 3 ? [forcaLua * 0.86, forcaLua * 0.94, forcaLua] : [0, 0, 0] };
     const escuro = suavizar(2, -8, sol.el);
-    this.clarao = [1, 0.74, 0.5].map((c) => c * 1.6e-6 * cidade * escuro * (1 + 2.5 * this.nuv.real));
-    this.brilhoNoite = 7e-8 * escuro;
+    this.clarao = [1, 0.74, 0.5].map((c) => c * (4e-7 + 1.7e-5 * cidade) * escuro * (1 + 1.6 * this.nuv.real));
+    this.brilhoNoite = 5.5e-7 * escuro;
   }
 
   /** Fotômetro: luz no plano do chão + pra onde a câmera aponta. Mirar no sol fecha o diafragma, igual câmera de verdade. */
@@ -410,7 +410,7 @@ export class Ceu {
     const bl = Math.min(0.25 * e, misturar(0.55, 2.6, noite)) * suavizar(-0.6, 0.4, A.lua.el);
     p.v4('uLua', ...A.lua.dir, (A.lua.raio * Math.PI) / 180).v4('uLuaCor', ...Tl.map((t) => t * bl * 1.5), 0).v3('uLuaCima', ...A.polo).tex('tLua', this.luaTex);
     p.v3('uLuaLuz', ...A.sol.dir);
-    const vl = this.brilhoNoite * e * 420 * (1 - 0.93 * est.cidade) * (1 - 0.8 * A.lua.iluminada * suavizar(0, 20, A.lua.el));
+    const vl = this.brilhoNoite * e * 54 * (1 - 0.93 * est.cidade) * (1 - 0.8 * A.lua.iluminada * suavizar(0, 20, A.lua.el));
     p.f('uViaLactea', vl > 1e-4 ? vl : 0);
     p.m3('uGalaxia', galaxia(A.estrelas));
     telaCheia();

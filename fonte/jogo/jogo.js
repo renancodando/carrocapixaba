@@ -1,0 +1,262 @@
+// O maestro. Junta mundo, céu, física, carros e o modo que tiver rolando. RNCWEB
+import { Renderizador } from '../motor/renderizador.js';
+import { NIVEIS, sugerirNivel } from '../motor/qualidade.js';
+import { compilarTudo } from '../motor/gl.js';
+import { Ceu } from '../ceu/ceu.js';
+import { Mundo } from '../mundo/mundo.js';
+import { Rede } from '../mundo/rede.js';
+import Vegetacao from '../mundo/vegetacao.js';
+import Mar from '../mundo/mar.js';
+import Grama from '../mundo/grama.js';
+import Objetos from '../mundo/objetos.js';
+import Efeitos from '../mundo/efeitos.js';
+import Carros, { deitar } from '../carros/desenhista.js';
+import { Boneco } from '../carros/boneco.js';
+import { CARROS, fichaDe } from '../carros/catalogo.js';
+import { Carro, PASSO } from '../fisica/carro.js';
+import { paredes, lataria, carros as baterCarros } from '../fisica/batida.js';
+import { qGirar, saturar, limitar } from '../base/matematica.js';
+import { deUtm } from '../base/geo.js';
+import { Ambiente } from './ambiente.js';
+import { CameraJogo } from './camera.js';
+import { Transito } from './transito.js';
+import { INICIO } from './lugares.js';
+
+const espera = (ms) => new Promise((r) => setTimeout(r, ms));
+
+export class Jogo {
+  constructor(tela, progresso, comandos) {
+    Object.assign(this, { tela, progresso, comandos, estado: 'abrindo', modo: null, outros: [], ouvintes: {} });
+    this.rend = new Renderizador(tela);
+    this.definirNivel(progresso.ajustes.nivel);
+    this.vaga = 0;
+    this.quadros = 0;
+    tela.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.avisar('perdeu'); });
+    addEventListener('resize', () => this.rend.redimensionar());
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.avisar('escondeu'); this.ultimo = null; });
+  }
+
+  em(nome, fn) { (this.ouvintes[nome] ??= []).push(fn); }
+  avisar(nome, dado) { for (const f of this.ouvintes[nome] ?? []) f(dado); }
+
+  definirNivel(n) {
+    this.nomeNivel = n && n !== 'auto' ? n : sugerirNivel();
+    this.nivel = { ...NIVEIS[this.nomeNivel] };
+    if (this.progresso.ajustes.borrao === false) this.nivel.borrao = 0;
+    this.rend.configurar(this.nivel);
+  }
+
+  async iniciar(andar) {
+    const [x, z] = deUtm(...INICIO.utm), base = '';
+    this.ceu = new Ceu(this.nivel);
+    this.mundo = new Mundo(this.nivel);
+    this.mundo.lamina = () => 0.5 + this.amb.clima.poca * 3.2;
+    this.rede = new Rede(this.mundo);
+    this.amb = new Ambiente(x, z);
+    this.camera = new CameraJogo(this.rend.cam, this.mundo);
+    const [veg, mar, grama, objetos, efeitos, carros] = [Vegetacao, Mar, Grama, Objetos, Efeitos, Carros].map((C) => new C(this.mundo, this.nivel, this.rend));
+    Object.assign(this, { objetos, efeitos, carros });
+    carros.ceu = this.ceu;
+    this.mundo.camadas = [veg, mar, ...(this.nivel.grama ? [grama] : []), objetos, efeitos, carros];
+    this.mundo.ouvintes = [this.rede, ...this.mundo.camadas];
+    this.transito = new Transito(this);
+    andar(0.04, 'Ligando a chave');
+    await this.ceu.carregar();
+    await compilarTudo((f) => andar(0.05 + 0.3 * f, 'Aquecendo a placa de vídeo'));
+    await this.mundo.iniciar(base);
+    andar(0.4, 'Pintando o asfalto');
+    await Promise.all(this.mundo.camadas.map((c) => c.carregar?.(base)));
+    await compilarTudo();
+    andar(0.52, 'Estacionando os carros');
+    this.rend.redimensionar();
+    await this.escalar(this.progresso.carro);
+    await this.levar(x, z, INICIO.giro, (f) => andar(0.58 + 0.3 * f, 'Montando Vila Velha'));
+    andar(0.9, 'Olhando o céu lá fora');
+    this.amb.quadro(0.016, this.rend.cam.pos, this.mundo, [0, 0, -1]);
+    await Promise.race([espera(2500), this.amb.clima.buscar(...this.amb.geo)]).catch(() => {});
+    this.rend.cam.frente = [0, 0.05, -1];
+    await this.ceu.aquecer(this.rend.quadro, this.amb.quadro(0.016, this.rend.cam.pos, this.mundo, this.rend.cam.frente));
+    andar(1, 'Pronto');
+    this.estado = 'menu';
+    requestAnimationFrame((t) => this.laco(t));
+  }
+
+  /* ---------- quem tá na pista ---------- */
+  criar(id, visual = {}, extra = {}) {
+    const meta = this.carros.garagem.pega(id).meta, c = Object.assign(new Carro(fichaDe(id), meta), extra), b = new Boneco(c, id, visual);
+    c.boneco = b;
+    return c;
+  }
+
+  /** Troca o carro do jogador. */
+  async escalar(id, cor) {
+    await this.carros.garagem.completo(id);
+    const g = this.progresso.garagem(id), k = CARROS[id].cores[cor ?? g.cor] ?? CARROS[id].cores[0], antes = this.jogador;
+    const c = this.criar(id, { cor: k[1], cor2: k[2], chapa: 0, taa: 1 });
+    c.boneco.heroi = true;
+    Object.assign(c.ajudas, this.progresso.ajudas());
+    this.id = id;
+    this.jogador = c;
+    this.carros.heroi = c.boneco;
+    this.carros.chapas.trocar(this.progresso.placa);
+    if (antes) { const o = antes.origem(); this.pousar(c, o[0], o[2], Math.atan2(antes.Z[0], antes.Z[2]), 0, o[1] + 2); }
+    this.avisar('carro', c);
+    return c;
+  }
+
+  pintar(cor) { const k = CARROS[this.id].cores[cor]; if (k) this.jogador.boneco.tinta = new Boneco(this.jogador, this.id, { cor: k[1], cor2: k[2] }).tinta; }
+
+  pousar(c, x, z, giro, v = 0, teto = 1e4) {
+    const s = {};
+    this.mundo.chao(x, z, teto, s);
+    c.por(x, (s.y ?? 0) + 0.01, z, deitar(giro, s.nx ?? 0, s.ny ?? 1, s.nz ?? 0), v);
+    c.boneco?.guardar();
+    if (c.boneco) c.boneco.antes = null;
+  }
+
+  /** Viagem: carrega o lugar e larga o carro na rua mais perto. */
+  async levar(x, z, giro = 0, andar) {
+    const cam = this.rend.cam;
+    cam.pos = [x, 60, z];
+    this.mundo.vel = null;
+    this.outros.length = 0;
+    this.transito.limpar();
+    await this.mundo.encher(cam, this.nivel.raio > 2 ? 900 : 700, andar);
+    const r = this.rede.renascer(x, z, giro);
+    this.pousar(this.jogador, r?.x ?? x, r?.z ?? z, r?.giro ?? giro, 0, r && !Number.isNaN(r.y) ? r.y + 2 : 1e4);
+    this.camera.y = null;
+    cam.posAnt = null;
+    this.efeitos.limpar();
+  }
+
+  /** Capotou, caiu no mar, entalou na pedra: volta pra rua mais perto. */
+  voltar(recuo = 6) {
+    const c = this.jogador, o = c.origem(), g = Math.atan2(c.Z[0], c.Z[2]), r = this.modo?.renascer?.() ?? this.rede.renascer(o[0], o[2], g, { recuo });
+    if (!r) return;
+    const km = c.km;
+    this.pousar(c, r.x, r.z, r.giro, r.v0 ?? 0, Number.isNaN(r.y ?? NaN) ? 1e4 : r.y + 2);
+    c.km = km;
+    this.camera.y = null;
+    this.avisar('voltou');
+  }
+
+  /* ---------- modos ---------- */
+  comecar(modo) {
+    this.modo?.fim?.();
+    this.modo = modo;
+    this.estado = 'dirigindo';
+    this.comandos.soltar();
+    this.comandos.ativo = true;
+    this.camera.y = null;
+    this.acc = 0;
+    modo?.comecar?.();
+    this.avisar('modo', modo);
+  }
+  pausar(sim = true) {
+    if (sim && this.estado === 'dirigindo') { this.estado = 'pausa'; this.avisar('pausa', true); } else if (!sim && this.estado === 'pausa') { this.estado = 'dirigindo'; this.ultimo = null; this.comandos.soltar(); this.avisar('pausa', false); }
+  }
+  aoMenu() {
+    this.modo?.fim?.();
+    this.modo = null;
+    this.outros.length = 0;
+    this.estado = 'menu';
+    this.comandos.ativo = false;
+    this.comandos.soltar();
+    const c = this.jogador;
+    Object.assign(c.cmd, { acel: 0, freio: 0, est: 0, mao: 1, nitro: 0 });
+    if (c.vel > 1 || c.Y[1] < 0.8) this.voltar(0);
+    this.avisar('modo', null);
+  }
+
+  /* ---------- laço ---------- */
+  laco(t) {
+    requestAnimationFrame((q) => this.laco(q));
+    if (this.ultimo == null) { this.ultimo = t; return; }
+    const ms = t - this.ultimo;
+    // limitador: 30 fps cravado gasta metade da bateria, tem gente que prefere
+    if (this.progresso.ajustes.fps === 30 && ms < 31) return;
+    this.ultimo = t;
+    const dt = limitar(ms / 1000, 0.001, 0.1);
+    if (document.hidden) return;
+    this.quadro(dt);
+    if (this.progresso.ajustes.dinamica !== false) { const e = this.rend.dinamica.medir(ms, dt); if (e) this.rend.redimensionar(); }
+  }
+
+  quadro(dt) {
+    const c = this.jogador, { rend, mundo, amb, comandos } = this, cam = rend.cam;
+    this.quadros++;
+    if (this.estado === 'dirigindo') {
+      comandos.quadro(dt, c);
+      this.atalhos();
+      this.modo?.antes?.(dt);
+      this.fisica(dt);
+      this.modo?.quadro?.(dt);
+      if (c.tombado > 2.2 || c.afogado > 3 || c.p[1] < amb.ar.mar - 25) this.voltar();
+    } else if (this.estado === 'menu') { c.cmd.mao = 1; c.cmd.acel = 0; this.fisica(Math.min(dt, 0.034)); }
+    const f = this.estado === 'pausa' ? 1 : this.acc / PASSO, est = amb.est, info = { acesas: amb.acesas ?? 0, tempo: est.tempo ?? 0, chuva: amb.clima.v.chuva };
+    if (this.estado !== 'pausa') {
+      c.boneco.atualizar(f, dt, info);
+      for (const o of this.outros) o.boneco.atualizar(f, dt, info);
+      this.transito.vestir(f, dt, info);
+    }
+    const pose = { pos: c.boneco.pos, q: c.boneco.q, compr: c.meta.compr, alt: c.meta.alt };
+    if (this.vitrine) this.camera.orbitar(pose, dt, this.vitrine); else if (this.filmar) this.filmar(dt, pose); else this.camera.seguir(pose, c, this.estado === 'pausa' ? 1e-3 : dt, { atras: comandos.atras, olhar: comandos.olhar });
+    c.boneco.oculto = !this.vitrine && !this.filmar && (this.camera.vista === 'parachoque');
+    mundo.vel = c.vel > 3 ? c.v : null;
+    const e = amb.quadro(dt, cam.pos, mundo, cam.frente);
+    this.carros.moveis = [...this.outros.map((o) => o.boneco), ...this.transito.visiveis];
+    mundo.quadro(cam, dt, this.estado === 'menu' ? 6 : 2.2);
+    for (const k of mundo.camadas) k.quadro?.(cam, dt, e, this.ceu);
+    rend.lente = saturar(amb.clima.v.chuva / 6) * (this.vitrine ? 0.3 : 1);
+    rend.preto = this.apagado ?? 0;
+    const L = c.boneco, F = qGirar(L.q, [0, -0.028, 1]), n = qGirar(L.q, [0, c.meta.farol?.[1] ?? 0.65, c.meta.compr / 2 + 0.05]);
+    const farol = { p: [L.pos[0] + n[0], L.pos[1] + n[1], L.pos[2] + n[2]], d: F, forca: 1.9 * L.farol * saturar(0.15 + (amb.acesas ?? 0)), alto: L.alto ? 1 : 0 };
+    rend.desenhar(this.ceu, e, { sombra: (a, b, r) => mundo.sombra(cam, a, b, r), opaco: (x) => { mundo.prepararVista(x); mundo.opaco(x); }, transparente: (x) => mundo.transparente(x) }, (u, ceu) => amb.uniformes(u, ceu, cam, mundo, farol), dt);
+    this.avisar('quadro', dt);
+  }
+
+  atalhos() {
+    const q = this.comandos;
+    if (q.pulso('pausa')) this.avisar('pedirPausa');
+    if (q.pulso('camera')) this.avisar('camera', this.camera.proxima());
+    if (q.pulso('volta')) this.voltar();
+    if (q.pulso('mapa')) this.avisar('mapa');
+    if (q.pulso('foto')) this.avisar('foto');
+    if (q.pulso('radio')) this.avisar('radio');
+    if (q.pulso('farol')) { const b = this.jogador.boneco; if (this.amb.acesas > 0.08) b.alto = !b.alto; else b.farolLigado = !b.farolLigado; }
+  }
+
+  /** Passo fixo de 240 Hz pro jogador e 120 Hz pro resto. */
+  fisica(dt) {
+    const c = this.jogador, { mundo, outros } = this, ar = this.amb.ar;
+    this.acc = Math.min((this.acc ?? 0) + dt, PASSO * 26);
+    this.meio ??= 0;
+    while (this.acc >= PASSO) {
+      this.acc -= PASSO;
+      c.boneco.guardar();
+      c.passo(PASSO, mundo, ar);
+      paredes(c, mundo);
+      lataria(c, mundo);
+      this.meio ^= 1;
+      if (this.meio) {
+        for (const o of outros) { o.boneco.guardar(); o.piloto?.(PASSO * 2, o); o.passo(PASSO * 2, mundo, ar); paredes(o, mundo); lataria(o, mundo); }
+        for (let i = 0; i < outros.length; i++) { baterCarros(c, outros[i]); for (let j = i + 1; j < outros.length; j++) baterCarros(outros[i], outros[j]); }
+        this.transito.passo(PASSO * 2);
+      }
+    }
+    this.colher(c, true);
+    for (const o of outros) this.colher(o, false);
+  }
+
+  /** Eventos que a física deixou no caminho: som, faísca, amassado, tremida. */
+  colher(c, eu) {
+    for (const e of c.eventos) {
+      if (e.t === 'batida') { c.boneco.amassar(e); this.efeitos.batida(e, c); if (eu) { this.camera.sacudir(e.f / 11); this.comandos.tremer(e.f / 9, e.f / 6, 120); } }
+      if (eu && e.t === 'fundo') this.camera.sacudir(e.f / 9);
+      e.carro = c;
+      this.avisar('evento', e);
+      if (eu) this.modo?.evento?.(e);
+    }
+    c.eventos.length = 0;
+  }
+}

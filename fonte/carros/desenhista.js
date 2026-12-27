@@ -86,7 +86,7 @@ export default class Carros {
     if (d < 130 * this.k) this.sob.d.push(x, y - ar, z, Math.max(0, 1 - ar * 1.4), ...c.q, g.meta.larg / 2 - 0.12, g.meta.compr / 2 - 0.12);
     if (c.parado) return;
     const [lf, lb] = [c.luz[0] / 255, c.luz[1] / 255], F = qGirar(c.q, [0, 0, 1]);
-    if (lf > 0.4 && !c.heroi && d < 170 * this.k && this.est.acesas > 0.05) { const n = qGirar(c.q, [0, 0, g.meta.compr / 2]); this.facho.d.push(x + n[0], y + n[1], z + n[2], Math.atan2(F[0], F[2]), ...(c.pista ?? [0, 0, 0, 0]), 5200 * lf * this.est.acesas); }
+    if (lf > 0.4 && !c.heroi && d < 170 * this.k && this.est.acesas > 0.05) { const n = qGirar(c.q, [0, 0, g.meta.compr / 2]); this.facho.d.push(x + n[0], y + n[1], z + n[2], Math.atan2(F[0], F[2]), ...(c.pista ?? [0, 0, 0, 0]), 34 * lf * this.est.acesas); }
     if (d > 22 && (lf > 0 || lb > 0)) {
       const s = -(F[0] * x + F[1] * y + F[2] * z) / d, frente = s > 0, meta = g.meta, L = (frente ? meta.farol : meta.lanterna) ?? [meta.larg * 0.36, 0.7, frente ? meta.compr / 2 : -meta.compr / 2];
       const cd = frente ? lf * lf * 900 * Math.max(s, 0) ** 1.5 + lf * 14000 * Math.max(s, 0) ** 18 : (lf > 0 ? 9 : 0) + lb * 90 * -s;

@@ -111,7 +111,7 @@ export function plantar(b, vs, H, ocup, piso, baixo, malhaPostes, rua) {
   }
 
   /* semáforo e ponto de ônibus */
-  const t = b.s.ot, o = b.s.oxy;
+  const t = b.s.ot, o = b.s.oxy, esquinas = [];
   for (let k = 0; k < t.length; k++) {
     if (t[k] !== 1 && t[k] !== 3 && t[k] !== 5) continue;
     const x = o[k * 2] / 16, z = 1024 - o[k * 2 + 1] / 16;
@@ -124,10 +124,17 @@ export function plantar(b, vs, H, ocup, piso, baixo, malhaPostes, rua) {
     const s1 = t[k] === 1 ? (sm < melhor.L / 2 ? melhor.t0 + 0.8 : melhor.t1 - 0.8) : sm;
     emVia(melhor, s1, r);
     const sentido = t[k] === 1 ? (sm < melhor.L / 2 ? -1 : 1) : 1, px = -r.tz * sentido, pz = r.tx * sentido, xx = r.x + px * (melhor.meia + 0.55), zz = r.z + pz * (melhor.meia + 0.55);
-    saida.sinais.push(xx, H.em(xx, zz) + 0.13, zz, Math.atan2(-r.tx * sentido, -r.tz * sentido), t[k], melhor.a % 4096);
+    saida.sinais.push(xx, H.em(xx, zz) + 0.13, zz, Math.atan2(-r.tx * sentido, -r.tz * sentido), t[k], esquina(esquinas, xx, zz));
   }
   for (const p of malhaPostes) saida.troncos.push(p.x, p.z, 0.17);
   return Object.fromEntries(Object.entries(saida).map(([k, v]) => [k, Float32Array.from(v)]));
+}
+
+/** Sinais do msm cruzamento dividem o relógio, senão abre verde pros dois lados e vira notícia. */
+function esquina(l, x, z) {
+  let e = l.find((q) => Math.hypot(q[0] - x, q[1] - z) < 42);
+  if (!e) l.push((e = [x, z, semente2(Math.round(x), Math.round(z)) % 499]));
+  return e[2];
 }
 
 function temAreia(piso, x, z, r) {

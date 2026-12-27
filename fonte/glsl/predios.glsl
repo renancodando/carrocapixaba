@@ -134,7 +134,7 @@ void main() {
       // luz de casa acesa: cada um com sua lâmpada
       float hl = acaso(cel * 1.37 + s * .021 + floor(uJanela.z)), liga = loja > .5 ? step(hl, uJanela.y) : step(hl, uJanela.x) * step(float(k), 14.5);
       vec3 tom = hj.x < .45 ? vec3(1., .69, .4) : hj.x < .8 ? vec3(1., .86, .68) : vec3(.8, .92, 1.);
-      emite = tom * liga * vidro * uEmissao * (loja > .5 ? 190. : 55. * (.35 + hj.y)) * mix(1., dobra * .6, cort * abre) * (.55 + .45 * smoothstep(0., .7, f.y));
+      emite = tom * liga * vidro * uEmissao * (loja > .5 ? 78. : 30. * (.3 + hj.y)) * mix(1., dobra * .6, cort * abre) * (.55 + .45 * smoothstep(0., .7, f.y));
     }
     if (loja > .5 && vUV.y / pe < 1. && f.y > .86 && k != 0) { // letreiro
       float q = floor(g.x / 2.), h = acaso(vec2(q, s));
@@ -142,7 +142,7 @@ void main() {
       float id = floor(h * 31.99);
       vec4 pl = textureGrad(tPlacas, vec2(.5 + mod(id, 2.) * .25 + lu.x * .25, (floor(id / 2.) + lu.y) / 16.), dx * vec2(.125, -.446), dy * vec2(.125, -.446));
       m.cor = pl.rgb * pl.rgb; m.rug = .5; vidro = 0.; nd = vec2(0);
-      emite = m.cor * uEmissao * 130. * step(acaso(vec2(q, s + 2.)), uJanela.y) * uNoite;
+      emite = m.cor * uEmissao * 95. * step(acaso(vec2(q, s + 2.)), uJanela.y) * uNoite;
     }
     m.n = normalize(n + tan * nd.x + vec3(0, 1, 0) * nd.y);
     m.oc *= mix(1., .55 + .9 * b.b, step(float(1), float(k)) * step(b.b, .5));
