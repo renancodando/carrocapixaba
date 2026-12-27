@@ -44,7 +44,7 @@ export class Jogo {
   definirNivel(n) {
     this.nomeNivel = n && n !== 'auto' ? n : sugerirNivel();
     this.nivel = { ...NIVEIS[this.nomeNivel] };
-    if (this.progresso.ajustes.borrao === false) this.nivel.borrao = 0;
+    this.rend.obturador = this.progresso.ajustes.borrao === false ? 0 : 0.5;
     this.rend.configurar(this.nivel);
   }
 
@@ -194,7 +194,8 @@ export class Jogo {
     if (this.progresso.ajustes.fps === 30 && ms < 31) return;
     this.ultimo = t;
     const dt = limitar(ms / 1000, 0.001, 0.1);
-    if (document.hidden) return;
+    // mapa ou ajuste tampando tudo: pra que desenhar cidade que ninguém vê?
+    if (document.hidden || this.coberto) return;
     this.quadro(dt);
     if (this.progresso.ajustes.dinamica !== false) { const e = this.rend.dinamica.medir(ms, dt); if (e) this.rend.redimensionar(); }
   }

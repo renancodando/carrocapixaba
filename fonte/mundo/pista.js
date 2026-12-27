@@ -22,6 +22,20 @@ function cone() {
   for (let i = 0; i < f.length - 1; i++) if (cor[i]) p.tubo([[0, f[i][0], 0], [0, f[i + 1][0], 0]], [f[i][1], f[i + 1][1]], 12, 11, cor[i]);
   return p;
 }
+/** Concha de leque pros curiosos. Piúma não é a Cidade das Conchas à toa. */
+function concha() {
+  const p = new Peca(), N = 26, R = 5, ROSA = [0.86, 0.2, 0.34], CLARO = [0.86, 0.72, 0.68];
+  for (const lado of [1, -1]) {
+    let ant = null;
+    for (let i = 0; i <= N; i++) {
+      const t = i / N, g = (t - 0.5) * 2.55, nerv = Math.abs(Math.sin(t * Math.PI * 9)), l = [];
+      for (let k = 0; k <= R; k++) { const r = k / R, d = 0.07 + r * (0.43 + nerv * 0.03), z = lado * (Math.sin(Math.min(r * 1.25, 1) * Math.PI) * 0.13 + nerv * 0.018 * r + 0.004) * (1 - (t - 0.5) ** 2 * 1.6), c = nerv > 0.5 ? ROSA : CLARO; l.push(p.por([Math.sin(g) * d, Math.cos(g) * d + 0.62, z], [Math.sin(g) * (r - 0.4), Math.cos(g) * (r - 0.4), lado], 11, c.map((q) => q * (0.75 + 0.25 * r)))); }
+      if (ant) for (let k = 0; k < R; k++) p.quad(ant[k], ant[k + 1], l[k + 1], l[k]);
+      ant = l;
+    }
+  }
+  return p.caixa([0, 0.6, 0], [0.26, 0.09, 0.07], 11, CLARO);
+}
 /** Pórtico de treliça, igual palco de festa de verão. */
 function portico(larg) {
   const p = new Peca(), alt = 5.6, m = larg + 0.9, q = 0.16;
@@ -51,8 +65,9 @@ export default class Pista {
     gl.bufferData(gl.ARRAY_BUFFER, this.max * 4 * V, gl.DYNAMIC_DRAW);
     this.fita = criarMalha([{ buffer: this.buf, passo: V, campos: [[0, 3, gl.FLOAT, 0], [1, 4, gl.FLOAT, 12], [2, 1, gl.FLOAT, 28]] }], i);
     this.d = new Float32Array((this.max * 4 * V) / 4);
-    this.m = { setaE: this.malha(seta(1)), setaD: this.malha(seta(-1)), cone: this.malha(cone()) };
+    this.m = { setaE: this.malha(seta(1)), setaD: this.malha(seta(-1)), cone: this.malha(cone()), concha: this.malha(concha()) };
     this.soltos = [];
+    this.conchas = [];
     this.arcos = [];
     this.xadrez = [];
     this.am = new Map();
@@ -91,6 +106,7 @@ export default class Pista {
     this.arcos = [];
     this.xadrez = [];
     this.soltos = [];
+    this.conchas = lista.filter((e) => e.t === 'concha').map((e) => ({ ...e }));
     this.mundo.avulsos = [];
     for (const e of lista) {
       if (e.t === 'arco') {
@@ -98,7 +114,7 @@ export default class Pista {
         this.arcos.push({ ...e, m });
         for (const s of [1, -1]) this.mundo.avulsos.push([e.x + dz * s * (e.larg + 0.9), e.z - dx * s * (e.larg + 0.9), 0.3]);
         this.xadrez.push(e);
-      } else this.soltos.push({ m: e.t === 'cone' ? 'cone' : e.lado > 0 ? 'setaE' : 'setaD', x: e.x, y: e.y, z: e.z, q: qEixo([0, 1, 0], e.giro ?? 0), r: e.t === 'cone' ? 0.17 : 0.3, alt: e.t === 'cone' ? 0.74 : 1.6, v: null });
+      } else if (e.t !== 'concha') this.soltos.push({ m: e.t === 'cone' ? 'cone' : e.lado > 0 ? 'setaE' : 'setaD', x: e.x, y: e.y, z: e.z, q: qEixo([0, 1, 0], e.giro ?? 0), r: e.t === 'cone' ? 0.17 : 0.3, alt: e.t === 'cone' ? 0.74 : 1.6, v: null });
     }
     if (this.arcos.length) this.escrever();
     this.assentado = false;
@@ -167,7 +183,7 @@ export default class Pista {
     }
   }
 
-  quadro(cam) {
+  quadro(cam, dt, est) {
     const d = this.d, P = this.percurso;
     let n = 0;
     this.ancora ??= [cam.pos[0], 0, cam.pos[2]];
@@ -204,6 +220,11 @@ export default class Pista {
       if (!o.assente && !o.v) { if (!this.mundo.chao(o.x, o.z, o.y + 3, S)) continue; o.y = S.y; o.assente = true; }
       this.m[o.m].d.push(x, o.y - C[1], z, 0, ...o.q);
     }
+    for (const o of this.conchas) {
+      const x = o.x - C[0], z = o.z - C[2];
+      if (x * x + z * z > 90000 || (!o.assente && !(this.mundo.chao(o.x, o.z, 1e4, S) && (o.y = S.y, o.assente = true)))) continue;
+      this.m.concha.d.push(x, o.y + 0.25 + Math.sin(est.tempo * 1.7) * 0.08 - C[1], z, 0, ...qEixo([0, 1, 0], est.tempo * 1.4));
+    }
     for (const a of this.arcos) { a.m.d.length = 0; if (!a.assente && this.mundo.chao(a.x, a.z, a.y + 3, S)) { a.y = S.y; a.assente = true; } if (Math.hypot(a.x - C[0], a.z - C[2]) < 900) a.m.d.push(a.x - C[0], a.y - 0.05 - C[1], a.z - C[2], (a.linha + 1) * 100, ...qEixo([0, 1, 0], a.giro + Math.PI)); }
     for (const m of [...Object.values(this.m), ...this.arcos.map((a) => a.m)]) { m.qtd = m.d.length / 8; if (m.qtd) { gl.bindBuffer(gl.ARRAY_BUFFER, m.inst); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(m.d), gl.DYNAMIC_DRAW); } }
   }
@@ -211,7 +232,7 @@ export default class Pista {
   soltosEm(p) { for (const m of Object.values(this.m)) if (m.qtd) desenhar(m, 0, m.n, m.qtd); if (this.arcos.length) { if (this.tex && p.nome !== 'sombra') p.tex?.('tPlacas', this.tex); for (const a of this.arcos) if (a.m.qtd) desenhar(a.m, 0, a.m.n, a.m.qtd); } }
 
   sombra(cam, c) {
-    if (c > 1 || !(this.soltos.length + this.arcos.length)) return;
+    if (c > 1 || !(this.soltos.length + this.arcos.length + this.conchas.length)) return;
     gl.disable(gl.CULL_FACE);
     this.p.sombra.usar();
     for (const m of [...Object.values(this.m), ...this.arcos.map((a) => a.m)]) if (m.qtd) desenhar(m, 0, m.n, m.qtd);
@@ -219,7 +240,7 @@ export default class Pista {
   }
 
   opaco() {
-    if (!(this.soltos.length + this.arcos.length)) return;
+    if (!(this.soltos.length + this.arcos.length + this.conchas.length)) return;
     gl.disable(gl.CULL_FACE);
     this.soltosEm(this.p.solto.usar().f('uAcesas', 0));
     gl.enable(gl.CULL_FACE);

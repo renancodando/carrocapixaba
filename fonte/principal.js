@@ -1,10 +1,24 @@
-// Porta de entrada. RNCWEB
+// Porta de entrada. Só abre o jogo se o aparelho aguentar, senão explica o motivo em vez de tela preta.
+import './interface/estilo.css';
 import { Jogo } from './jogo/jogo.js';
 import { Progresso } from './jogo/progresso.js';
 import { Comandos } from './entrada/comandos.js';
+import { Interface } from './interface/interface.js';
+import { abertura } from './interface/telas.js';
 
-const progresso = new Progresso(), comandos = new Comandos(progresso.ajustes);
-const jogo = new Jogo(document.getElementById('tela'), progresso, comandos);
-window.fuga = jogo;
-await jogo.iniciar((f, t) => { document.title = `${Math.round(f * 100)}% ${t}`; });
-document.title = 'pronto';
+function falta() {
+  if (!document.createElement('canvas').getContext('webgl2')) return ['Seu navegador tá sem WebGL 2', 'Atualiza o navegador ou liga a aceleração de vídeo nas configurações dele.'];
+  if (typeof DecompressionStream === 'undefined') return ['Navegador antigo demais', 'Precisa de Chrome 80, Safari 16.4 ou Firefox 113 pra cima.'];
+  return null;
+}
+
+const nao = falta();
+if (nao) { const a = abertura(); document.getElementById('painel').append(a.raiz); a.erro(...nao); } else {
+  const progresso = new Progresso(), comandos = new Comandos(progresso.ajustes), jogo = new Jogo(document.getElementById('tela'), progresso, comandos), ui = new Interface(jogo, null);
+  window.fuga = jogo;
+  jogo.ui = ui;
+  addEventListener('pagehide', () => progresso.gravar());
+  ui.iniciar().catch((e) => { console.error(e); ui.ab.erro('Não deu pra abrir', navigator.onLine === false ? 'Vc tá sem internet. Na primeira vez o jogo precisa baixar o mapa.' : `Algo travou no caminho: ${e.message}`); });
+  if ('serviceWorker' in navigator && import.meta.env.PROD) navigator.serviceWorker.register('trabalhador.js').catch(() => {});
+}
+// RNCWEB

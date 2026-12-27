@@ -4,7 +4,7 @@ const fr = (forca, divisao, mao, disco) => ({ forca, divisao, mao, disco });
 
 export const CARROS = {
   besouro: {
-    nome: 'Besouro 1300', ano: 1974, classe: 'D', preco: 0, origem: 'Vila Velha', som: 'boxer',
+    nome: 'Besouro 1300', ano: 1974, classe: 'D', preco: 0, origem: 'Vila Velha', som: 'boxer', medido: [13.3, 153, 44],
     texto: 'Motor atrás, ar gelado de verdade e barulho de máquina de costura. O 1300 do emblema já virou 1600 faz tempo.',
     massa: 830, cg: 0.52, frente: 0.42, cv: 68,
     motor: { curva: [[600, 82], [1500, 108], [2600, 121], [3600, 118], [4600, 104], [5400, 80], [6200, 40]], forca: 121, lenta: 850, corte: 5600, inercia: 0.17, atrito: [9, 0.0042], cil: 4 },
@@ -16,7 +16,7 @@ export const CARROS = {
     cores: [['Azul calcinha', [66, 132, 168, 0], [236, 231, 214, 0]], ['Bege areia', [205, 184, 142, 0], [205, 184, 142, 0]], ['Vermelho kombi', [158, 34, 26, 0], [236, 231, 214, 0]], ['Verde guarapari', [70, 122, 92, 0], [236, 231, 214, 0]], ['Branco lótus', [234, 232, 222, 0], [234, 232, 222, 0]], ['Preto', [16, 17, 19, 0], [16, 17, 19, 0]]],
   },
   mare: {
-    nome: 'Maré 1.4 SL', ano: 1979, classe: 'D', preco: 9000, origem: 'Piúma', som: 'quatro',
+    nome: 'Maré 1.4 SL', ano: 1979, classe: 'D', preco: 9000, origem: 'Piúma', som: 'quatro', medido: [11.1, 169, 47],
     texto: 'Tração traseira, leve e sem juízo. Escorrega antes de vc pedir desculpa.',
     massa: 915, cg: 0.5, frente: 0.53, cv: 92,
     motor: { curva: [[700, 92], [1800, 118], [3200, 134], [4400, 133], [5600, 118], [6400, 92], [7200, 50]], forca: 134, lenta: 880, corte: 6700, inercia: 0.14, atrito: [9, 0.0044], cil: 4 },
@@ -28,7 +28,7 @@ export const CARROS = {
     cores: [['Amarelo ipê', [214, 154, 32, 0], [24, 25, 27, 0]], ['Laranja caqui', [196, 84, 26, 0], [24, 25, 27, 0]], ['Prata', [170, 173, 176, 235], [24, 25, 27, 0]], ['Azul anil', [28, 62, 118, 160], [24, 25, 27, 0]], ['Marrom café', [78, 46, 30, 120], [24, 25, 27, 0]], ['Branco', [234, 234, 230, 0], [24, 25, 27, 0]]],
   },
   itaunas: {
-    nome: 'Itaúnas 4x4', ano: 1991, classe: 'C', preco: 24000, origem: 'Conceição da Barra', som: 'seis',
+    nome: 'Itaúnas 4x4', ano: 1991, classe: 'C', preco: 24000, origem: 'Conceição da Barra', som: 'seis', medido: [9.3, 193, 45],
     texto: 'Feita pra duna, buzina de caminhão. Na areia ela passa rindo de quem baixou o carro.',
     massa: 1690, cg: 0.72, frente: 0.56, cv: 190,
     motor: { curva: [[650, 215], [1600, 292], [2600, 334], [3600, 328], [4600, 288], [5400, 220], [6000, 130]], forca: 334, lenta: 750, corte: 5500, inercia: 0.24, atrito: [16, 0.0062], cil: 6 },
@@ -40,7 +40,7 @@ export const CARROS = {
     cores: [['Vermelho duna', [166, 26, 20, 0], [30, 31, 33, 0]], ['Verde restinga', [48, 72, 44, 60], [30, 31, 33, 0]], ['Areia', [190, 170, 130, 0], [30, 31, 33, 0]], ['Branco serviço', [234, 234, 230, 0], [30, 31, 33, 0]], ['Azul petróleo', [16, 62, 78, 150], [30, 31, 33, 0]], ['Preto', [16, 17, 19, 30], [30, 31, 33, 0]]],
   },
   firma: {
-    nome: 'Milzinho da Firma', ano: 1996, classe: 'C', preco: 28000, origem: 'Todo lugar', som: 'quatro',
+    nome: 'Milzinho da Firma', ano: 1996, classe: 'C', preco: 28000, origem: 'Todo lugar', som: 'quatro', medido: [7.4, 209, 41],
     texto: 'Escada no teto, adesivo descolando e zero medo da morte. Ninguém sabe explicar como anda tanto.',
     massa: 835, cg: 0.53, frente: 0.62, cv: 158,
     motor: { curva: [[800, 112], [2000, 158], [3200, 186], [4600, 194], [5800, 182], [6800, 150], [7600, 80]], forca: 194, lenta: 900, corte: 7100, inercia: 0.11, atrito: [8, 0.004], cil: 4 },
@@ -52,7 +52,7 @@ export const CARROS = {
     cores: [['Branco frota', [236, 236, 232, 0], [30, 31, 33, 0]], ['Prata frota', [176, 179, 182, 235], [30, 31, 33, 0]], ['Vermelho telecom', [168, 30, 26, 0], [30, 31, 33, 0]], ['Amarelo obra', [220, 166, 28, 0], [30, 31, 33, 0]]],
   },
   canela: {
-    nome: 'Canela V8', ano: 1975, classe: 'B', preco: 52000, origem: 'Vitória', som: 'v8',
+    nome: 'Canela V8', ano: 1975, classe: 'B', preco: 52000, origem: 'Vitória', som: 'v8', medido: [5.8, 257, 38],
     texto: 'Cinco litros, quatro marchas e um plano só: fumaça. Freio é sugestão.',
     massa: 1390, cg: 0.5, frente: 0.55, cv: 335,
     motor: { curva: [[700, 330], [1800, 440], [3000, 502], [4000, 498], [5000, 452], [5800, 380], [6400, 260]], forca: 502, lenta: 780, corte: 6000, inercia: 0.27, atrito: [20, 0.0078], cil: 8 },
@@ -64,7 +64,7 @@ export const CARROS = {
     cores: [['Verde mata', [20, 62, 42, 150], [235, 233, 225, 0]], ['Preto', [14, 15, 17, 30], [190, 26, 22, 0]], ['Laranja fogo', [206, 76, 18, 0], [16, 17, 19, 0]], ['Azul litoral', [18, 66, 130, 160], [235, 233, 225, 0]], ['Branco', [234, 234, 230, 0], [22, 52, 110, 0]], ['Vinho', [92, 16, 24, 140], [205, 184, 142, 0]]],
   },
   moreno: {
-    nome: 'Moreno RS', ano: 2022, classe: 'B', preco: 68000, origem: 'Serra', som: 'turbo4',
+    nome: 'Moreno RS', ano: 2022, classe: 'B', preco: 68000, origem: 'Serra', som: 'turbo4', medido: [6.2, 267, 38],
     texto: 'Homenagem ao Morro do Moreno: compacto, íngreme e com vista pra todo mundo ficando pra trás.',
     massa: 1410, cg: 0.5, frente: 0.61, cv: 305,
     motor: { curva: [[800, 130], [1600, 190], [2600, 232], [4000, 238], [5400, 232], [6400, 204], [7100, 130]], forca: 238, lenta: 820, corte: 6800, inercia: 0.13, atrito: [11, 0.005], cil: 4, turbo: { ganho: 0.72, ini: 1500, faixa: 1500, atraso: 0.38 } },
@@ -76,7 +76,7 @@ export const CARROS = {
     cores: [['Azul moreno', [22, 92, 190, 190], [18, 18, 20, 0]], ['Cinza temporal', [96, 101, 106, 120], [18, 18, 20, 0]], ['Verde limão', [128, 190, 30, 60], [18, 18, 20, 0]], ['Laranja sol', [226, 92, 20, 130], [18, 18, 20, 0]], ['Branco pérola', [232, 234, 236, 80], [18, 18, 20, 0]], ['Vermelho', [182, 14, 20, 170], [18, 18, 20, 0]]],
   },
   agha: {
-    nome: 'Aghá GT', ano: 2026, classe: 'A', preco: 210000, origem: 'Piúma', som: 'v6',
+    nome: 'Aghá GT', ano: 2026, classe: 'A', preco: 210000, origem: 'Piúma', som: 'v6', medido: [2.9, 348, 32],
     texto: 'Nasceu olhando pro Monte Aghá. Híbrido, tração nas quatro e a delicadeza de uma avalanche.',
     massa: 1530, cg: 0.42, frente: 0.45, cv: 690,
     motor: { curva: [[900, 240], [2200, 330], [3600, 400], [5200, 420], [6600, 404], [7600, 350], [8400, 220]], forca: 420, lenta: 900, corte: 8000, inercia: 0.12, atrito: [15, 0.006], cil: 6, turbo: { ganho: 0.42, ini: 1700, faixa: 1900, atraso: 0.24 }, eletrico: [170, 4200] },
@@ -88,7 +88,7 @@ export const CARROS = {
     cores: [['Vermelho Aghá', [190, 14, 18, 200], [16, 17, 19, 30]], ['Prata lua', [186, 190, 196, 245], [16, 17, 19, 30]], ['Azul abissal', [10, 34, 92, 220], [16, 17, 19, 30]], ['Preto absoluto', [8, 9, 10, 40], [40, 42, 45, 200]], ['Amarelo areia', [226, 176, 40, 90], [16, 17, 19, 30]], ['Verde mar', [14, 104, 92, 220], [16, 17, 19, 30]]],
   },
   colibri: {
-    nome: 'Colibri R', ano: 2026, classe: 'S', preco: 640000, origem: 'Santa Teresa', som: 'v8bi',
+    nome: 'Colibri R', ano: 2026, classe: 'S', preco: 640000, origem: 'Santa Teresa', som: 'v8bi', medido: [3.7, 421, 33],
     texto: 'Pesa pouco, bate asa a 8 mil giros e some. O beija-flor mais caro do estado.',
     massa: 1370, cg: 0.36, frente: 0.44, cv: 1160,
     motor: { curva: [[1000, 330], [2600, 470], [4200, 590], [5800, 640], [7200, 628], [8200, 560], [8900, 360]], forca: 640, lenta: 950, corte: 8500, inercia: 0.13, atrito: [18, 0.0068], cil: 8, turbo: { ganho: 0.78, ini: 2300, faixa: 2300, atraso: 0.34 } },

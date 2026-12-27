@@ -92,7 +92,7 @@ export class Corrida {
   antes(dt) {
     if (this.espera > 0) { // vermelho, amarelo, verde. queimar a largada não rola: o carro fica preso no freio
       this.espera -= dt;
-      const s = this.espera > 2.7 ? 0 : this.espera > 0.9 ? 1 : this.espera > 0 ? 2 : 3;
+      const s = this.espera > 1.3 ? 0 : this.espera > 0 ? 1 : 2;
       if (s !== this.sinal) { this.sinal = s; this.jogo.avisar('sinal', s); }
       const c = this.jogo.jogador.cmd;
       c.mao = 1; c.freio = 1; c.re = false;

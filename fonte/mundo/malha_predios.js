@@ -44,7 +44,7 @@ export function malhaPredios(b, pr, gs, H, rua, vs = []) {
 
   const chao = (x, z) => b.s.piso[Math.min(127, Math.max(0, z >> 3)) * 128 + Math.min(127, Math.max(0, x >> 3))];
   const ordem = Array.from(pr.tipo, (_, i) => i);
-  const folga = folgaDaRua(vs);
+  const folga = folgaDaRua(vs), praia = faixaDeAreia(vs, chao, rua);
   const vol = ordem.map((i) => pr.alt[i]);
   ordem.sort((x, y) => vol[y] - vol[x]);
   for (const i of ordem) {
@@ -64,7 +64,7 @@ export function malhaPredios(b, pr, gs, H, rua, vs = []) {
     for (let k = 0; k < n && !invade; k++) { const j = (k + 1) % n, q = Math.ceil(Math.hypot(xs[j] - xs[k], zs[j] - zs[k]) / 2.5); for (let e = 0; e < q && !invade; e++) invade = folga(xs[k] + ((xs[j] - xs[k]) * e) / q, zs[k] + ((zs[j] - zs[k]) * e) / q) < -0.7; }
     if (invade) continue;
     area = Math.abs(area) / 2;
-    const quiosque = area < 280 && chao(cx, cz) === 1 && t !== 1;
+    const quiosque = t !== 1 && ((area < 280 && chao(cx, cz) === 1) || (area < 900 && praia(cx, cz)));
     if (quiosque) h = Math.min(h, 3.1);
     const zero = Math.min(med + 0.15, hi + 0.1), base = lo - 0.7, alto = zero + h, bruto = rnd();
     const tijolo = t === 0 && bruto > 0.95 && !quiosque, cor = (quiosque ? CASAS[2] : t === 1 || (t === 2 && h > 9) ? TORRES[(rnd() * TORRES.length) | 0] : tijolo ? [164, 96, 66] : CASAS[(rnd() * CASAS.length) | 0]).map((c) => Math.min(255, Math.round(c * (0.93 + rnd() * 0.1))));
@@ -127,7 +127,7 @@ export function malhaPredios(b, pr, gs, H, rua, vs = []) {
     caixote(x, z, 1, 0, R * 0.7, R * 0.7, y, y + pe, s, P.reboco, [150, 146, 140]);
   }
 
-  muros(gs, H, ocup, parede, plano, paredes, b, chao, folga);
+  muros(gs, H, ocup, parede, plano, paredes, b, chao, folga, praia);
   grupos[2].push([iniC, m.idx.length]);
   // miudeza por último: de longe eu simplesmente não desenho esse grupo
   const qual = new Uint8Array(m.idx.length / 3);
@@ -200,8 +200,23 @@ function folgaDaRua(vs) {
   };
 }
 
+/** Tá entre a avenida da orla e a areia? Ali só tem calçadão, coqueiro e quiosque, ninguém constrói sobrado. */
+function faixaDeAreia(vs, chao, rua) {
+  const g = new Map(), r = {}, C = 32;
+  for (const v of vs) if (v.classe <= 3 && !v.ponte) for (let q = 0; q < v.L; q += 9) { emVia(v, q, r); const k = Math.floor(r.x / C) * 4096 + Math.floor(r.z / C), l = g.get(k); if (l) l.push(r.x, r.z); else g.set(k, [r.x, r.z]); }
+  return (x, z) => {
+    let m = 46, dx = 0, dz = 0;
+    const a = Math.floor(x / C), b = Math.floor(z / C);
+    for (let i = a - 2; i <= a + 2; i++) for (let j = b - 2; j <= b + 2; j++) { const l = g.get(i * 4096 + j); if (l) for (let k = 0; k < l.length; k += 2) { const d = Math.hypot(l[k] - x, l[k + 1] - z); if (d < m) { m = d; dx = (x - l[k]) / d; dz = (z - l[k + 1]) / d; } } }
+    if (m >= 46 || m < 1) return false;
+    // anda de costas pra avenida: se bater em areia antes de outra rua, é orla
+    for (let d = 0; d <= 72; d += 6) { const px = x + dx * d, pz = z + dz * d; if (px < 0 || pz < 0 || px > 1023 || pz > 1023) return false; if (d && rua(px, pz)) return false; if (chao(px, pz) < 2) return true; }
+    return false;
+  };
+}
+
 /** Muro na testada dos lotes: rua brasileira sem muro fica com cara de subúrbio americano. */
-function muros(gs, H, ocup, parede, plano, paredes, b, chao, folga) {
+function muros(gs, H, ocup, parede, plano, paredes, b, chao, folga, praia) {
   const tem = (x, z) => x >= 0 && z >= 0 && x < 1024 && z < 1024 && ocup[(z >> 1) * 512 + (x >> 1)] > 0;
   for (let g = 0; g < gs.tipo.length; g++) {
     if (gs.tipo[g] !== 1) continue;
@@ -221,7 +236,7 @@ function muros(gs, H, ocup, parede, plano, paredes, b, chao, folga) {
       let dist = 99;
       for (let d = 0.6; d < 32; d += 1.5) if (tem(x + nx * d, z + nz * d)) { dist = d; break; }
       const jeito = rnd(), hM = 1.9 + rnd() * 0.9, sem = (rnd() * 65535) | 0;
-      const areia = chao(x + nx * 5, z + nz * 5) === 1 || chao(x + nx * 14, z + nz * 14) === 1;
+      const areia = chao(x + nx * 5, z + nz * 5) === 1 || chao(x + nx * 14, z + nz * 14) === 1 || praia(x + nx * 6, z + nz * 6);
       const poe = !areia && (dist > 1.8 && dist < 17 ? jeito < 0.86 : dist > 17 && dist < 32 && jeito < 0.3); // muro na praia não existe, é crime inclusive
       if (poe) {
         const cor = jeito < 0.3 ? [214, 206, 192] : jeito < 0.56 ? CASAS[(rnd() * CASAS.length) | 0] : jeito < 0.6 ? [170, 104, 74] : jeito < 0.75 ? [186, 182, 176] : [232, 230, 224], t = jeito > 0.76 ? P.grade : P.muro, passo = Math.min(3.2, lote);
