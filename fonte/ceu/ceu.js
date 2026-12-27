@@ -149,13 +149,14 @@ export class Ceu {
     return limitar((quer / Math.max(this.imagem * base, 1e-3)) ** misturar(0.3, 0.64, dia), 0.5, 2.7);
   }
 
-  exposicao(E, dt) {
+  exposicao(E, dt, pulou) {
     const l = Math.log10(Math.max(E, 1.6e-4));
     const pts = [[-3.8, 0.36], [-3, 0.68], [-2, 1.1], [-1, 1.5], [0, 2.05], [1.2, 2.35]];
     let k = pts[0][1];
     for (let i = 1; i < pts.length; i++) if (l > pts[i - 1][0]) k = misturar(pts[i - 1][1], pts[i][1], saturar((l - pts[i - 1][0]) / (pts[i][0] - pts[i - 1][0])));
     const base = (Math.PI / 10 ** l) * k, alvo = base * this.olho(base);
     this.expo = this.expo ? Math.exp(aproximar(Math.log(this.expo), Math.log(alvo), this.corre > 0 ? 9 : 0.9, dt)) : alvo;
+    if (pulou && alvo < this.expo) this.expo = alvo; // saiu da noite direto pro meio-dia: fecha o olho na hora, senão é meio segundo de tela branca
     this.corre = Math.max((this.corre ?? 0) - dt, 0);
   }
 
@@ -364,7 +365,6 @@ export class Ceu {
     const eraNoite = this.noite;
     this.atualizarNumeros(est, dt);
     this.lerSH(false);
-    this.exposicao(this.medir(est.poste, est.acesas, est.frente), dt);
     gl.disable(gl.BLEND);
     gl.disable(gl.DEPTH_TEST);
     // hora ou clima trocado no menu: refaz tudo agora. esperar o conta-gotas dava 20:30 com céu de tarde
@@ -372,6 +372,7 @@ export class Ceu {
     est.clima.pulo = false;
     // duas voltas de nuvem: a primeira não pode herdar a claridade antiga, a segunda já se ilumina com o céu novo
     if (pulou) Object.assign(this, { pressa: 2, fase: 'desenha', peso: 0, coluna: 0, corre: 1.6, chaoRad: null, ceuMedio: null });
+    this.exposicao(this.medir(est.poste, est.acesas, est.frente), dt, pulou);
     const virou = this.escolherEscala() || eraNoite !== this.noite || pulou;
     if (virou || !this.arFeito || Math.abs(this.ar[0] / this.arFeito[0] - 1) > 0.04 || Math.abs(this.ar[1] - this.arFeito[1]) > 0.02) {
       this.fazerAr();

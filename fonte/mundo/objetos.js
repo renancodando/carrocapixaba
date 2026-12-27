@@ -2,6 +2,7 @@
 import { gl, programa, criarMalha, desenhar, apagarMalha } from '../motor/gl.js';
 import { caixaVisivel } from '../base/matematica.js';
 import { Peca } from './peca.js';
+import { Solto, derrubar } from '../fisica/solto.js';
 
 const ZINCO = [0.42, 0.43, 0.44], CONCRETO = [0.36, 0.345, 0.32], PRETO = [0.02, 0.02, 0.022], BRANCO = [0.7, 0.7, 0.68];
 export const CICLO = 45;
@@ -44,19 +45,22 @@ function modelos() {
     sol.i.push(i[0], i[1], i[2]);
     sol.quad(i[2], i[1], i[3], i[4]);
   }
-  for (const [x, z] of [[-0.75, 0.55], [0.8, 0.6]]) { // cadeirinha de praia
-    sol.caixa([x, 0.3, z], [0.52, 0.03, 0.5], 4, [1, 1, 1]).caixa([x, 0.62, z - 0.34], [0.52, 0.62, 0.03], 4, [0, 0, 0]);
-    for (const [i, k] of [[-0.25, -0.25], [0.25, -0.25], [-0.25, 0.25], [0.25, 0.25]]) sol.caixa([x + i, 0.15, z + k], [0.025, 0.32, 0.025], 1, BRANCO);
-  }
-  return { metal, concreto, trafo, longe, sinal, onibus, radar, placa, sol };
+  const cadeira = new Peca().caixa([0, 0.3, 0], [0.52, 0.03, 0.5], 4, [1, 1, 1]).caixa([0, 0.62, -0.34], [0.52, 0.62, 0.03], 4, [0, 0, 0]);
+  for (const [i, k] of [[-0.25, -0.25], [0.25, -0.25], [-0.25, 0.25], [0.25, 0.25]]) cadeira.caixa([i, 0.15, k], [0.025, 0.32, 0.025], 1, BRANCO);
+  return { metal, concreto, trafo, longe, sinal, onibus, radar, placa, sol, cadeira };
 }
+/** O que o carro derruba, e onde a cadeirinha fica em volta do guarda-sol. */
+const CAI = ['placa', 'sol', 'cadeira'], CADEIRAS = [[-0.75, 0.55], [0.8, 0.6]];
 
 export default class Objetos {
   constructor(mundo, nivel) {
     this.mundo = mundo;
     this.raio = { 420: 260, 700: 380, 1100: 520, 1600: 700 }[nivel.alcanceArv] ?? 380;
-    this.p = { objeto: programa('objeto', { SOMBRA_LEVE: true }), sombra: programa('objeto', { PASSE_SOMBRA: true }), fio: programa('fio'), lume: programa('lume') };
-    this.m = Object.fromEntries(Object.entries(modelos()).map(([k, p]) => [k, p.malha()]));
+    this.p = { objeto: programa('objeto', { SOMBRA_LEVE: true }), sombra: programa('objeto', { PASSE_SOMBRA: true }), solto: programa('objeto', { SOLTO: true, SOMBRA_LEVE: true }), soltoSombra: programa('objeto', { SOLTO: true, PASSE_SOMBRA: true }), fio: programa('fio'), lume: programa('lume') };
+    const pecas = modelos();
+    this.m = Object.fromEntries(Object.entries(pecas).map(([k, p]) => [k, p.malha()]));
+    this.caidas = Object.fromEntries(CAI.map((k) => [k, pecas[k].malha()]));
+    this.soltos = [];
     this.blocos = new Map();
     this.base = null;
     this.acesas = 0;
@@ -75,14 +79,18 @@ export default class Objetos {
       const s = b.sinais, t = s[i + 4];
       l.push([t === 1 ? 'sinal' : t === 3 ? 'onibus' : 'radar', [s[i] + b.ox, s[i + 1], s[i + 2] + b.oz, s[i + 3], 0, t === 1 ? chaveSinal(s[i + 5], s[i + 3]) : 0, t === 3 ? 8 : 2, t === 1 ? 320 : 200]]);
     }
-    for (let i = 0; i < b.sois.length; i += 5) { const s = b.sois; l.push(['sol', [s[i] + b.ox, s[i + 1], s[i + 2] + b.oz, s[i + 3], s[i + 4], 0, 0, 240]]); }
+    for (let i = 0; i < b.sois.length; i += 5) {
+      const s = b.sois, x = s[i] + b.ox, z = s[i + 2] + b.oz, g = s[i + 3], c = Math.cos(g), q = Math.sin(g), tom = Math.min(s[i + 4], 0.99);
+      l.push(['sol', [x, s[i + 1], z, g, tom, 0, 0, 240]]);
+      for (const [a, k] of CADEIRAS) l.push(['cadeira', [x + c * a + q * k, s[i + 1], z - q * a + c * k, g, tom, 0, 0, 150]]);
+    }
     // placa sai da própria rua: velocidade da via, PARE de quem não tem preferência, lombada e praia
     const poe = (v, s, sentido, placa, folga = 0.7) => {
       let k = v.i0;
       while (k < v.i1 - 2 && r.pts[(k + 1) * 4 + 2] < s) k++;
       const o = k * 4, dx = r.pts[o + 4] - r.pts[o], dz = r.pts[o + 5] - r.pts[o + 1], L = Math.hypot(dx, dz) || 1, f = (s - r.pts[o + 2]) / L, tx = (dx / L) * sentido, tz = (dz / L) * sentido;
       const x = r.pts[o] + dx * f - tz * (v.meia + folga), z = r.pts[o + 1] + dz * f + tx * (v.meia + folga);
-      if (x < 1 || z < 1 || x > 1023 || z > 1023) return;
+      if (!(x > 1 && z > 1 && x < 1023 && z < 1023)) return; // escrito assim de propósito: rua de um ponto só dá NaN e cai fora aqui
       l.push(['placa', [x + b.ox, null, z + b.oz, Math.atan2(-tx, -tz), 0, 0, placa, 150]]);
     };
     r.vias.forEach((v, i) => {
@@ -94,7 +102,7 @@ export default class Objetos {
     });
     const s = {};
     for (const [, d] of l) if (d[1] === null) { this.mundo.chao(d[0], d[2], 1e4, s); d[1] = s.y ?? 0; }
-    const g = { b, l };
+    const g = { b, l, cai: l.filter(([t]) => CAI.includes(t)) };
     if (b.fios.length) g.fios = criarMalha([{ dados: b.fios, passo: 24, campos: [[0, 3, gl.FLOAT, 0, false, 4], [1, 3, gl.FLOAT, 12, false, 4]] }], null, gl.TRIANGLE_STRIP);
     const luz = [];
     for (let i = 0; i < P.length; i += 9) if (P[i + 7]) { const c = P[i + 4] ? 2.45 : 1.75; luz.push(P[i] + Math.sin(P[i + 3]) * c, P[i + 1] + (P[i + 4] ? 9.25 : 7.3), P[i + 2] + Math.cos(P[i + 3]) * c); }
@@ -108,21 +116,56 @@ export default class Objetos {
     if (g?.fios) apagarMalha(g.fios);
     if (g?.lumes) apagarMalha(g.lumes);
     this.blocos.delete(b.k);
+    this.soltos = this.soltos.filter((o) => o.bloco !== b.k);
   }
+
+  /** Placa, guarda-sol e cadeira no caminho: encostou, vai junto. */
+  derrubar(corpos, dt, aviso) {
+    for (const g of this.blocos.values()) {
+      for (const c of corpos) {
+        const x = c.p[0], z = c.p[2], b = g.b;
+        if (c.dormindo || c.vel < 0.4 || x < b.ox - 5 || z < b.oz - 5 || x > b.ox + 1029 || z > b.oz + 1029) continue;
+        for (const i of g.cai) {
+          const d = i[1];
+          if (i.caiu || !(Math.abs(d[0] - x) < 4 && Math.abs(d[2] - z) < 4) || (i[0] !== 'placa' && !this.praia)) continue;
+          const o = new Solto(i[0], d[0], d[1], d[2], d[3], { bloco: b.k, cor: d[6] + d[4] }), f = o.bater(c, dt);
+          if (!f) continue;
+          i.caiu = true;
+          this.base = null;
+          this.soltos.push(o);
+          if (this.soltos.length > 40) this.soltos.shift();
+          aviso?.(o, c, f);
+        }
+      }
+    }
+    derrubar(this.soltos, corpos, dt, this.mundo, aviso);
+  }
+
+  /** Prefeitura passou de madrugada e botou tudo de pé. */
+  arrumar() { for (const g of this.blocos.values()) for (const i of g.cai) i.caiu = false; this.soltos = []; this.base = null; }
 
   quadro(cam, dt, est) {
     this.acesas = est.acesas;
     const praia = est.astros.sol.el > 8 && est.clima.chuva < 0.3 ? 1 : 0, p = cam.pos;
+    for (const [k, m] of Object.entries(this.caidas)) {
+      const q = this.soltos.filter((o) => o.tipo === k && Math.hypot(o.x - p[0], o.z - p[2]) < 160).flatMap((o) => [o.x - p[0], o.y - p[1], o.z - p[2], o.cor, ...o.q]);
+      m.qtd = q.length / 8;
+      if (!m.qtd) continue;
+      gl.bindBuffer(gl.ARRAY_BUFFER, m.inst);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(q), gl.DYNAMIC_DRAW);
+    }
     if (this.base && praia === this.praia && Math.hypot(p[0] - this.base[0], p[2] - this.base[2]) < 12) return;
     this.praia = praia;
     this.base = [...p];
     const l = Object.fromEntries(Object.keys(this.m).map((k) => [k, []]));
     for (const g of this.blocos.values()) {
       if (this.mundo.distancia(g.b, p) > this.raio) continue;
-      for (const [t, d] of g.l) {
+      for (const i of g.l) {
+        const [t, d] = i;
+        if (i.caiu) continue;
         const x = d[0] - p[0], z = d[2] - p[2], r = Math.hypot(x, z);
         if (t === 'longe' ? r < 118 || r > this.raio : r > d[7] + 14) continue;
-        if (t === 'sol' && !praia) continue;
+        if ((t === 'sol' || t === 'cadeira') && !praia) continue;
         l[t].push(x, d[1] - p[1], z, d[3], d[4], d[5], d[6], t === 'longe' ? this.raio : d[7]);
       }
     }
@@ -144,6 +187,7 @@ export default class Objetos {
     if (!this.base || c > 1) return;
     gl.disable(gl.CULL_FACE);
     this.todos(this.p.sombra.usar(), cam, true);
+    this.tombados(this.p.soltoSombra);
     gl.enable(gl.CULL_FACE);
   }
 
@@ -151,7 +195,15 @@ export default class Objetos {
     if (!this.base) return;
     gl.disable(gl.CULL_FACE);
     this.todos(this.p.objeto.usar().f('uAcesas', this.acesas).vs('uLona', this.lona, 3).tex('tPlacas', this.mundo.mat.placas), cam);
+    if (this.soltos.length) this.tombados(this.p.solto, (p) => p.f('uAcesas', 0).vs('uLona', this.lona, 3).tex('tPlacas', this.mundo.mat.placas));
     gl.enable(gl.CULL_FACE);
+  }
+
+  tombados(p, amarra) {
+    if (!this.soltos.length) return;
+    p.usar();
+    amarra?.(p);
+    for (const m of Object.values(this.caidas)) if (m.qtd) desenhar(m, 0, m.n, m.qtd);
   }
 
   transparente(cam) {

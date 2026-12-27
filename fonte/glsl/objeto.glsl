@@ -22,7 +22,7 @@ void main() {
   vec3 q = aPos * .001;
   vP = curvar(q + 2. * cross(iQ.xyz, cross(iQ.xyz, q) + iQ.w * q) + iPos.xyz);
   vN = aNor.xyz + 2. * cross(iQ.xyz, cross(iQ.xyz, aNor.xyz) + iQ.w * aNor.xyz);
-  vCor = aCor.rgb * aCor.rgb; vUV = aUV * .001 - 8.; vSobe = 1.; vM = vec4(aMat.x, 0, 0, iPos.w);
+  vCor = aCor.rgb * aCor.rgb; vUV = aUV * .001 - 8.; vSobe = 1.; vM = vec4(aMat.x, fract(iPos.w), 0, floor(iPos.w));
   gl_Position = uVP * vec4(vP, 1.);
 }
 #else

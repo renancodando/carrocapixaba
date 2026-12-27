@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Carro, PASSO } from '../fonte/fisica/carro.js';
 import { paredes, lataria, carros } from '../fonte/fisica/batida.js';
+import { Solto, derrubar, MOLDES } from '../fonte/fisica/solto.js';
 import { CARROS, fichaDe } from '../fonte/carros/catalogo.js';
 import { metaDe, pista } from './ajuda.js';
 
@@ -149,4 +150,26 @@ test('pancada forte entorta e tira motor, e só com o dano ligado', () => {
   const bate = (dano) => { const c = criar('firma'); c.ajudas.dano = dano; rodar(c, pista(), 0.3); c.danificar([c.p[0] + 0.6, c.p[1], c.p[2] + 1.9], [0, 0, -1], 13); return c.dano.motor + c.dano.aero + c.rodas.reduce((s, w) => s + Math.abs(w.torto ?? 0), 0); };
   assert.equal(bate(false), 0);
   assert.ok(bate(true) > 0.02);
+});
+
+test('placa, cone e guarda-sol voam, caem no chão e sossegam', () => {
+  const m = pista();
+  for (const tipo of Object.keys(MOLDES)) for (const v of [8, 38]) {
+    const c = criar('mare'), o = new Solto(tipo, 0.4, 0, 8), l = [o];
+    c.por(0, 0, 0, [0, 0, 0, 1], v);
+    let batidas = 0, perdeu = 0;
+    for (let t = 0; t < 9; t += 1 / 60) {
+      for (let i = 0; i < 4; i++) c.passo(PASSO, m);
+      const antes = Math.hypot(...c.v);
+      derrubar(l, [c], 1 / 60, m, () => batidas++);
+      perdeu = Math.max(perdeu, antes - Math.hypot(...c.v));
+      c.eventos.length = 0;
+    }
+    assert.ok(o.v && batidas > 0, `${tipo} nem sentiu`);
+    assert.ok(o.q.every(Number.isFinite) && o.p.every(Number.isFinite), `${tipo} virou NaN`);
+    assert.ok(o.parou, `${tipo} a ${v} m/s não parou nunca`);
+    assert.ok(o.p[1] > -0.02 && o.p[1] < 1.6, `${tipo} parou na altura ${o.p[1]}`);
+    assert.ok(o.z > 9 && o.z < 95, `${tipo} foi parar em ${o.z}`);
+    assert.ok(perdeu < 1.2, `${tipo} segurou o carro: ${perdeu} m/s`);
+  }
 });

@@ -156,6 +156,7 @@ export class Jogo {
     this.comandos.ativo = true;
     this.camera.y = null;
     this.acc = 0;
+    this.objetos.arrumar();
     modo?.comecar?.();
     this.avisar('modo', modo);
   }
@@ -212,7 +213,12 @@ export class Jogo {
       this.modo?.antes?.(dt);
       this.fisica(dt);
       this.modo?.quadro?.(dt);
-      this.pista.derrubar([c, ...this.outros], dt, (o, k) => this.avisar('evento', { t: 'cone', carro: k, f: k.vel / 6, p: [o.x, o.y, o.z] }));
+      const corpos = [c, ...this.outros], solto = (o, k, f) => {
+        this.avisar('evento', { t: 'solto', que: o.tipo, carro: k, f, p: [o.x, o.y, o.z] });
+        if (k === c && o.f.prende) { this.camera.sacudir(saturar(f / 40) * o.f.prende / 150); comandos.tremer(f / 18, f / 25, 70); }
+      };
+      this.pista.derrubar(corpos, dt, solto);
+      this.objetos.derrubar(corpos, dt, solto);
       if (c.tombado > 2.2 || c.afogado > 3 || c.p[1] < amb.ar.mar - 25) this.voltar();
     } else if (this.estado === 'menu') { c.cmd.mao = 1; c.cmd.acel = 0; this.fisica(Math.min(dt, 0.034)); }
     const f = this.estado === 'pausa' ? 1 : this.acc / PASSO, est = amb.est, info = { acesas: amb.acesas ?? 0, tempo: est.tempo ?? 0, chuva: amb.clima.v.chuva };

@@ -1,6 +1,7 @@
 // Tudo que a corrida põe na rua: linha no asfalto, placa de curva, cone e pórtico. Encostou no cone, o cone voa.
 import { gl, programa, criarMalha, desenhar, apagarMalha, criarTextura, preencher, gerarMips } from '../motor/gl.js';
-import { qEixo, qGirar, qMult, qNormalizar, saturar } from '../base/matematica.js';
+import { qEixo, saturar } from '../base/matematica.js';
+import { Solto, derrubar } from '../fisica/solto.js';
 import { Peca } from './peca.js';
 
 const PASSO = 2.5, V = 36, ALCANCE = 150, S = {}, O = {};
@@ -114,7 +115,7 @@ export default class Pista {
         this.arcos.push({ ...e, m });
         for (const s of [1, -1]) this.mundo.avulsos.push([e.x + dz * s * (e.larg + 0.9), e.z - dx * s * (e.larg + 0.9), 0.3]);
         this.xadrez.push(e);
-      } else if (e.t !== 'concha') this.soltos.push({ m: e.t === 'cone' ? 'cone' : e.lado > 0 ? 'setaE' : 'setaD', x: e.x, y: e.y, z: e.z, q: qEixo([0, 1, 0], e.giro ?? 0), r: e.t === 'cone' ? 0.17 : 0.3, alt: e.t === 'cone' ? 0.74 : 1.6, v: null });
+      } else if (e.t !== 'concha') this.soltos.push(new Solto(e.t, e.x, e.y, e.z, e.giro ?? 0, { m: e.t === 'cone' ? 'cone' : e.lado > 0 ? 'setaE' : 'setaD' }));
     }
     if (this.arcos.length) this.escrever();
     this.assentado = false;
@@ -140,48 +141,7 @@ export default class Pista {
     gerarMips(this.tex);
   }
 
-  /** Cone e placa são leves: o carro nem sente, eles que se virem. */
-  derrubar(corpos, dt, aviso) {
-    const { mundo } = this;
-    for (const o of this.soltos) {
-      if (!o.v) {
-        for (const c of corpos) {
-          if (c.dormindo) continue;
-          const dx = o.x - c.p[0], dz = o.z - c.p[2];
-          if (dx * dx + dz * dz > 30 || Math.abs(o.y - c.p[1]) > 2) continue;
-          const lat = dx * c.X[0] + dz * c.X[2], fr = dx * c.Z[0] + dz * c.Z[2] + c.zcg;
-          if (Math.abs(lat) > c.meta.larg / 2 + o.r * 0.6 || Math.abs(fr) > c.meta.compr / 2 + o.r * 0.6) continue;
-          const k = 0.75 + Math.random() * 0.5, foge = Math.sign(lat || 1) * (0.6 + Math.random() * 2);
-          o.v = [c.v[0] * k + c.X[0] * foge, 1.2 + c.vel * 0.12 * Math.random(), c.v[2] * k + c.X[2] * foge];
-          o.w = [(Math.random() - 0.5) * c.vel * 0.9 + c.X[0] * c.vel * 0.4, (Math.random() - 0.5) * 9, (Math.random() - 0.5) * c.vel * 0.9 + c.X[2] * c.vel * 0.4];
-          o.t = 0;
-          aviso?.(o, c);
-          break;
-        }
-        continue;
-      }
-      if (o.parou) continue;
-      o.t += dt;
-      o.v[1] -= 9.81 * dt;
-      o.x += o.v[0] * dt; o.y += o.v[1] * dt; o.z += o.v[2] * dt;
-      const W = Math.hypot(...o.w);
-      if (W > 1e-3) o.q = qNormalizar(qMult(qEixo(o.w.map((q) => q / W), W * dt), o.q));
-      const eixo = qGirar(o.q, [0, 1, 0]), raio = o.r * Math.sqrt(Math.max(0, 1 - eixo[1] * eixo[1])) * 0.8, baixo = Math.min(0, eixo[1] * o.alt) - raio;
-      if (!mundo.chao(o.x, o.z, o.y + 1.5, S)) { o.parou = true; continue; }
-      if (o.y + baixo < S.y) {
-        o.y = S.y - baixo;
-        const cai = o.v[1];
-        o.v[1] = cai < -1.2 ? -cai * 0.32 : 0;
-        const at = Math.exp(-dt * 3.4);
-        o.v[0] *= at; o.v[2] *= at;
-        // deita: o eixo vai pro plano do chão e a rolagem morre junto
-        const ex = [eixo[2] * eixo[1], 0, -eixo[0] * eixo[1]], l = Math.hypot(ex[0], ex[2]);
-        o.w = o.w.map((q, i) => q * Math.exp(-dt * 5) + (l > 1e-4 ? ex[i] * 14 * dt * 6 : 0));
-        if (o.t > 1.2 && Math.hypot(...o.v) < 0.25) o.parou = true;
-      }
-      if (o.t > 9) o.parou = true;
-    }
-  }
+  derrubar(corpos, dt, aviso) { derrubar(this.soltos, corpos, dt, this.mundo, aviso); }
 
   quadro(cam, dt, est) {
     const d = this.d, P = this.percurso;

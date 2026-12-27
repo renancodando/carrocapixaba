@@ -103,7 +103,7 @@ export class Som {
       const f = saturar(e.f / 13);
       if (e.f > 0.9 && (this.ultima ?? 0) < this.t - 0.07) { this.ultima = this.t; this.bate('batida', (0.16 + f) * v, { ...op, tom: misturar(1.5, 0.78, f) * (0.92 + Math.random() * 0.16), n: Math.floor(Math.random() * 3) }); if (e.f > 6.5) this.bate('caco', f * 0.8 * v, op); }
       if (e.raspa > 2 && meu) this.raspando = Math.max(this.raspando ?? 0, saturar(e.raspa / 22) * 0.5 + 0.06);
-    } else if (e.t === 'cone') this.bate('cone', 0.7 * v, { ...op, tom: 0.9 + Math.random() * 0.25 });
+    } else if (e.t === 'solto') { const chapa = e.que === 'placa' || e.que === 'seta'; this.bate(chapa ? 'placa' : 'cone', (0.25 + 0.6 * saturar(e.f / 9)) * v, { ...op, tom: (e.que === 'sol' ? 0.6 : e.que === 'cadeira' ? 1.3 : 0.9) + Math.random() * 0.22 }); }
     else if (e.t === 'troca' && meu) this.bate('troca', e.sobe ? 0.2 : 0.26, { tom: e.sobe ? 1.05 : 0.9 });
     else if (e.t === 'recusa' && meu) this.bate('recusa', 0.4);
     else if (e.t === 'fundo') this.bate('fundo', saturar(e.f / 5) * 0.8 * v, op);
