@@ -110,9 +110,13 @@ export default class Vegetacao {
   entrou(b) {
     const n = b.arv.length / 7;
     if (!n) return;
-    const buf = new ArrayBuffer(n * 10), h = new Int16Array(buf), uh = new Uint16Array(buf), u = new Uint8Array(buf);
+    const buf = new ArrayBuffer(n * 10), h = new Int16Array(buf), uh = new Uint16Array(buf), u = new Uint8Array(buf), a = b.arv;
+    // árvore antes, moita no fim, cada turma na ordem em que o shader ia sumir com ela: de longe basta mandar o começo da lista
+    const peso = Float32Array.from({ length: n }, (_, i) => (a[i * 7 + 4] === 5 ? 2 : 0) + ((Math.floor(a[i * 7 + 6] * 255) * 0.618) % 1)), ordem = Array.from({ length: n }, (_, i) => i).sort((x, y) => peso[x] - peso[y]);
+    let arv = 0;
     for (let i = 0; i < n; i++) {
-      const o = i * 7, a = b.arv;
+      const o = ordem[i] * 7;
+      if (a[o + 4] !== 5) arv++;
       uh[i * 5] = a[o] * 60;
       h[i * 5 + 1] = Math.round(a[o + 1] * 16);
       uh[i * 5 + 2] = a[o + 2] * 60;
@@ -130,7 +134,7 @@ export default class Vegetacao {
     gl.vertexAttribPointer(3, 1, gl.UNSIGNED_SHORT, false, 10, 4);
     for (const l of [2, 3]) { gl.enableVertexAttribArray(l); gl.vertexAttribDivisor(l, 1); }
     gl.bindVertexArray(null);
-    this.blocos.set(b.k, { b, m, n });
+    this.blocos.set(b.k, { b, m, n, arv });
     this.base = null;
   }
 
@@ -175,10 +179,12 @@ export default class Vegetacao {
 
   cartazes(p, cam, planos, longe, dens) {
     p.v4('uLimite', this.perto, 8, longe, dens).vs('uTam', this.tam, 2).tex('tCartaz', this.cartaz).tex('tCartazN', this.cartazN).vs('uMiolos', this.miolos).vs('uCopas', this.copas, 2);
-    for (const { b, m, n } of this.blocos.values()) {
-      if (this.mundo.distancia(b, cam.pos) > longe || !caixaVisivel(planos, b.ox + 512 - cam.pos[0], (b.min + b.max) / 2 + 6 - cam.pos[1], b.oz + 512 - cam.pos[2], 520, (b.max - b.min) / 2 + 10, 520)) continue;
+    for (const { b, m, n, arv } of this.blocos.values()) {
+      const D = this.mundo.distancia(b, cam.pos);
+      if (D > longe || !caixaVisivel(planos, b.ox + 512 - cam.pos[0], (b.min + b.max) / 2 + 6 - cam.pos[1], b.oz + 512 - cam.pos[2], 520, (b.max - b.min) / 2 + 10, 520)) continue;
       p.v3('uBloco', b.ox - cam.pos[0], -cam.pos[1], b.oz - cam.pos[2]);
-      desenhar(m, 0, 4, n);
+      const f = Math.min(Math.max((D / longe - 0.4) / 0.6, 0), 1);
+      desenhar(m, 0, 4, D > longe * 0.34 ? Math.max(1, Math.min(arv, Math.ceil(arv * (dens + 1 - f * f * (3 - 2 * f))) + 40)) : n);
     }
   }
 

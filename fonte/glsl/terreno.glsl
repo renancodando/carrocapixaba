@@ -2,11 +2,17 @@
 layout(location = 0) in vec2 aGrade;
 layout(location = 1) in float aAlt;
 layout(location = 2) in vec2 aNor;
+layout(location = 3) in float aCopa; // 1/20 m
 uniform vec3 uBloco;
 out vec3 vP;
 out vec3 vN;
+out float vCopa;
 void main() {
-  vP = curvar(vec3(aGrade.x * 8., aAlt * .03125, aGrade.y * 8.) + uBloco);
+  vec3 p = vec3(aGrade.x * 8., aAlt * .03125, aGrade.y * 8.) + uBloco;
+  // mata vista de longe é um tapete só: o chão sobe até a copa e as árvores furam por cima
+  vCopa = aCopa * .05 * smoothstep(110., 250., length(p.xz));
+  p.y += vCopa;
+  vP = curvar(p);
   vN = vec3(aNor.x, sqrt(max(1. - dot(aNor, aNor), 0.)), aNor.y);
   gl_Position = uVP * vec4(vP, 1.);
 }
@@ -18,6 +24,7 @@ void main() {}
 #incluir mata
 in vec3 vP;
 in vec3 vN;
+in float vCopa;
 out vec4 cor;
 // camada, repetição por metro, força da normal, contraste
 const vec4 MAT[11] = vec4[11](vec4(5, .25, .4, .5), vec4(5, .25, .5, .75), vec4(6, .5, .9, 1.), vec4(6, .25, 1., 1.1), vec4(7, .25, 1., 1.), vec4(4, .25, .7, .8), vec4(8, .125, 1.3, 1.1), vec4(4, .25, .5, .7), vec4(6, .25, .9, 1.), vec4(6, .25, .8, 1.), vec4(13, .25, .4, .6));
@@ -84,8 +91,9 @@ void main() {
     baixo = d.y;
   } else m.n = n;
   // onde a árvore de verdade já parou de ser desenhada, o chão vira copa
-  float copa = (k == 4 ? 1. : k == 3 ? .6 : 0.) * smoothstep(ALCANCE * .62, ALCANCE * .95, dist) * (1. - ingreme * .7);
-  if (copa > 0.) { vec3 nc = n, a = mataLonge(xz, dist, nc); m.cor = mix(m.cor, a, copa); m.n = normalize(mix(m.n, nc, copa)); m.oc = mix(m.oc, 1., copa); }
+  float so = smoothstep(ALCANCE * .62, ALCANCE * .95, dist), copa = max((k == 4 ? 1. : k == 3 ? .6 : 0.) * so * (1. - ingreme * .7), smoothstep(.3, 2.4, vCopa));
+  // com árvore por cima, isso aqui é só o vão entre as copas
+  if (copa > 0.) { vec3 nc = n, a = mataLonge(xz, dist, nc) * mix(.62, 1., so); m.cor = mix(m.cor, a, copa); m.n = normalize(mix(m.n, nc, copa)); m.oc = mix(m.oc, 1., copa); }
   // mata não devolve sol igual parede: folha faz sombra em folha
   if (k == 4 || k == 3 || k == 9) m.oc *= mix(.84, 1., copa);
   if (k == 2 || k == 8) m.cor *= .9;

@@ -32,6 +32,8 @@ export default class Mar {
     const b = new Uint8Array(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()), d = new DataView(b.buffer);
     this.abrigo = { x0: d.getInt32(0, true), z0: d.getInt32(4, true), l: d.getInt32(8, true), a: d.getInt32(12, true), passo: d.getInt32(16, true) };
     this.tAbrigo = criarTextura({ formato: 'R8', larg: this.abrigo.l, alt: this.abrigo.a, dados: b.subarray(20) });
+    const a = this.abrigo;
+    this.mundo.aberto = (x, z) => { const i = Math.floor((x - a.x0) / a.passo), j = Math.floor((z - a.z0) / a.passo); return i < 0 || j < 0 || i >= a.l || j >= a.a ? 1 : b[20 + j * a.l + i] / 255; };
   }
 
   /** hs em m, tp em s, dir = de onde vem (graus), vento em m/s */

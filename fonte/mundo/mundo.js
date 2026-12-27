@@ -109,7 +109,7 @@ export class Mundo {
     b.nivelT = [];
     let o = 0;
     for (const q of t.i) { junto.set(q, o); b.nivelT.push([o, q.length]); o += q.length; }
-    b.terreno = yield* malhaAosPoucos([{ buffer: this.grade, passo: 2, campos: [[0, 2, gl.UNSIGNED_BYTE, 0]] }, { dados: t.v, passo: 4, campos: [[1, 1, gl.SHORT, 0], [2, 2, gl.BYTE, 2, true]] }], junto);
+    b.terreno = yield* malhaAosPoucos([{ buffer: this.grade, passo: 2, campos: [[0, 2, gl.UNSIGNED_BYTE, 0]] }, { dados: t.v, passo: 4, campos: [[1, 1, gl.SHORT, 0], [2, 2, gl.BYTE, 2, true]] }, { dados: t.copa, passo: 1, campos: [[3, 1, gl.UNSIGNED_BYTE, 0]] }], junto);
     yield;
     if (r.via.i.length) b.via = yield* malhaAosPoucos([{ dados: r.via.v, passo: 32, campos: [[0, 4, gl.FLOAT, 0], [1, 2, gl.SHORT, 16], [2, 2, gl.UNSIGNED_SHORT, 20], [3, 4, gl.UNSIGNED_BYTE, 24], [4, 3, gl.BYTE, 28, true]] }], r.via.i);
     b.fv = r.via.faixas;
@@ -279,7 +279,7 @@ export class Mundo {
       vizinhas(b.muro, x - b.ox, z - b.oz, raio, (ax, az, bx, bz, y0, y1) => fn(ax + b.ox, az + b.oz, bx + b.ox, bz + b.oz, y0, y1), (tx, tz, r) => fnT(tx + b.ox, tz + b.oz, r));
     }
     this.passagem = (this.passagem ?? 0) + 1;
-    if (this.avulsos) for (const [tx, tz, r] of this.avulsos) if (Math.abs(tx - x) < raio + 1 && Math.abs(tz - z) < raio + 1) fnT(tx, tz, r); // pé do pórtico
+    for (const l of [this.avulsos, this.estacas]) if (l) for (const [tx, tz, r] of l) if (Math.abs(tx - x) < raio + r + 1 && Math.abs(tz - z) < raio + r + 1) fnT(tx, tz, r); // pé do pórtico, antena, tanque
   }
 
   /** Quanta luz de poste chega aqui (0–1), pra exposição. */

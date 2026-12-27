@@ -1,7 +1,7 @@
 // Receita de bolo de um km²: relevo, rua, prédio, plantio, luz e colisão, tudo a partir do .bin.
 import { vias, cruzamentos, guias, predios } from './formato.js';
 import { Grade } from './grade.js';
-import { erros, indices, verticesTerreno, NOS } from './malha_terreno.js';
+import { erros, indices, verticesTerreno, verticesCopa, NOS } from './malha_terreno.js';
 import { malhaVias, detalhes, emVia, comCabeceiras } from './malha_vias.js';
 import { malhaPredios, alturaVizinha } from './malha_predios.js';
 import { plantar, postes, mapaLuz, mapaAreia, mascaraRua } from './plantio.js';
@@ -65,6 +65,23 @@ function invasoras(em, verDet) {
   return { sobra, detS };
 }
 
+/** Altura do dossel por nó. De longe o chão da mata sobe até aqui e a árvore só fura por cima; perto de rua e de casa fica no chão. */
+function dossel(em, perto, ocup) {
+  const m = new Float32Array(NOS), casa = (x, z) => x >= 0 && z >= 0 && x < 1024 && z < 1024 && ocup[(z >> 1) * 512 + (x >> 1)];
+  const classe = (i, j) => em(i < 0 ? -1 : i > 127 ? 1 : 0, j < 0 ? 1 : j > 127 ? -1 : 0)?.s.piso[(j & 127) * 128 + (i & 127)] ?? 0;
+  for (let j = 0; j < 129; j++) for (let i = 0; i < 129; i++) {
+    const k = j * 129 + i;
+    if (perto[k]) continue;
+    let mata = 0, capoeira = 0;
+    for (const [a, c] of [[i - 1, j - 1], [i, j - 1], [i - 1, j], [i, j]]) { const t = classe(a, c); if (t === 4) mata++; else if (t === 3 || t === 9) capoeira++; }
+    if (mata + capoeira < 4) continue;
+    const x = i * 8, z = j * 8;
+    if (casa(x, z) || casa(x - 7, z) || casa(x + 7, z) || casa(x, z - 7) || casa(x, z + 7)) continue;
+    m[k] = 1.5 + mata * 1.25;
+  }
+  return m;
+}
+
 /** pegar(x, y) → bloco decodificado ou null; pintar(webp) → imagem do chão. Separado do worker pra rodar nos testes tb. */
 export async function montar(bx, by, pegar, pintar) {
   const viz = await Promise.all([-1, 0, 1].flatMap((dy) => [-1, 0, 1].map((dx) => pegar(bx + dx, by + dy).catch(() => null))));
@@ -102,13 +119,13 @@ export async function montar(bx, by, pegar, pintar) {
   }
   for (let k = 0; k < NOS; k++) if (perto[k]) { z[k] -= REBAIXO; peso[k] = 3; }
 
-  const err = erros(z, peso), fundo = -2.8;
-  const terreno = { v: verticesTerreno(z, H), i: [indices(z, err, LIMITE, fundo), indices(z, err, 0.9, fundo), indices(z, err, 3.2, fundo)] };
   const vs = lazer(b, 'vias', vias), verDet = (n) => lazer(n, 'det', (q) => detalhes(q, lazer(q, 'vias', vias))), gs = guias(b.s), pr = lazer(b, 'pr', (q) => predios(q.s));
   const baixo = (x, zz) => { const u = Math.min(Math.max(x / 8, 0), 127.999), v = Math.min(Math.max(zz / 8, 0), 127.999), i = u | 0, j = v | 0, f = u - i, h = v - j, o = j * 129 + i; return (z[o] * (1 - f) + z[o + 1] * f) * (1 - h) + (z[o + 129] * (1 - f) + z[o + 130] * f) * h; };
   const { sobra, detS } = invasoras(em, verDet), todas = vs.concat(sobra), R = comCabeceiras(H, todas);
   const via = malhaVias(vs, verDet(b), lazer(b, 'cruz', (q) => cruzamentos(q.s)), gs, R, baixo, todas), extra = sobra.length ? malhaVias(sobra, detS, NADA, NADA, R, baixo, todas) : null;
   const rua = mascaraRua(todas), casa = malhaPredios(b, pr, gs, R, rua, todas);
+  const copa = dossel(em, perto, casa.ocup), err = erros(z, peso, copa), fundo = -2.8;
+  const terreno = { v: verticesTerreno(z, H), copa: verticesCopa(copa), i: [indices(z, err, LIMITE, fundo), indices(z, err, 0.9, fundo), indices(z, err, 3.2, fundo)] };
 
   const FOLGA = 16, L = 256 + FOLGA * 2, topo = new Float32Array(L * L);
   for (let j = 0; j < 256; j++) topo.set(casa.topo.subarray(j * 256, j * 256 + 256), (j + FOLGA) * L + FOLGA);

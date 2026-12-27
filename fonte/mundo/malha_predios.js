@@ -56,8 +56,8 @@ export function malhaPredios(b, pr, gs, H, rua, vs = []) {
   const vol = ordem.map((i) => pr.alt[i]);
   ordem.sort((x, y) => vol[y] - vol[x]);
   for (const i of ordem) {
-    const a = pr.ini[i], n = pr.n[i], p = pr.p, t = pr.tipo[i] & 7, reto = !!(pr.tipo[i] & 8);
-    let h = pr.alt[i] / 2;
+    const a = pr.ini[i], n = pr.n[i], p = pr.p, reto = !!(pr.tipo[i] & 8);
+    let h = pr.alt[i] / 2, t = pr.tipo[i] & 7;
     const sem = semente2(Math.round((b.bx * 1024 + p[a * 2]) * 4), Math.round((b.by * 1024 - p[a * 2 + 1]) * 4)), rnd = sorteador(sem), s = sem & 65535;
     const xs = [], zs = [];
     let lo = 1e9, hi = -1e9, med = 0, area = 0, cx = 0, cz = 0;
@@ -72,6 +72,13 @@ export function malhaPredios(b, pr, gs, H, rua, vs = []) {
     for (let k = 0; k < n && !invade; k++) { const j = (k + 1) % n, q = Math.ceil(Math.hypot(xs[j] - xs[k], zs[j] - zs[k]) / 2.5); for (let e = 0; e < q && !invade; e++) invade = folga(xs[k] + ((xs[j] - xs[k]) * e) / q, zs[k] + ((zs[j] - zs[k]) * e) / q) < -0.7; }
     if (invade) continue;
     area = Math.abs(area) / 2;
+    if (area > 200 && med < 0.25 && chao(cx, cz) < 2) continue; // satélite viu navio atracado e jurou que era prédio
+    if (area > 3500 && h < 24 && t < 3) t = 3; // planta de campo de futebol com seis andares não é apartamento, é galpão ou shopping
+    if (pr.tipo[i] & 16) { // esse tem modelo próprio nos marcos. aqui fica só a parede de bater e a sombra no chão
+      for (let k = 0; k < n; k++) { const j = (k + 1) % n; paredes.push(xs[k], zs[k], xs[j], zs[j], lo - 0.7, hi + h); }
+      ocupar(ocup, topo, xs, zs, i + 1, h);
+      continue;
+    }
     const quiosque = t !== 1 && ((area < 280 && chao(cx, cz) === 1) || (area < 900 && praia(cx, cz)));
     if (quiosque) h = Math.min(h, 3.1);
     const zero = Math.min(med + 0.15, hi + 0.1), base = lo - 0.7, alto = zero + h, bruto = rnd();

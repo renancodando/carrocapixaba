@@ -71,19 +71,26 @@ export function plantar(b, vs, H, ocup, piso, baixo, malhaPostes, rua) {
     const e = praia ? (rnd() < 0.66 ? (rnd() < 0.8 ? 0 : 1) : 2) : c === 7 ? (rnd() < 0.12 ? 1 : rnd() < 0.55 ? 2 : 3) : rnd() < 0.1 ? 0 : rnd() < 0.5 ? 3 : 4;
     poe(x, z, e <= 1 ? 0.75 + rnd() * 0.5 : 0.55 + g * 0.6 + rnd() * 0.25, e, rnd());
   }
-  /* mata fechada: a densidade vem da foto, a posição do sorteio */
-  let mato = 0;
+  /* mata fechada: a densidade vem da foto, a posição do sorteio. encosta no sol sai clara na foto e parecia pelada, daí o piso */
+  const cabe = 9000, dens = new Float32Array(4096);
+  let soma = 0;
+  for (let k = 0; k < 4096; k++) {
+    const c = piso[((k >> 6) * 2 + 1) * 128 + (k & 63) * 2 + 1], d = c === 4 ? Math.max(s.mata[k], 9 + ((k * 7) % 5)) : s.mata[k];
+    soma += dens[k] = (d / 15) * (c === 4 ? 3.4 : 2.2);
+  }
+  const rala = Math.min(1, cabe / (soma || 1));
   for (let j = 0; j < 64; j++) for (let i = 0; i < 64; i++) {
-    const d = s.mata[j * 64 + i];
-    if (!d) continue;
-    const c = piso[(j * 2 + 1) * 128 + i * 2 + 1], n = d / 15 * (c === 4 ? 3.4 : 2.2);
-    for (let k = 0; k < n && mato < 9000; k++) {
+    const n = dens[j * 64 + i] * rala;
+    if (!n) continue;
+    const c = piso[(j * 2 + 1) * 128 + i * 2 + 1];
+    for (let k = 0; k < n; k++) {
       if (k + rnd() > n) continue;
       const x = (i + rnd()) * 16, z = (j + rnd()) * 16, y = H.em(x, z);
       if (y < 0.35 || rua(x, z) || !livre(x, z)) continue;
       const baixa = c === 3 || c === 9;
-      poe(x, z, baixa ? 0.3 + rnd() * 0.3 : 0.6 + rnd() * 0.65, baixa ? (rnd() < 0.55 ? 5 : 4) : rnd() < 0.05 ? 0 : 4, rnd());
-      mato++;
+      poe(x, z, baixa ? 0.3 + rnd() * 0.3 : (0.85 + rnd() * 0.8) / Math.sqrt(Math.max(rala, 0.6)), baixa ? (rnd() < 0.55 ? 5 : 4) : rnd() < 0.05 ? 0 : 4, rnd());
+      // sub-bosque: sem moita no pé a mata parece pomar
+      if (!baixa && rnd() < 0.45) { const u = x + (rnd() - 0.5) * 9, w = z + (rnd() - 0.5) * 9; if (livre(u, w) && !rua(u, w)) poe(u, w, 0.75 + rnd() * 1.1, 5, rnd()); }
     }
   }
 

@@ -2,7 +2,7 @@
 const N = 129, F = N - 1;
 export const NOS = N * N;
 
-const TRIS = F * F * 2 - 2, PAIS = TRIS - F * F;
+const CARECA = new Float32Array(NOS), TRIS = F * F * 2 - 2, PAIS = TRIS - F * F;
 let coords = null;
 function preparar() {
   coords = new Uint8Array(TRIS * 4);
@@ -18,13 +18,14 @@ function preparar() {
   }
 }
 
-/** Erro acumulado em cada nó. peso > 1 perto de rua força triângulo fino ali. */
-export function erros(z, peso) {
+/** Erro acumulado em cada nó. peso > 1 perto de rua força triângulo fino ali; a beirada da mata também, senão o dossel escorre pro pasto. */
+export function erros(z, peso, copa = CARECA) {
   if (!coords) preparar();
   const e = new Float32Array(NOS);
   for (let i = TRIS - 1; i >= 0; i--) {
     const ax = coords[i * 4], ay = coords[i * 4 + 1], bx = coords[i * 4 + 2], by = coords[i * 4 + 3], mx = (ax + bx) >> 1, my = (ay + by) >> 1, cx = mx + my - ay, cy = my + ax - mx, m = my * N + mx;
-    let v = Math.max(e[m], Math.abs((z[ay * N + ax] + z[by * N + bx]) / 2 - z[m]) * peso[m]);
+    const a = ay * N + ax, b = by * N + bx;
+    let v = Math.max(e[m], Math.abs((z[a] + z[b]) / 2 - z[m]) * peso[m], Math.abs((copa[a] + copa[b]) / 2 - copa[m]) * 0.4);
     if (i < PAIS) v = Math.max(v, e[((ay + cy) >> 1) * N + ((ax + cx) >> 1)], e[((by + cy) >> 1) * N + ((bx + cx) >> 1)]);
     e[m] = v;
   }
@@ -107,5 +108,13 @@ export function verticesTerreno(z, grade) {
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) por(j * N + i, i, j, 0);
   for (let l = 0; l < 4; l++) for (let i = 0; i < N; i++) por(NOS + l * N + i, l < 2 ? i : l === 2 ? 0 : F, l < 2 ? (l ? F : 0) : i, 9);
   return b;
+}
+
+/** Quanto cada vértice sobe pra virar copa vista de longe, em 1/20 m. A saia sobe junto. */
+export function verticesCopa(copa) {
+  const m = new Uint8Array(NOS + 4 * N);
+  for (let k = 0; k < NOS; k++) m[k] = copa[k] * 20;
+  for (let l = 0; l < 4; l++) for (let i = 0; i < N; i++) m[NOS + l * N + i] = m[(l < 2 ? (l ? F : 0) : i) * N + (l < 2 ? i : l === 2 ? 0 : F)];
+  return m;
 }
 // RNCWEB

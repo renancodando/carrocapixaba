@@ -26,7 +26,7 @@ void main() {
   bool some = d < uLimite.x - uLimite.y || d > uLimite.z;
 #else
   vec2 f = -pe.xz / max(d, 1e-3);
-  bool some = d < uLimite.x - uLimite.y || d > uLimite.z || fract(aQual.w * .618) > uLimite.w + (1. - smoothstep(uLimite.z * .4, uLimite.z, d));
+  bool some = d < uLimite.x - uLimite.y || d > uLimite.z || fract(aQual.w * .618) > (e == 5 ? 1. - smoothstep(uLimite.z * .14, uLimite.z * .34, d) : uLimite.w + (1. - smoothstep(uLimite.z * .4, uLimite.z, d)));
 #endif
   vec2 l = vec2(f.y, -f.x);
   vec3 p = pe + vec3(l.x, 0, l.y) * (q.x * 2. - 1.) * tam.x + vec3(0, q.y * tam.y, 0);
