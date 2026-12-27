@@ -3,6 +3,7 @@ import { gl, criarContexto, programa, criarTextura, criarAlvo, usarAlvo, apagarA
 import { Camera, Quadro } from './quadro.js';
 import { Sombras } from './sombras.js';
 import { Dinamica } from './qualidade.js';
+import { Espelho } from './espelho.js';
 import { inverter, multiplicar, limitar } from '../base/matematica.js';
 
 export class Renderizador {
@@ -29,6 +30,8 @@ export class Renderizador {
     };
     if (this.sombras) apagarTextura(this.sombras.tex);
     this.sombras = new Sombras(nivel);
+    this.espelho?.apagar();
+    this.espelho = nivel.espelho ? new Espelho(nivel.espelho) : null;
     this.larg = 0;
   }
 
@@ -81,7 +84,7 @@ export class Renderizador {
   }
 
   /**
-   * cena: { sombra(c, planos, raio), opaco(cam), transparente(cam) }
+   * cena: { sombra(c, planos, raio), opaco(cam), transparente(cam), refletir(cam), centro }
    * extra(q): completa o bloco uniforme (clima, mar, faróis...)
    */
   desenhar(ceu, est, cena, extra, dt) {
@@ -106,15 +109,16 @@ export class Renderizador {
     amarrar(UNIDADES.tSombra, this.semSombra ??= criarTextura({ formato: 'DEPTH_COMPONENT24', larg: 1, alt: 1, comparar: true }));
     this.sombras.quadro(cam, ceu.astro.dir, q, direta, (c, pl, r) => cena.sombra(c, pl, r));
 
-    q.por('VP', cam.vp);
     q.por('Luz', est.noite, ceu.fatorReflexo, this.n % 4096, est.lanterna ?? 0);
-    q.enviar(0);
     const i = this.n & 1;
-    usarAlvo(this.cena[i]);
     this.sombras.amarrar();
     ceu.amarrarGlobais();
     amarrar(UNIDADES.tAnterior, this.hist[1 - i]);
     amarrar(UNIDADES.tProfAnterior, this.prof[1 - i]);
+    if (this.espelho && cena.centro) this.espelho.quadro(q, cam, cena.centro, ceu.expo, cena.refletir);
+    q.por('VP', cam.vp);
+    q.enviar(0);
+    usarAlvo(this.cena[i]);
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
     gl.depthMask(true);

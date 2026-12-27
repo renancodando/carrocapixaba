@@ -253,6 +253,23 @@ export class Mundo {
     for (const k of this.camadas) k.opaco?.(cam);
   }
 
+  /** Cenário magro pro espelho da lataria: rua, prédio e árvore de perto. Miudeza em 64 pixels ninguém vê. */
+  refletir(cam) {
+    const p = cam.pos, L = 330, vis = [];
+    for (const b of this.blocos.values()) { if (this.distancia(b, p) > L) continue; const m = this.quadras(b, p, cam.planos, L); if (m) vis.push({ b, m }); }
+    this.amarrar();
+    const v = this.p.vias.usar().tex('tPlacas', this.mat.placas);
+    for (const { b, m } of vis) if (b.via) { v.v3('uBloco', b.ox - p[0], -p[1], b.oz - p[2]); this.pedacos(b.via, b.fv, [m, this.ate(b, m, p, 90)]); }
+    const c = this.p.predios.usar().tex('tFachada', this.mat.fachada).tex('tFachadaN', this.mat.fachadaN).tex('tPlacas', this.mat.placas).v4('uJanela', this.janela[0], this.janela[1], this.janela[2], this.detalhe);
+    for (const { b, m } of vis) if (b.casa) { c.v3('uBloco', b.ox - p[0], -p[1], b.oz - p[2]); this.pedacos(b.casa, b.fc, [m, this.ate(b, m, p, 90)]); }
+    const t = this.p.terreno.usar();
+    gl.enable(gl.POLYGON_OFFSET_FILL);
+    gl.polygonOffset(3, 60);
+    for (const { b } of vis) { t.v3('uBloco', b.ox - p[0], -p[1] - 0.3, b.oz - p[2]); const [o, n] = b.nivelT[1]; desenhar(b.terreno, o, n); }
+    gl.disable(gl.POLYGON_OFFSET_FILL);
+    for (const k of this.camadas) k.refletir?.(cam, L);
+  }
+
   transparente(cam) { for (const k of this.camadas) k.transparente?.(cam); }
 
   /* ---------- perguntas da física e do jogo ---------- */

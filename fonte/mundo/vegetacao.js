@@ -53,7 +53,7 @@ export default class Vegetacao {
     const malhas = [
       palmeira({ alt: 8.2, inclina: 1.5, raio: 0.2, folhas: 24, compr: 4.1, larg: 0.56, semente: 11, camada: 3, cocos: 6 }),
       palmeira({ alt: 11.5, inclina: 0.1, raio: 0.27, folhas: 18, compr: 3.9, larg: 0.62, semente: 5, camada: 3, liso: true, arco: 0.8 }),
-      deCopa(cas, 1, { tronco: 0.21, esc: [1.18, 0.95, 1.18], ...pouca }), deCopa(oit, 2, { tronco: 0.24, ...pouca }), deCopa(oit, 2, { tronco: 0.2, esc: [0.85, 1.12, 0.85], ...pouca }),
+      deCopa(cas, 1, { tronco: 0.21, esc: [1.22, 1.08, 1.22], andares: 3, poda: 2.3, densidade: 0.42, ...pouca }), deCopa(oit, 2, { tronco: 0.24, poda: 2.4, ...pouca }), deCopa(oit, 2, { tronco: 0.2, esc: [0.85, 1.12, 0.85], poda: 2.1, ...pouca }),
       deCopa(cas, 1, { tronco: 0, so: [...cas.cartas[7], 1.5], tam: 0.8, densidade: 1.5 }),
     ];
     this.cascas = [[0.24, 0.215, 0.18], [0.4, 0.39, 0.36], cas.casca, oit.casca, oit.casca.map((c) => c * 0.8), cas.casca];
@@ -177,8 +177,8 @@ export default class Vegetacao {
     });
   }
 
-  cartazes(p, cam, planos, longe, dens) {
-    p.v4('uLimite', this.perto, 8, longe, dens).vs('uTam', this.tam, 2).tex('tCartaz', this.cartaz).tex('tCartazN', this.cartazN).vs('uMiolos', this.miolos).vs('uCopas', this.copas, 2);
+  cartazes(p, cam, planos, longe, dens, perto = this.perto) {
+    p.v4('uLimite', perto, 8, longe, dens).vs('uTam', this.tam, 2).tex('tCartaz', this.cartaz).tex('tCartazN', this.cartazN).vs('uMiolos', this.miolos).vs('uCopas', this.copas, 2);
     for (const { b, m, n, arv } of this.blocos.values()) {
       const D = this.mundo.distancia(b, cam.pos);
       if (D > longe || !caixaVisivel(planos, b.ox + 512 - cam.pos[0], (b.min + b.max) / 2 + 6 - cam.pos[1], b.oz + 512 - cam.pos[2], 520, (b.max - b.min) / 2 + 10, 520)) continue;
@@ -193,6 +193,13 @@ export default class Vegetacao {
     gl.disable(gl.CULL_FACE);
     if (c < 2) this.malhasPerto(this.p.sombra.usar(), cam);
     if (c > 0) this.cartazes(this.p.longeS.usar(), cam, planos, this.nivel.cascatas[c] * 1.3, 1);
+    gl.enable(gl.CULL_FACE);
+  }
+
+  refletir(cam, longe) {
+    if (!this.base) return;
+    gl.disable(gl.CULL_FACE);
+    this.cartazes(this.p.longe.usar().vs('uTintas', this.tintas).vs('uFlores', this.flores), cam, cam.planos, longe, 1, 0);
     gl.enable(gl.CULL_FACE);
   }
 

@@ -64,17 +64,26 @@ function esqueleto(c, ramos, grossura) {
 }
 
 /** Copa: um punhado de cartas com foto das folhas, todas encarando quem olha. O shader que vira elas. */
-export function deCopa(d, camada, { tronco = 0.2, esc = [1, 1, 1], qtd = 999, tam = 1, so = null, densidade } = {}) {
+export function deCopa(d, camada, { tronco = 0.2, esc = [1, 1, 1], qtd = 999, tam = 1, so = null, densidade, andares = 0, poda = 0 } = {}) {
   const c = new Copa(), rnd = sorteador(17), lim = [0, 2].map((e) => d.cartas.reduce(([a, b], p) => [Math.min(a, p[e]), Math.max(b, p[e])], [9, -9])), cx = (lim[0][0] + lim[0][1]) / 2, cz = (lim[1][0] + lim[1][1]) / 2;
-  const pos = (p) => [(p[0] - cx) * esc[0], p[1] * esc[1], (p[2] - cz) * esc[2]];
+  const ymin = Math.min(...d.cartas.map((p) => p[1])) * esc[1], vao = Math.max(...d.cartas.map((p) => p[1])) * esc[1] - ymin;
+  const pos = (p) => {
+    const q = [(p[0] - cx) * esc[0], p[1] * esc[1], (p[2] - cz) * esc[2]];
+    if (!andares) return q;
+    // castanheira de praia cresce em andar, tipo pagode: galho deitado, folha em cima, vão de céu e outro galho
+    const t = limitar((q[1] - ymin) / vao, 0, 0.999) * andares, k = Math.floor(t), abre = 1.16 - 0.3 * (k / andares), onda = Math.sin(Math.atan2(q[2], q[0]) * 2 + k * 2.1) * 0.12;
+    return [q[0] * abre, ymin + ((k + 0.5 + (t - k - 0.5) * 0.3 + onda) / andares) * vao, q[2] * abre];
+  };
   let cartas = d.cartas.slice(0, qtd).map(pos);
+  // árvore de rua a prefeitura poda por baixo, senão ninguém passa na calçada
+  if (poda) cartas = cartas.filter((p, i) => p[1] > poda * (0.9 + ((i * 0.618) % 1) * 0.25));
   if (so) so = [...pos(so), so[3]];
   if (so) cartas = cartas.filter((p) => Math.hypot(p[0] - so[0], p[1] - so[1], p[2] - so[2]) < so[3]).map((p) => [p[0] - so[0], Math.max(p[1] - so[1] + so[3] * 0.45, 0.15), p[2] - so[2]]);
-  if (tronco) esqueleto(c, d.ramos.map(pos).filter((r) => cartas.filter((p) => Math.hypot(p[0] - r[0], p[1] - r[1], p[2] - r[2]) < d.raio * 1.3).length > 3), tronco);
+  if (tronco) esqueleto(c, d.ramos.map(pos).filter((r) => r[1] > poda * 0.85 && cartas.filter((p) => Math.hypot(p[0] - r[0], p[1] - r[1], p[2] - r[2]) < d.raio * 1.3).length > 3), tronco);
   const n = cartas.length, meio = [0, 1, 2].map((e) => cartas.reduce((t, p) => t + p[e], 0) / n), R = Math.max(...cartas.map((p) => Math.hypot(p[0] - meio[0], (p[1] - meio[1]) * 1.3, p[2] - meio[2]))) || 1;
   for (const p of cartas) {
-    const f = [p[0] - meio[0], (p[1] - meio[1]) * 1.15 + R * 0.3, p[2] - meio[2]], dist = Math.hypot(p[0] - meio[0], (p[1] - meio[1]) * 1.3, p[2] - meio[2]) / R, cel = (rnd() * 4) | 0, r = d.raio * tam * (0.82 + rnd() * 0.4), g = (rnd() - 0.5) * 1.1, lado = rnd() < 0.5 ? -1 : 1, cg = Math.cos(g) * r, sg = Math.sin(g) * r;
-    c.quad(...[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => c.por(p, f, [((cel % 2) + 0.5 + a * lado * 0.494) / 2, (Math.floor(cel / 2) + 0.5 - b * 0.494) / 2], 0.3 + dist * 0.7, camada, 0.4 + 0.42 * dist + 0.16 * (p[1] - meio[1]) / R, [a * cg - b * sg, a * sg + b * cg])));
+    const f = [p[0] - meio[0], (p[1] - meio[1]) * 1.15 + R * 0.3, p[2] - meio[2]], dist = Math.hypot(p[0] - meio[0], (p[1] - meio[1]) * 1.3, p[2] - meio[2]) / R, cel = (rnd() * 4) | 0, r = d.raio * tam * (0.82 + rnd() * 0.4), g = (rnd() - 0.5) * (andares ? 0.5 : 1.1), chato = andares ? 0.56 : 1, lado = rnd() < 0.5 ? -1 : 1, cg = Math.cos(g) * r, sg = Math.sin(g) * r;
+    c.quad(...[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => c.por(p, f, [((cel % 2) + 0.5 + a * lado * 0.494) / 2, (Math.floor(cel / 2) + 0.5 - b * 0.494) / 2], 0.3 + dist * 0.7, camada, 0.4 + 0.42 * dist + 0.16 * (p[1] - meio[1]) / R, [a * cg - b * sg * chato, a * sg + b * cg * chato])));
   }
   // elipsoide que abraça a copa: é ele que faz a conta da sombra lá dentro
   const ys = cartas.map((p) => p[1]).sort((a, b) => a - b), rs = cartas.map((p) => Math.hypot(p[0], p[2])).sort((a, b) => a - b), y0 = ys[(n * 0.03) | 0] - d.raio * 0.35, y1 = ys[(n * 0.97) | 0] + d.raio * 0.45, rx = rs[(n * 0.93) | 0] + d.raio * 0.45;

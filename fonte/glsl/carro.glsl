@@ -72,6 +72,23 @@ flat in vec3 vFre;
 out vec4 cor;
 float gSol, gPoste;
 vec3 acaso3(vec3 p) { p = fract(p * vec3(.1031, .1030, .0973)); p += dot(p, p.yxz + 33.33); return fract((p.xxy + p.yxx) * p.zyx); }
+#ifdef ESPELHO
+uniform samplerCube tEspelho;
+uniform vec4 uFotos[6]; // de onde cada face foi tirada, e o quanto a exposição mudou de lá pra cá
+// a rua de verdade em volta. o raio anda até o chão ou até uns 30 m antes de virar direção, senão o prédio do lado gruda no infinito
+vec3 entorno(vec3 r, float rug) {
+  vec3 a = abs(r);
+  int f = a.x > a.y && a.x > a.z ? (r.x > 0. ? 0 : 1) : a.y > a.z ? (r.y > 0. ? 2 : 3) : (r.z > 0. ? 4 : 5);
+#ifdef HEROI
+  float anda = r.y < 0. ? min((vL.y + .02) / max(-r.y, 1e-3), 30.) : 30.;
+  vec4 m = textureLod(tEspelho, vP + r * anda - uFotos[f].xyz, rug * 5.);
+#else
+  vec4 m = textureLod(tEspelho, r, rug * 5.);
+#endif
+  vec3 c = textureLod(tCeu, ceuUV(normalize(vec3(r.x, max(r.y, .004), r.z))), rug * 7.).rgb * uExpo;
+  return min(m.rgb * uFotos[f].w, vec3(90.)) + c * clamp(m.a, 0., 1.) * mix(.55, 1., smoothstep(-.1, .0, r.y));
+}
+#else
 // o que a lataria enxerga: céu lá em cima, prédio e mato na volta, a rua de verdade embaixo
 vec3 entorno(vec3 r, float rug) {
   float az = atan(r.x, r.z) * 2.5464791, b = floor(az), f = smoothstep(0., 1., az - b);
@@ -90,6 +107,7 @@ vec3 entorno(vec3 r, float rug) {
   }
   return c;
 }
+#endif
 float ocReflexo(float nv, float oc, float rug) { return clamp(pow(nv + oc, exp2(-16. * rug - 1.)) - 1. + oc, 0., 1.); }
 vec3 brilhoSol(vec3 n, vec3 v, float rug, vec3 f0) {
   vec3 h = normalize(v + uSol.xyz);
@@ -130,11 +148,7 @@ vec3 lampadas(vec3 n, vec3 v, float rug, vec3 f0) {
   return s;
 }
 vec3 reflexo(vec3 n, vec3 v, float rug) {
-  vec3 r = reflect(-v, n), e = entorno(r, rug);
-#if defined(SSR) && defined(HEROI)
-  if (rug < .2) { vec4 s = espelho(vP + n * .12, r, 0.); e = mix(e, s.rgb, s.a * step(.001, s.a) * .85); }
-#endif
-  return e;
+  return entorno(reflect(-v, n), rug);
 }
 #ifdef HEROI
 // gota parada em cima, escorrendo do lado
@@ -161,8 +175,9 @@ vec3 pintura(vec4 tinta, vec3 n, vec3 v, float oc, float suj) {
   float met = tinta.a, d = length(vP), nv = max(dot(n, v), .03);
   float lama = suj * smoothstep(.95, .1, vL.y + ruidoV(vL.xz * 9. + vL.y * 5.) * .5) * (.6 + .4 * ruidoV(vL.zy * 31.));
   if (met > .05) { // floco de alumínio: cada grãozinho aponta pra um lado
-    float k = smoothstep(9., 2., d) * met;
-    nf = normalize(n + (acaso3(floor(vL * 650.)) - .5) * (.1 + .32 * k));
+    // só aparece se couber no pixel. antes o prata de longe parecia geladeira velha descongelando
+    float k = smoothstep(2.6, .6, length(fwidth(vL)) * 650.) * met;
+    nf = normalize(n + (acaso3(floor(vL * 650.)) - .5) * (.025 + .36 * k));
   }
   vec3 f0 = c * met * .85;
   vec3 b = fosco(c * (1. - met * .72), n, oc) + entorno(reflect(-v, nf), .5) * envBRDF(f0, .45, nv) * oc + brilhoSol(nf, v, .42, f0) * met + lampadas(nf, v, .4, f0);

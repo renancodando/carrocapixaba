@@ -45,7 +45,7 @@ export class Ceu {
       trans: criarAlvo({ cor: [this.trans] }), multi: criarAlvo({ cor: [this.multi] }), limpo: criarAlvo({ cor: [this.limpo] }), junto: criarAlvo({ cor: [this.junto] }), mini: criarAlvo({ cor: [this.junto], nivel: 4 }), miniLimpo: criarAlvo({ cor: [this.limpo], nivel: 5 }),
       sombra: criarAlvo({ cor: [this.sombra] }), nuvens: this.nuvens.map((t) => criarAlvo({ cor: [t] })), aereo: Array.from({ length: 24 }, (_, i) => criarAlvo({ cor: [this.aereo], camada: i })),
     };
-    this.p = Object.fromEntries(['trans', 'multi', 'ceu_limpo', 'aereo_fatia', 'nuvem_ruido', 'nuvens', 'nuvem_sombra', 'ceu_junto', 'ceu_tela', 'estrelas'].map((n) => [n, programa(n, n === 'ceu_tela' ? { NUVEM_FINA: nivel.lente } : undefined)]));
+    this.p = Object.fromEntries(['trans', 'multi', 'ceu_limpo', 'aereo_fatia', 'nuvem_ruido', 'nuvens', 'nuvem_sombra', 'ceu_junto', 'ceu_tela', 'estrelas'].map((n) => [n, programa(n, n === 'ceu_tela' ? { NUVEM_FINA: nivel.lente ? 2 : 1 } : undefined)]));
     this.ar = [0.05, 1.2, 0.93, 0.8];
     this.arFeito = null;
     this.escala = 0;

@@ -3,10 +3,10 @@ import { recursos } from './gl.js';
 import { limitar } from '../base/matematica.js';
 
 export const NIVEIS = {
-  leve: { nome: 'Leve', longe: 0.62, pixels: 0.72e6, saida: 1.1e6, sombra: 1024, cascatas: [16, 62, 210], nuvemL: 1536, colunas: 3, taaLeve: true, sombraLeve: true, borrao: 0, lente: false, ssr: false, raio: 2, grama: 0, arvore: 0.55, alcanceArv: 420, luzCor: 1024, reflexo: 64, transito: 8, aniso: 2, fachada: 95 },
-  medio: { nome: 'Médio', longe: 0.8, pixels: 1.1e6, saida: 1.9e6, sombra: 1536, cascatas: [16, 74, 320], nuvemL: 2048, colunas: 5, taaLeve: true, sombraLeve: false, borrao: 4, lente: true, ssr: false, raio: 3, grama: 0.5, arvore: 0.8, alcanceArv: 700, luzCor: 2048, reflexo: 128, transito: 14, aniso: 4, fachada: 150 },
-  alto: { nome: 'Alto', longe: 1, pixels: 1.9e6, saida: 3.4e6, sombra: 2048, cascatas: [17, 84, 420], nuvemL: 3072, colunas: 7, taaLeve: false, sombraLeve: false, borrao: 6, lente: true, ssr: true, raio: 3, grama: 1, arvore: 1, alcanceArv: 1100, luzCor: 2048, reflexo: 128, transito: 20, aniso: 8, fachada: 230 },
-  ultra: { nome: 'Ultra', longe: 1.4, pixels: 3.8e6, saida: 6.5e6, sombra: 3072, cascatas: [18, 96, 560], nuvemL: 4096, colunas: 12, taaLeve: false, sombraLeve: false, borrao: 9, lente: true, ssr: true, raio: 3, grama: 1.5, arvore: 1, alcanceArv: 1600, luzCor: 2048, reflexo: 256, transito: 28, aniso: 16, fachada: 340 },
+  leve: { nome: 'Leve', longe: 0.62, pixels: 0.72e6, saida: 1.1e6, sombra: 1024, cascatas: [16, 62, 210], nuvemL: 1536, colunas: 3, taaLeve: true, sombraLeve: true, borrao: 0, lente: false, ssr: false, raio: 2, grama: 0, arvore: 0.55, alcanceArv: 420, luzCor: 1024, reflexo: 64, espelho: null, transito: 8, aniso: 2, fachada: 95 },
+  medio: { nome: 'Médio', longe: 0.8, pixels: 1.1e6, saida: 1.9e6, sombra: 1536, cascatas: [16, 74, 320], nuvemL: 2048, colunas: 5, taaLeve: true, sombraLeve: false, borrao: 4, lente: true, ssr: false, raio: 3, grama: 0.5, arvore: 0.8, alcanceArv: 700, luzCor: 2048, reflexo: 128, espelho: [64, 0.5], transito: 14, aniso: 4, fachada: 150 },
+  alto: { nome: 'Alto', longe: 1, pixels: 1.9e6, saida: 3.4e6, sombra: 2048, cascatas: [17, 84, 420], nuvemL: 3072, colunas: 7, taaLeve: false, sombraLeve: false, borrao: 6, lente: true, ssr: true, raio: 3, grama: 1, arvore: 1, alcanceArv: 1100, luzCor: 2048, reflexo: 128, espelho: [128, 1], transito: 20, aniso: 8, fachada: 230 },
+  ultra: { nome: 'Ultra', longe: 1.4, pixels: 3.8e6, saida: 6.5e6, sombra: 3072, cascatas: [18, 96, 560], nuvemL: 4096, colunas: 12, taaLeve: false, sombraLeve: false, borrao: 9, lente: true, ssr: true, raio: 3, grama: 1.5, arvore: 1, alcanceArv: 1600, luzCor: 2048, reflexo: 256, espelho: [224, 2], transito: 28, aniso: 16, fachada: 340 },
 };
 
 /** Chute inicial pela placa. O dinâmico corrige o resto em dois segundos. */

@@ -14,9 +14,9 @@ export class Quadro {
     this.criar();
   }
 
-  // um buffer pra cena e um por cascata de sombra. reescrever o msm UBO no meio do quadro faz placa de celular chorar
+  // um buffer pra cena, um por cascata de sombra e um pro espelho. reescrever o msm UBO no meio do quadro faz placa de celular chorar
   criar() {
-    this.ubos = Array.from({ length: 4 }, () => {
+    this.ubos = Array.from({ length: 5 }, () => {
       const b = gl.createBuffer();
       gl.bindBuffer(gl.UNIFORM_BUFFER, b);
       gl.bufferData(gl.UNIFORM_BUFFER, TOTAL * 4, gl.DYNAMIC_DRAW);

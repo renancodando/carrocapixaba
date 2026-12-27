@@ -15,7 +15,7 @@ export const tintaDe = (c, c2 = c, aro = ARO.padrao) => ({ corpo: Uint8Array.fro
 export default class Carros {
   constructor(mundo, nivel, rend) {
     Object.assign(this, { mundo, nivel, rend });
-    const leve = { SOMBRA_LEVE: nivel.sombraLeve }, heroi = { ...leve, HEROI: true, SSR: nivel.ssr };
+    const leve = { SOMBRA_LEVE: nivel.sombraLeve, ESPELHO: !!nivel.espelho }, heroi = { ...leve, HEROI: true };
     this.p = {
       corpo: programa('carro', leve), heroi: programa('carro', heroi), vidro: programa('carro', { ...leve, VIDRO: true }), vidroH: programa('carro', { ...heroi, VIDRO: true }),
       sombra: programa('carro', { PASSE_SOMBRA: true }), sombraH: programa('carro', { PASSE_SOMBRA: true, HEROI: true }), sob: programa('decalque'), facho: programa('decalque', { FACHO: true }), lume: programa('lume', { CARRO: true }),
@@ -140,7 +140,11 @@ export default class Carros {
     gl.enable(gl.CULL_FACE);
   }
 
-  comum(p) { return p.vs('uHorizonte', this.arredores.h, 2).tex('tChapa', this.chapas.tex); }
+  comum(p) {
+    const e = this.rend.espelho;
+    if (e) p.tex('tEspelho', e.cubo).vs('uFotos', e.centros);
+    return p.vs('uHorizonte', this.arredores.h, 2).tex('tChapa', this.chapas.tex);
+  }
   proHeroi(p) { return this.comum(p).vs('uLampadas', this.arredores.lamp).vs('uAmasso', this.amasso).vs('uAmassoD', this.amassoD, 3); }
 
   opaco(cam) {

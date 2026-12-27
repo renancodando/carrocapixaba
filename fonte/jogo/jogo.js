@@ -236,7 +236,7 @@ export class Jogo {
     const L = c.boneco, F = qGirar(L.q, [0, -0.028, 1]), n = qGirar(L.q, [0, c.meta.farol?.[1] ?? 0.65, c.meta.compr / 2 + 0.05]);
     const farol = { p: [L.pos[0] + n[0], L.pos[1] + n[1], L.pos[2] + n[2]], d: F, forca: 1.9 * L.farol * saturar(0.15 + (amb.acesas ?? 0)), alto: L.alto ? 1 : 0, compr: c.meta.compr + 0.15 };
     e.lanterna = this.ceu.expo * 2.6e-3 * L.farol * saturar(0.15 + (amb.acesas ?? 0)) * (0.3 + (L.luz[1] ? 1.3 : 0));
-    rend.desenhar(this.ceu, e, { sombra: (a, b, r) => mundo.sombra(cam, a, b, r), opaco: (x) => { mundo.prepararVista(x); mundo.opaco(x); }, transparente: (x) => mundo.transparente(x) }, (u, ceu) => amb.uniformes(u, ceu, cam, mundo, farol), dt);
+    rend.desenhar(this.ceu, e, { sombra: (a, b, r) => mundo.sombra(cam, a, b, r), opaco: (x) => { mundo.prepararVista(x); mundo.opaco(x); }, transparente: (x) => mundo.transparente(x), refletir: (x) => mundo.refletir(x), centro: [L.pos[0], L.pos[1] + c.meta.alt * 0.55, L.pos[2]] }, (u, ceu) => amb.uniformes(u, ceu, cam, mundo, farol), dt);
     this.avisar('quadro', dt);
   }
 
@@ -271,6 +271,7 @@ export class Jogo {
       }
     }
     this.colher(c, true);
+    this.comandos.sentir(dt, c);
     for (const o of outros) this.colher(o, false);
   }
 
@@ -299,7 +300,7 @@ export class Jogo {
   colher(c, eu) {
     for (const e of c.eventos) {
       if (e.t === 'batida') { c.boneco.amassar(e); c.danificar(e.p, e.n, e.f); this.efeitos.batida(e, c); if (eu) { this.camera.sacudir(e.f / 11); this.comandos.tremer(e.f / 9, e.f / 6, 120); } }
-      if (eu && e.t === 'fundo') this.camera.sacudir(e.f / 9);
+      if (eu && e.t === 'fundo') { this.camera.sacudir(e.f / 9); this.comandos.tremer(e.f / 5, e.f / 8, 90); }
       e.carro = c;
       this.avisar('evento', e);
       if (eu) this.modo?.evento?.(e);

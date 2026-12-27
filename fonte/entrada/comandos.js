@@ -1,5 +1,6 @@
 // Junta teclado, controle, toque e giroscópio num comando só. Quem mexeu por último manda.
 import { limitar, saturar } from '../base/matematica.js';
+import { SOLOS } from '../fisica/pneu.js';
 
 const TECLAS = {
   KeyW: 'acel', ArrowUp: 'acel', KeyS: 'freio', ArrowDown: 'freio', KeyA: 'esq', ArrowLeft: 'esq', KeyD: 'dir', ArrowRight: 'dir', Space: 'mao',
@@ -73,6 +74,24 @@ export class Comandos {
     const g = [...(navigator.getGamepads?.() ?? [])].find((p) => p?.connected);
     if (this.fonte === 'controle') g?.vibrationActuator?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: saturar(forte), weakMagnitude: saturar(fraco) }).catch(() => {});
     else if (this.fonte === 'toque' && forte > 0.3) navigator.vibrate?.(Math.min(ms, 60));
+  }
+
+  /** O carro contando na mão o que tá rolando: piso áspero, guia, ABS batendo e pneu pedindo arrego. Tela sozinha não passa isso. */
+  sentir(dt, c) {
+    if (this.aj.vibrar === false || (this.fonte !== 'controle' && this.fonte !== 'toque') || (this.pausaTremida = (this.pausaTremida ?? 0) - dt) > 0) return;
+    let piso = 0, pancada = 0, limite = 0, abs = 0;
+    for (const w of c.rodas) {
+      if (!w.toca) continue;
+      piso = Math.max(piso, SOLOS[w.solo][3]);
+      pancada = Math.max(pancada, Math.abs(w.velc) - 0.4);
+      limite = Math.max(limite, w.esc - 0.95);
+      abs = Math.max(abs, 1 - w.abs);
+    }
+    const v = saturar(c.vel / 16), forte = saturar(pancada / 1.8), fraco = Math.max(saturar(piso / 0.022) * v * 0.45, saturar(limite) * v * 0.5, abs > 0.15 && c.freando > 0.2 ? 0.6 * v : 0);
+    if (this.fonte === 'controle') { if (forte + fraco > 0.04) this.tremer(forte, fraco, 110); this.pausaTremida = 0.09; return; }
+    // motorzinho de celular não faz meia força: é pulso curto ou nada
+    const ms = forte > 0.25 ? 14 + 26 * forte : abs > 0.3 && c.vel > 4 ? 12 : limite > 0.15 && c.vel > 7 ? 9 : 0;
+    if (ms) { navigator.vibrate?.(ms); this.pausaTremida = forte > 0.25 ? 0.12 : 0.1; }
   }
 
   /** Preenche carro.cmd. */

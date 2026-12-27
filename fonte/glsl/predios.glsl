@@ -92,7 +92,11 @@ vec3 comodo(vec3 r, vec3 o, vec3 cx, vec2 h, bool loja, out float fundo) {
     return q.y > 2.35 || q.y < .15 ? tom : mix(vec3(.16, .13, .1), p, step(.1, f.x) * step(f.x, .9) * step(.12, f.y) * step(f.y, .55 + .4 * acaso(c + 5.)));
   }
   vec2 m = vec2(q.x - cx.x * (.25 + .5 * h.x), q.y - 1.55);
-  if (abs(m.x) < .42 && abs(m.y) < .3) return acaso3(vec2(h.x * 77., h.y * 31.)) * .4 + .05; // quadro torto da sala
+  if (abs(m.x) < .42 && abs(m.y) < .3) { // quadro da sala: moldura escura e uma paisagem desbotada, que é o que todo mundo tem
+    vec3 p = acaso3(vec2(h.x * 77., h.y * 31.));
+    p = mix(vec3(dot(p, vec3(.33))), p, .35) * (m.y > .04 + .05 * sin(m.x * 9. + h.x * 20.) ? .42 : .24);
+    return abs(m.x) > .37 || abs(m.y) > .25 ? vec3(.07, .045, .03) : p + .03;
+  }
   if (q.y < .85 && abs(q.x - cx.x * h.y) < .95) return mix(vec3(.13, .08, .05), vec3(.2, .22, .26), h.x); // sofá
   return tom;
 }

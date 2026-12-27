@@ -77,7 +77,8 @@ void main() {
   float ao = nt.w / max(t.a, .3), cg = cos(vQ.z), sg = sin(vQ.z);
   n.xz = mat2(cg, -sg, sg, cg) * n.xz;
   c *= mix(vec3(1), vec3(1.25, 1.02, .72), fract(vQ.w * 7.3) * .5) * (.78 + .5 * fract(vQ.w * 3.1));
-  float viva = smoothstep(0., .35, (c.g - c.r * .8) / max(c.g, 1e-3));
+  // folha tem pouco azul, casca é cinza. sem separar, o tronco acendia amarelo contra o sol
+  float viva = smoothstep(.05, .4, (c.g - c.b * 1.3) / max(c.g, 1e-3));
   if (uTintas[e].a > 0. && vQ.w > .84) c = mix(c, uFlores[e].rgb, uTintas[e].a * smoothstep(.35, .75, ao) * step(.4, vUV.y));
   // o quadrado é chato, mas a copa não: acha onde o olho bate nela e conta a sombra a partir dali
   vec3 o = vP - vMiolo;
