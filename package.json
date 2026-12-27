@@ -1,0 +1,18 @@
+{
+  "name": "fuga-028",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Fuga 028: corrida e exploração no litoral capixaba real, com sol, lua, clima e mar em tempo real.",
+  "author": "RNCWEB",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "vite build",
+    "preview": "vite preview --host",
+    "test": "node --test testes/*.test.js"
+  },
+  "devDependencies": {
+    "astronomy-engine": "^2.1.19",
+    "vite": "^8.4.6"
+  }
+}

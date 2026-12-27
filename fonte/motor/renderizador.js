@@ -1,0 +1,169 @@
+// Orquestra o quadro: sombras → cena HDR → TAA → brilho → tela.
+import { gl, criarContexto, programa, criarTextura, criarAlvo, usarAlvo, apagarAlvo, apagarTextura, telaCheia, amarrar, contagem, UNIDADES, recursos } from './gl.js';
+import { Camera, Quadro } from './quadro.js';
+import { Sombras } from './sombras.js';
+import { Dinamica } from './qualidade.js';
+import { inverter, multiplicar, limitar } from '../base/matematica.js';
+
+export class Renderizador {
+  constructor(tela) {
+    this.tela = tela;
+    criarContexto(tela);
+    if (!recursos.hdr) throw new Error('sem-hdr');
+    this.cam = new Camera();
+    this.quadro = new Quadro();
+    this.n = 0;
+    this.objetos = new Float32Array(16 * 6);
+    this.dinamica = new Dinamica();
+    this.lente = 0;
+    this.preto = 1;
+  }
+
+  configurar(nivel) {
+    this.nivel = nivel;
+    this.p = {
+      taa: programa('taa', { TAA_LEVE: nivel.taaLeve }), desce: programa('brilho_desce'), sobe: programa('brilho_sobe'),
+      final: programa('final', { BORRAO: nivel.borrao || null, LENTE: nivel.lente }),
+    };
+    if (this.sombras) apagarTextura(this.sombras.tex);
+    this.sombras = new Sombras(nivel);
+    this.larg = 0;
+  }
+
+  redimensionar(forcar = false) {
+    const dpr = window.devicePixelRatio || 1, l = this.tela.clientWidth || innerWidth, a = this.tela.clientHeight || innerHeight;
+    let L = l * dpr, A = a * dpr;
+    const cabe = Math.min(1, Math.sqrt(this.nivel.saida / (L * A)));
+    L = Math.max(2, Math.round(L * cabe));
+    A = Math.max(2, Math.round(A * cabe));
+    const esc = Math.min(1, Math.sqrt(this.nivel.pixels / (L * A))) * this.dinamica.escala;
+    const cl = Math.max(2, Math.round(L * esc)), ca = Math.max(2, Math.round(A * esc));
+    if (!forcar && this.larg === L && this.alt === A && this.cl === cl && this.ca === ca) return;
+    const mudouSaida = this.larg !== L || this.alt !== A;
+    if (mudouSaida) {
+      this.tela.width = L;
+      this.tela.height = A;
+    }
+    Object.assign(this, { larg: L, alt: A, cl, ca });
+    this.limparAlvos(mudouSaida);
+    this.cor = criarTextura({ formato: 'RGBA16F', larg: cl, alt: ca });
+    this.prof = [0, 1].map(() => criarTextura({ formato: 'DEPTH_COMPONENT24', larg: cl, alt: ca, filtro: 'ponto' }));
+    this.cena = this.prof.map((p) => criarAlvo({ cor: [this.cor], prof: p }));
+    if (mudouSaida || !this.hist) {
+      this.hist = [0, 1].map(() => criarTextura({ formato: 'RGBA16F', larg: L, alt: A }));
+      this.histA = this.hist.map((t) => criarAlvo({ cor: [t] }));
+      this.zera = true;
+      this.bri = [];
+      let bl = L >> 1, ba = A >> 1;
+      for (let i = 0; i < 6 && Math.min(bl, ba) > 6; i++, bl >>= 1, ba >>= 1) {
+        const t = criarTextura({ formato: 'RGBA16F', larg: bl, alt: ba });
+        this.bri.push({ t, a: criarAlvo({ cor: [t] }) });
+      }
+    }
+  }
+
+  limparAlvos(tudo) {
+    if (this.cor) { apagarTextura(this.cor); this.prof.forEach(apagarTextura); this.cena.forEach(apagarAlvo); }
+    if (tudo && this.hist) {
+      this.hist.forEach(apagarTextura);
+      this.histA.forEach(apagarAlvo);
+      this.bri.forEach((b) => { apagarTextura(b.t); apagarAlvo(b.a); });
+      this.hist = null;
+    }
+  }
+
+  /** Matriz de reprojeção de um objeto que se mexe por conta própria. id de 1 a 6; pose = matriz relativa à câmera de agora. */
+  registrarObjeto(id, agora, antes) {
+    const inv = inverter(agora), t = multiplicar(antes, inv), r = multiplicar(this.cam.vpAnt, t);
+    this.objetos.set(r, (id - 1) * 16);
+  }
+
+  /**
+   * cena: { sombra(c, planos, raio), opaco(cam), transparente(cam) }
+   * extra(q): completa o bloco uniforme (clima, mar, faróis...)
+   */
+  desenhar(ceu, est, cena, extra, dt) {
+    const { cam, quadro: q } = this;
+    this.n++;
+    contagem.chamadas = contagem.tris = 0;
+    cam.preparar(this.n, this.cl, this.ca, true);
+    if (cam.salto) this.zera = true;
+    ceu.quadro(est, dt);
+
+    q.por('VPlisa', cam.vpLisa);
+    q.por('VPant', cam.vpAnt);
+    q.por('InvVP', cam.inv);
+    q.por('Cam', cam.frente[0], cam.frente[1], cam.frente[2], (est.tempo % 3600));
+    q.por('Tela', this.cl, this.ca, 1 / this.cl, 1 / this.ca);
+    ceu.uniformes(q, cam.pos);
+    extra(q, ceu);
+    gl.disable(gl.BLEND);
+    gl.enable(gl.CULL_FACE);
+    const direta = ceu.astro.direta[1] * ceu.expo > 0.004 && ceu.astro.dir[1] > 0.012;
+    // sombra não pode ler a própria textura
+    amarrar(UNIDADES.tSombra, this.semSombra ??= criarTextura({ formato: 'DEPTH_COMPONENT24', larg: 1, alt: 1, comparar: true }));
+    this.sombras.quadro(cam, ceu.astro.dir, q, direta, (c, pl, r) => cena.sombra(c, pl, r));
+
+    q.por('VP', cam.vp);
+    q.por('Luz', est.noite, ceu.fatorReflexo, this.n % 4096, est.clarao);
+    q.enviar(0);
+    const i = this.n & 1;
+    usarAlvo(this.cena[i]);
+    this.sombras.amarrar();
+    ceu.amarrarGlobais();
+    amarrar(UNIDADES.tAnterior, this.hist[1 - i]);
+    amarrar(UNIDADES.tProfAnterior, this.prof[1 - i]);
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LEQUAL);
+    gl.depthMask(true);
+    gl.clearDepth(1);
+    gl.clear(gl.DEPTH_BUFFER_BIT);
+    cena.opaco(cam);
+    gl.disable(gl.CULL_FACE);
+    ceu.pintar(cam, est, limitar(this.ca / 420, 1.4, 4));
+    ceu.amarrarGlobais();
+    gl.enable(gl.BLEND);
+    gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
+    gl.depthMask(false);
+    cena.transparente(cam);
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
+    gl.disable(gl.DEPTH_TEST);
+    this.finalizar(i, ceu);
+  }
+
+  finalizar(i, ceu) {
+    const { cam, p } = this;
+    usarAlvo(this.histA[i]);
+    p.taa.usar().tex('tCena', this.cor).tex('tProf', this.prof[i]).tex('tHist', this.hist[1 - i]).m4('uObj', this.objetos);
+    p.taa.v4('uRes', this.cl, this.ca, 1 / this.cl, 1 / this.ca).v4('uSai', this.larg, this.alt, 1 / this.larg, 1 / this.alt).v4('uJit', cam.jitter[0], cam.jitter[1], this.zera ? 1 : 0, 0);
+    telaCheia();
+    this.zera = false;
+
+    const d = p.desce.usar(), n = this.bri.length;
+    let fonte = this.hist[i];
+    this.bri.forEach((b, k) => {
+      usarAlvo(b.a);
+      d.tex('tFonte', fonte).v4('uTx', 1 / fonte.larg, 1 / fonte.alt, k ? 0 : 1, 0);
+      telaCheia();
+      fonte = b.t;
+    });
+    const s = p.sobe.usar();
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE);
+    for (let k = n - 1; k > 0; k--) {
+      usarAlvo(this.bri[k - 1].a);
+      s.tex('tFonte', this.bri[k].t).v4('uTx', 1 / this.bri[k].t.larg, 1 / this.bri[k].t.alt, 0.9, 0);
+      telaCheia();
+    }
+    gl.disable(gl.BLEND);
+
+    usarAlvo(null, 0, 0, this.larg, this.alt);
+    const f = p.final.usar(), soma = Array.from({ length: n }, (_, k) => 0.9 ** k).reduce((a, b) => a + b, 0);
+    f.tex('tImagem', this.hist[i]).tex('tBrilho', this.bri[0].t).tex('tProf', this.prof[i]).tex('tCena', this.cor).m4('uObj', this.objetos);
+    f.v4('uTx', 1 / this.larg, 1 / this.alt, 0.16 + 0.12 * (1 - this.cl / this.larg), 0.045 + 0.05 * (ceu.noite ? 1 : 0)).v4('uLente', this.lente, this.obturador ?? 0.5, 0.42, this.preto);
+    f.f('uSomaBrilho', 1 / soma);
+    telaCheia();
+  }
+}
+// RNCWEB
