@@ -6,6 +6,7 @@ import { Comandos } from './entrada/comandos.js';
 import { Interface } from './interface/interface.js';
 import { abertura } from './interface/telas.js';
 import { Som } from './som/som.js';
+import { registrar } from './jogo/guardar.js';
 
 function falta() {
   if (!document.createElement('canvas').getContext('webgl2')) return ['Seu navegador tá sem WebGL 2', 'Atualiza o navegador ou liga a aceleração de vídeo nas configurações dele.'];
@@ -19,7 +20,7 @@ if (nao) { const a = abertura(); document.getElementById('painel').append(a.raiz
   window.fuga = jogo;
   jogo.ui = ui;
   addEventListener('pagehide', () => progresso.gravar());
-  ui.iniciar().catch((e) => { console.error(e); ui.ab.erro('Não deu pra abrir', navigator.onLine === false ? 'Vc tá sem internet. Na primeira vez o jogo precisa baixar o mapa.' : `Algo travou no caminho: ${e.message}`); });
-  if ('serviceWorker' in navigator && import.meta.env.PROD) navigator.serviceWorker.register('trabalhador.js').catch(() => {});
+  // só dps do menu na tela: guardar arquivo disputa rede com o carregamento
+  ui.iniciar().then(registrar).catch((e) => { console.error(e); ui.ab.erro('Não deu pra abrir', navigator.onLine === false ? 'Vc tá sem internet. Na primeira vez o jogo precisa baixar o mapa.' : `Algo travou no caminho: ${e.message}`); });
 }
 // RNCWEB

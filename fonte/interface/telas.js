@@ -12,6 +12,7 @@ import { NIVEIS } from '../motor/qualidade.js';
 import { descrever, mareSubindo } from '../ceu/clima.js';
 import { horaLocal } from '../jogo/ambiente.js';
 import { encurtar } from './painel.js';
+import { daPraGuardar, jaGuardou, guardar, soltar, megas } from '../jogo/guardar.js';
 
 const icone = (n) => el('i', { svg: ICONES[n] });
 const botao = (texto, cor, onclick, ic, extra = {}) => el(`button.botao.placa.${cor}`, { type: 'button', onclick, ...extra }, ic && icone(ic), el('span', { texto }));
@@ -232,6 +233,30 @@ export function ceu(ui) {
 }
 
 /* ---------- ajustes ---------- */
+/** Uma linha só: guardar, andamento e jogar fora. O download segue mesmo saindo da tela. */
+const deposito = { indo: null, f: 0, tem: false, erro: null, pinta() {} };
+async function mexerNoDeposito() {
+  const d = deposito;
+  d.erro = null;
+  if (d.indo) return d.indo.abort();
+  if (d.tem) { await soltar(); d.tem = false; return d.pinta(); }
+  d.indo = new AbortController();
+  d.pinta();
+  try { await guardar((f) => { d.f = f; d.pinta(); }, d.indo.signal); d.tem = true; } catch (e) { d.erro = { QuotaExceededError: 'Faltou espaço no aparelho.', AbortError: null }[e.name] ?? (e.name === 'AbortError' ? null : 'A internet caiu. Toca de novo que segue de onde parou.'); }
+  d.indo = null;
+  d.pinta();
+}
+function semSinal() {
+  const d = deposito, sub = el('small'), b = botao('Guardar', 'azul', mexerNoDeposito);
+  d.pinta = () => {
+    por(b.lastChild, d.indo ? 'Parar' : d.tem ? 'Apagar do aparelho' : 'Guardar');
+    por(sub, d.erro ?? (d.indo ? `Guardando, ${Math.floor(d.f * 100)}%` : d.tem ? 'Tudo guardado. Pode jogar no meio do mato.' : `Ocupa ${megas} MB. Sem isso, só abre onde vc já passou.`));
+  };
+  d.pinta();
+  jaGuardou().then((s) => { d.tem = s; d.pinta(); });
+  return el('div.ajuste', {}, el('span', {}, 'Litoral inteiro no aparelho', sub), b);
+}
+
 export function ajustes(ui) {
   const { prog } = ui, A = prog.ajustes, rola = el('div.colunas');
   const muda = (k, v) => { A[k] = v; prog.salvar(); ui.aplicar(k); };
@@ -255,6 +280,7 @@ export function ajustes(ui) {
         grupo('Imagem', linha('Qualidade', opcoes('nivel', [['auto', 'Auto'], ...Object.entries(NIVEIS).map(([k, n]) => [k, n.nome])]), `Agora: ${NIVEIS[ui.jogo.nomeNivel].nome}`, true), linha('Baixar a resolução se engasgar', chave('dinamica')), linha('Quadros por segundo', opcoes('fps', [[30, '30'], [60, '60 ou mais']]), '30 economiza bateria', true), linha('Borrão de velocidade', chave('borrao')), linha('Trânsito', barra('transito', 0, 1), null, true)),
         grupo('Som', linha('Geral', barra('som', 0, 1), null, true), linha('Motor', barra('motor', 0, 1), null, true), linha('Rádio', barra('musica', 0, 1), null, true)),
         grupo('Placa do carro', el('div.ajuste', {}, el('span', {}, 'Padrão Mercosul, 7 letras ou números'), placa)),
+        ...(daPraGuardar() ? [grupo('Sem internet', semSinal())] : []),
         grupo('Jogo', el('div.ajuste', {}, el('span', { texto: `${inteiro(prog.d.km)} km rodados, ${prog.d.multas ?? 0} multas, ${inteiro(prog.d.maior)} km/h de recorde` })), el('div.ajuste', {}, el('div.acoes', {}, document.fullscreenEnabled && botao('Tela cheia', 'azul', () => ui.telaCheia(), 'tela'), botao('Créditos', 'azul', () => ui.ir('creditos')))), el('div.ajuste', {}, apaga)));
     },
   };
