@@ -108,3 +108,45 @@ test('chuva alonga a freada e poça a 130 km/h tira a direção', () => {
   const seco = freada({ molhado: 0 }, 28), molhado = freada({ molhado: 1 }, 28);
   assert.ok(molhado > seco * 1.2 && molhado < seco * 1.8, `${seco.toFixed(0)} m seco, ${molhado.toFixed(0)} m molhado`);
 });
+
+// joga o carro numa velocidade sem mexer em mais nada (temperatura, dano e pneu ficam como estão)
+const embalar = (c, v) => { for (let i = 0; i < 3; i++) c.v[i] = c.Z[i] * v; c.rodas.forEach((w, i) => { w.om = v / c.r[i]; }); };
+
+test('serra abaixo cansa o freio de carro comum, disco de carbono aguenta', () => {
+  const alonga = (id) => {
+    const m = pista(), c = criar(id), d = [];
+    rodar(c, m, 0.5);
+    for (let k = 0; k < 12; k++) {
+      embalar(c, 150 / 3.6);
+      const z = c.p[2];
+      rodar(c, m, 6, (q) => { const freia = q.vlong > 45 / 3.6 && q.vlong > 0; q.cmd.freio = freia && !q.parou ? 1 : 0; q.parou ||= !freia; if (q.parou && !q.dist) q.dist = q.p[2] - z; });
+      d.push(c.dist);
+      c.parou = c.dist = 0;
+    }
+    return d[11] / d[0];
+  };
+  const comum = alonga('itaunas'), carbono = alonga('agha');
+  assert.ok(comum > 1.02, `comum alongou ${comum.toFixed(3)}x`);
+  assert.ok(carbono < comum, `carbono ${carbono.toFixed(3)}x contra ${comum.toFixed(3)}x`);
+});
+
+test('pegar vácuo aumenta a máxima', () => {
+  const final = (vacuo) => { const m = pista(), c = criar('mare'); embalar(c, 40); rodar(c, m, 45, (k) => { k.vacuo = vacuo; k.cmd.acel = 1; }); return kmh(c); };
+  const so = final(1), colado = final(0.7);
+  assert.ok(colado > so + 6 && colado < so + 45, `${so.toFixed(0)} km/h sozinho, ${colado.toFixed(0)} colado`);
+});
+
+test('areia fofa segura o carro e paralelepípedo sacode', () => {
+  const anda = (piso, mar) => { const ar = { molhado: 0, rho: 1.18, vento: [0, 0], mar }, m = pista({ piso, tipo: piso ? 255 : 0 }), c = criar('itaunas'); rodar(c, m, 0.5, null, ar); rodar(c, m, 9, (k) => { k.cmd.acel = 1; }, ar); return kmh(c); };
+  const asfalto = anda(0, -50), fofa = anda(1, -50), beira = anda(1, 0);
+  assert.ok(fofa < asfalto * 0.8 && beira > fofa * 1.1, `${fofa.toFixed(0)} km/h na areia fofa, ${beira.toFixed(0)} na beira d'água, ${asfalto.toFixed(0)} no asfalto`);
+  const sacode = (piso) => { const m = pista({ piso }), c = criar('besouro'); embalar(c, 14); let s = 0, n = 0; rodar(c, m, 4, (k, t) => { k.cmd.acel = 0.2; if (t > 1) { s += (k.rodas[0].N / k.nest[0] - 1) ** 2; n++; } }); return Math.sqrt(s / n); };
+  const liso = sacode(0), pedra = sacode(2);
+  assert.ok(pedra > liso * 2 && pedra < 1.2, `carga da roda varia ${liso.toFixed(3)} no asfalto e ${pedra.toFixed(3)} na pedra`);
+});
+
+test('pancada forte entorta e tira motor, e só com o dano ligado', () => {
+  const bate = (dano) => { const c = criar('firma'); c.ajudas.dano = dano; rodar(c, pista(), 0.3); c.danificar([c.p[0] + 0.6, c.p[1], c.p[2] + 1.9], [0, 0, -1], 13); return c.dano.motor + c.dano.aero + c.rodas.reduce((s, w) => s + Math.abs(w.torto ?? 0), 0); };
+  assert.equal(bate(false), 0);
+  assert.ok(bate(true) > 0.02);
+});

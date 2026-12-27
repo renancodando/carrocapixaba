@@ -37,7 +37,7 @@ export class Interface {
     em('escondeu', () => { if (jogo.estado === 'dirigindo' && !jogo.modo?.acabou) this.pausar(); som?.calar(); });
     em('mapa', () => { if (jogo.modo?.tipo === 'passeio') { jogo.pausar(); this.ir('explorar'); } });
     em('foto', () => { jogo.pausar(); this.ir('foto'); });
-    em('radio', () => som?.radio());
+    em('radio', () => { const r = som?.radio(); painel.aviso(r ? r[0] : 'Rádio desligado', 'azul', { sub: r?.[1], icone: 'som' }); });
     em('sinal', (s) => { painel.semaforo(s); som?.tocar(s === 2 ? 'verde' : 'sinal'); });
     em('volta', (v) => painel.aviso(`Volta ${v.n - 1} em ${cronometro(v.t, 2)}`, 'azul', { sub: v.melhor && v.n > 2 ? 'Sua melhor até aqui' : null }));
     em('aviso', (a) => { painel.aviso(a.texto, 'amarelo'); som?.tocar('aviso'); });
@@ -192,7 +192,7 @@ export class Interface {
     if (k === 'nivel') { this.recarregar = true; this.painel.aviso(jogo.modo ? 'Vale na próxima vez que abrir' : 'Aplico quando vc sair daqui', 'azul', { ms: 2600 }); }
     if (k === 'borrao') jogo.rend.obturador = A.borrao ? 0.5 : 0;
     if (k === 'transito' && jogo.modo?.tipo !== 'corrida' && jogo.modo?.tipo !== 'fuga') jogo.transito.densidade = A.transito;
-    if (['cambio', 'abs', 'tcs', 'esc', 'ajudaDirecao'].includes(k)) Object.assign(c.ajudas, prog.ajudas());
+    if (['cambio', 'abs', 'tcs', 'esc', 'dano', 'ajudaDirecao'].includes(k)) Object.assign(c.ajudas, prog.ajudas());
     if (['direcao', 'gasSozinho', 'sensibilidade'].includes(k)) this.painel.toque.ajustar(A);
     if (k === 'direcao' && A.direcao === 'inclinar') jogo.comandos.pedirGiro().then((ok) => { if (!ok) this.painel.aviso('Sem acesso ao giroscópio', 'amarelo', { sub: 'Libera nas permissões do navegador' }); else jogo.comandos.centrar(); });
     if (k === 'tracado' && jogo.modo?.percurso) jogo.pista.ligada = A.tracado;

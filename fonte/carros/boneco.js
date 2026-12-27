@@ -24,7 +24,7 @@ export class Boneco {
       const i = w.i, r = this.rodas[i], l = qGirar(this.q, [c.px[i], -(c.h - c.r[i] + c.sag[i] - w.comp), c.pz[i]]), g = qMult(this.q, qMult(qEixo([0, 1, 0], w.est), qEixo([1, 0, 0], w.giro)));
       r.p = [p[0] + l[0], p[1] + l[1], p[2] + l[2]];
       r.q = i % 2 ? qMult(g, VIRA) : g;
-      r.luz[0] = 255 * saturar((w.disco - 330) / 420);
+      r.luz[0] = 255 * saturar((w.disco - 430) / 380);
       this.sujo += (SOLOS[w.solo][5] > 0.3 && c.vel > 3 && w.toca ? 0.012 * SOLOS[w.solo][5] : 0) * dt;
     }
     this.sujo = limitar(this.sujo - chuva * 0.01 * dt, 0, 1);

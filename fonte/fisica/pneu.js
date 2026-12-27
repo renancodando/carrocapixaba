@@ -8,8 +8,8 @@ export const curva = (s) => Math.sin(C * Math.atan(B * s - E * (B * s - Math.ata
 /** [aderência seco, aderência molhado, resistência ao rolar, altura do ondulado (m), tamanho do ondulado (m), solto] */
 export const SOLOS = {
   asfalto: [1, 0.74, 0.011, 0.0016, 1.1, 0],
-  bloquete: [0.94, 0.66, 0.014, 0.0045, 0.42, 0],
-  paralelepipedo: [0.86, 0.52, 0.018, 0.0105, 0.3, 0],
+  bloquete: [0.94, 0.66, 0.014, 0.0056, 0.42, 0],
+  paralelepipedo: [0.86, 0.52, 0.018, 0.0135, 0.3, 0],
   concreto: [0.98, 0.76, 0.012, 0.0012, 2.4, 0],
   tinta: [0.93, 0.5, 0.011, 0.0012, 1.1, 0],
   calcada: [0.9, 0.62, 0.016, 0.003, 0.9, 0],
@@ -36,8 +36,17 @@ export function soloDe(tipo, piso) {
 
 /* ondulado do piso: 3 ondas somadas de um ruído 1D pré-sorteado. Barato e sem repetir na cara */
 const RUIDO = Float32Array.from({ length: 1024 }, sorteador(2828));
-const onda = (v) => { const i = Math.floor(v), f = v - i, a = RUIDO[i & 1023]; return a + (RUIDO[(i + 1) & 1023] - a) * f * f * (3 - 2 * f) - 0.5; };
+export const onda = (v) => { const i = Math.floor(v), f = v - i, a = RUIDO[i & 1023]; return a + (RUIDO[(i + 1) & 1023] - a) * f * f * (3 - 2 * f) - 0.5; };
 export const ondulado = (solo, x, z) => { const s = SOLOS[solo], k = 1 / s[4]; return s[3] * (onda(x * k + z * k * 0.37) + onda(z * k - x * k * 0.41 + 311) + 0.5 * onda((x + z) * k * 2.7)); };
+
+/** Solo solto não tem pico: qto mais o pneu atravessa, mais terra ele empurra. É por isso que dá pra andar de lado na areia o dia inteiro. */
+export const curvaSolta = (s) => 1.08 * Math.tanh(1.35 * s);
+
+/** Borracha gosta de calor, mas nem tanto. Pneu de pista (frio) sofre gelado; o de rua só reclama qdo ferve. */
+export function pega(pele, miolo, frio) {
+  const t = pele * 0.6 + miolo * 0.4, k = (a, b) => Math.min(1, Math.max(0, (t - a) / (b - a)));
+  return frio ? 1 - 0.12 * (1 - k(30, 72)) - 0.16 * k(116, 175) : 1 - 0.035 * (1 - k(18, 48)) - 0.15 * k(108, 180);
+}
 
 /** Lâmina d'água (mm) → qto o pneu perde. Acima de ~85 km/h com poça de verdade ele esquia. */
 export function aquaplana(lamina, v, desenho = 1) {

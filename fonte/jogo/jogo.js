@@ -252,6 +252,7 @@ export class Jogo {
     const c = this.jogador, { mundo, outros } = this, ar = this.amb.ar;
     this.acc = Math.min((this.acc ?? 0) + dt, PASSO * 26);
     this.meio ??= 0;
+    this.esteira();
     while (this.acc >= PASSO) {
       this.acc -= PASSO;
       c.boneco.guardar();
@@ -269,10 +270,31 @@ export class Jogo {
     for (const o of outros) this.colher(o, false);
   }
 
+  /** Vácuo: atrás de carro grande o ar já vem rasgado. Anda mais na reta e apoia menos na curva, igualzinho na vida. */
+  esteira() {
+    const quem = [this.jogador, ...this.outros], todos = [...quem, ...this.transito.l];
+    for (const c of quem) {
+      c.vacuo = c.arSujo = 1;
+      if (c.dormindo || c.vel < 12) continue;
+      const o = c.origem();
+      for (const a of todos) {
+        if (a === c) continue;
+        const [ax, , az] = a.pos ?? a.p, dx = o[0] - ax, dz = o[2] - az;
+        if (dx * dx + dz * dz > 2700) continue;
+        const g = a.giro, fx = g === undefined ? a.Z[0] : Math.sin(g), fz = g === undefined ? a.Z[2] : Math.cos(g), va = a.vel;
+        const d = -(dx * fx + dz * fz) - (a.meta.compr + c.meta.compr) / 2, l = Math.abs(dx * fz - dz * fx), larg = a.meta.larg * 0.62 + Math.max(d, 0) * 0.075;
+        if (d < 0 || d > 48 || l > larg * 1.6 || va < 8) continue;
+        const k = Math.exp(-d / 17) * saturar(1.6 - l / larg) * saturar(va / 24) * Math.min(1.35, (a.meta.larg * a.meta.alt) / 2.5);
+        c.vacuo = Math.min(c.vacuo, 1 - 0.4 * Math.min(k, 1.2));
+        c.arSujo = Math.min(c.arSujo, 1 - 0.32 * Math.min(k, 1.2));
+      }
+    }
+  }
+
   /** Eventos que a física deixou no caminho: som, faísca, amassado, tremida. */
   colher(c, eu) {
     for (const e of c.eventos) {
-      if (e.t === 'batida') { c.boneco.amassar(e); this.efeitos.batida(e, c); if (eu) { this.camera.sacudir(e.f / 11); this.comandos.tremer(e.f / 9, e.f / 6, 120); } }
+      if (e.t === 'batida') { c.boneco.amassar(e); c.danificar(e.p, e.n, e.f); this.efeitos.batida(e, c); if (eu) { this.camera.sacudir(e.f / 11); this.comandos.tremer(e.f / 9, e.f / 6, 120); } }
       if (eu && e.t === 'fundo') this.camera.sacudir(e.f / 9);
       e.carro = c;
       this.avisar('evento', e);

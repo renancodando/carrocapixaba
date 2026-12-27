@@ -161,7 +161,7 @@ export function mapaLuz(topo, lado, folga, lampadas) {
     const x = p.lx / 4, z = p.lz / 4, R = 9, h2 = (p.alt / 4) ** 2;
     for (let j = Math.max(0, Math.floor(z - R)); j < Math.min(256, z + R); j++) for (let i = Math.max(0, Math.floor(x - R)); i < Math.min(256, x + R); i++) {
       const d2 = (i + 0.5 - x) ** 2 + (j + 0.5 - z) ** 2;
-      if (d2 < R * R) luz[j * 256 + i] += (h2 / (h2 + d2)) ** 1.35 * (1 - d2 / (R * R));
+      if (d2 < R * R) luz[j * 256 + i] += (h2 / (h2 + d2)) ** 1.9 * (1 - d2 / (R * R));
     }
   }
   const DIR = [];

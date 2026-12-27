@@ -134,13 +134,15 @@ void main() {
 #ifndef SOMBRA_LEVE
     float cansou = smoothstep(.6, .74, ruidoV(xz * .05 + 40.)) * velho * smoothstep(60., 25., dist);
     if (cansou > .01) {
-      vec2 w = xz + .16 * vec2(ruidoV(xz * 2.6), ruidoV(xz * 2.6 + 9.));
-      float r = min(racha(w * 2.6), racha(w * 6.1) + .06), f = smoothstep(.06, .015, r) * cansou;
-      a *= 1. - .62 * f;
+      // couro de jacaré nasce embaixo da roda, em caquinho de palmo, e some pra fora da trilha
+      vec2 w = xz + .09 * vec2(ruidoV(xz * 4.3), ruidoV(xz * 4.3 + 9.)) + .02 * vec2(ruidoV(xz * 19.), ruidoV(xz * 19. + 3.));
+      float r = min(racha(w * 6.3), racha(w * 11.7) + .07 + .12 * ruidoV(xz * .9)), f = smoothstep(.055, .012, r) * cansou * smoothstep(.12, .6, liso + ruidoV(xz * .6) - .35);
+      a *= 1. - .55 * f;
       d.g *= 1. - .6 * f;
     }
 #endif
-    a *= mix(1., d.x, perto * .95 + .05);
+    // mancha da foto só presta de perto. a 30 m vira camuflagem
+    a *= mix(1., d.x, perto * mix(.34, .92, smoothstep(26., 4., dist)) + .05);
     m.n = torce(n, d.zw * .6 * perto * (1. - piche));
     m.rug = clamp(mix(.86, .74, velho) - .13 * liso - (d.x - 1.) * .2, .45, .95);
     a = mix(a, vec3(.021, .021, .022), piche * .88);

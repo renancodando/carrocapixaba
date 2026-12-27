@@ -2,13 +2,13 @@
 import { gl, programa, criarTextura, criarAlvo, usarAlvo, telaCheia, criarMalha, desenhar, gerarMips } from '../motor/gl.js';
 import { sorteador, limitar } from '../base/matematica.js';
 
-const G = 9.81, RAIOS = 84, FATIAS = 144, SETORES = 12, ONDAS = 30;
+const G = 9.81, SETORES = 12, ONDAS = 30;
 const mod = (a, n) => ((a % n) + n) % n;
 
 export default class Mar {
   constructor(mundo, nivel) {
     this.mundo = mundo;
-    const L = nivel.luzCor < 2048 ? 128 : 256;
+    const leve = nivel.luzCor < 2048, L = leve ? 128 : 256, RAIOS = (this.raios = leve ? 92 : 160), FATIAS = leve ? 144 : 252;
     this.onda = criarTextura({ formato: 'RGBA16F', tipo: 'lista', larg: L, alt: L, prof: 2, niveis: 'todos', borda: 'repete', aniso: Math.min(nivel.aniso, 4) });
     this.alvos = [0, 1].map((c) => criarAlvo({ cor: [this.onda], camada: c }));
     this.p = { onda: programa('mar_onda'), mar: programa('mar', { SSR: nivel.ssr, SOMBRA_LEVE: true }) };
@@ -85,7 +85,7 @@ export default class Mar {
   /** Desenhado depois do chão, com transparência só na beiradinha. */
   opaco(cam) {
     const pos = cam.pos, a = this.abrigo, p = this.p.mar.usar();
-    p.tex('tOnda', this.onda).tex('tAbrigo', this.tAbrigo ?? (this.nada ??= criarTextura({ formato: 'R8', larg: 1, alt: 1, dados: new Uint8Array([255]) }))).v4('uPraia', this.hs, this.tp, this.fase, 0);
+    p.tex('tOnda', this.onda).tex('tAbrigo', this.tAbrigo ?? (this.nada ??= criarTextura({ formato: 'R8', larg: 1, alt: 1, dados: new Uint8Array([255]) }))).v4('uPraia', this.hs, this.tp, this.fase, this.raios);
     if (a) p.v4('uAbrigoL', pos[0] - a.x0, pos[2] - a.z0, 1 / (a.l * a.passo), 1 / (a.a * a.passo)); else p.v4('uAbrigoL', 0, 0, 0, 0);
     gl.disable(gl.CULL_FACE);
     gl.enable(gl.BLEND);

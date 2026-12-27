@@ -61,7 +61,7 @@ export class Ambiente {
 
   /** Preenche a parte do bloco uniforme que é clima, luz de poste e farol. */
   uniformes(u, ceu, cam, mundo, farol) {
-    const v = this.v, e = ceu.expo, P = (2.5e-3 / Math.PI) * e * this.acesas, w = this.ventoDir;
+    const v = this.v, e = ceu.expo, P = (4.6e-3 / Math.PI) * e * this.acesas, w = this.ventoDir;
     u.por('Clima', this.clima.molhado, limitar(v.chuva / 8, 0, 1.6), this.clima.poca, e * 1e-4);
     u.por('Poste', P, P * 0.86, P * 0.68, 0);
     u.por('Vento', w[0], w[1], v.vento, cam.pos[1]);

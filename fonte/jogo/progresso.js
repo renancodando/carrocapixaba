@@ -4,7 +4,7 @@ import { CARROS } from '../carros/catalogo.js';
 const CHAVE = 'fuga028.jogo', VERSAO = 1;
 const NOVO = () => ({
   v: VERSAO, dinheiro: 2500, carro: 'besouro', placa: 'FUG0A28', garagem: { besouro: { cor: 0 } }, recordes: {}, vencidas: {}, lugares: [], km: 0, tempo: 0, moedas: [], maior: 0, tutorial: false,
-  ajustes: { nivel: 'auto', dinamica: true, fps: 60, borrao: true, direcao: 'volante', gasSozinho: false, sensibilidade: 1, vibrar: true, unidade: 'km/h', som: 0.8, motor: 0.9, musica: 0.5, dificuldade: 'normal', cambio: 'auto', abs: true, tcs: true, esc: true, ajudaDirecao: 1, transito: 1, tracado: true },
+  ajustes: { nivel: 'auto', dinamica: true, fps: 60, borrao: true, direcao: 'volante', gasSozinho: false, sensibilidade: 1, vibrar: true, unidade: 'km/h', som: 0.8, motor: 0.9, musica: 0.5, dificuldade: 'normal', cambio: 'auto', abs: true, tcs: true, esc: true, dano: true, ajudaDirecao: 1, transito: 1, tracado: true },
 });
 /** quem quer sofrer desliga tudo */
 export const DIFICULDADES = { tranquilo: { nome: 'Tranquilo', ritmo: 0.86, premio: 0.8 }, normal: { nome: 'Normal', ritmo: 0.94, premio: 1 }, brabo: { nome: 'Brabo', ritmo: 1.01, premio: 1.35 } };
@@ -49,7 +49,7 @@ export class Progresso {
   }
   vencer(prova, pos) { const a = this.d.vencidas[prova]; if (!a || pos < a) { this.d.vencidas[prova] = pos; this.salvar(); } return a; }
 
-  ajudas() { const a = this.ajustes; return { abs: a.abs, tcs: a.tcs, esc: a.esc, cambio: a.cambio !== 'manual', direcao: a.ajudaDirecao }; }
+  ajudas() { const a = this.ajustes; return { abs: a.abs, tcs: a.tcs, esc: a.esc, cambio: a.cambio !== 'manual', direcao: a.ajudaDirecao, dano: a.dano }; }
   apagar() { this.d = NOVO(); this.gravar(); }
 }
 // RNCWEB

@@ -5,6 +5,7 @@ import { Progresso } from './jogo/progresso.js';
 import { Comandos } from './entrada/comandos.js';
 import { Interface } from './interface/interface.js';
 import { abertura } from './interface/telas.js';
+import { Som } from './som/som.js';
 
 function falta() {
   if (!document.createElement('canvas').getContext('webgl2')) return ['Seu navegador tá sem WebGL 2', 'Atualiza o navegador ou liga a aceleração de vídeo nas configurações dele.'];
@@ -14,7 +15,7 @@ function falta() {
 
 const nao = falta();
 if (nao) { const a = abertura(); document.getElementById('painel').append(a.raiz); a.erro(...nao); } else {
-  const progresso = new Progresso(), comandos = new Comandos(progresso.ajustes), jogo = new Jogo(document.getElementById('tela'), progresso, comandos), ui = new Interface(jogo, null);
+  const progresso = new Progresso(), comandos = new Comandos(progresso.ajustes), jogo = new Jogo(document.getElementById('tela'), progresso, comandos), ui = new Interface(jogo, new Som(jogo));
   window.fuga = jogo;
   jogo.ui = ui;
   addEventListener('pagehide', () => progresso.gravar());

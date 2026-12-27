@@ -80,6 +80,7 @@ export class Piloto {
       const D = Math.max(5, v * 0.45), vt = Math.min(P.veloc(this.perfil, this.s + D) * this.embalo(), alvoV + 3), a = (vt * vt - v * v) / (2 * D);
       if (a < -0.8) freia = limitar(-a / (mu * 9), 0, 1);
     }
+    if (this.vezes > 2 || this.fora > 26 || c.tombado > 2.5 || c.afogado > 1.5) this.guincho();
     // entalou: ré virando pro outro lado, igual todo mundo faz
     if (Math.abs(v) < 0.8 && alvoV > 3) this.preso += 1 / 40; else this.preso = Math.max(0, this.preso - 0.05);
     if (this.preso > 1.1 && this.re <= 0) { this.re = 1.1 + Math.random() * 0.9; this.preso = 0; this.vezes = (this.vezes ?? 0) + 1; }
@@ -90,7 +91,6 @@ export class Piloto {
     cmd.freio = Math.max(freia * (1 - 0.5 * vira), e < -0.7 ? limitar(-e * 0.16, 0, 1) : 0);
     cmd.acel = cmd.freio > 0.02 ? 0 : limitar(e > 0 ? 0.25 + e * 0.35 : 0, 0, 1) * (1 - 0.55 * vira * saturar(v / 12));
     if (Math.abs(v) > 6 && this.preso <= 0 && (this.vezes ?? 0) > 0 && (this.limpo = (this.limpo ?? 0) + 1 / 40) > 5) { this.vezes = 0; this.limpo = 0; }
-    if (this.vezes > 2 || this.fora > 26 || c.tombado > 2.5 || c.afogado > 1.5) this.guincho();
   }
 
   /** Aceleradinha na largada, cada um na sua mania. */
