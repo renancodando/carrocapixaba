@@ -36,12 +36,12 @@ export default class Mar {
     this.mundo.aberto = (x, z) => { const i = Math.floor((x - a.x0) / a.passo), j = Math.floor((z - a.z0) / a.passo); return i < 0 || j < 0 || i >= a.l || j >= a.a ? 1 : b[20 + j * a.l + i] / 255; };
   }
 
-  /** hs em m, tp em s, dir = de onde vem (graus), vento em m/s */
-  espectro(hs, tp, dir, vento) {
-    const k = `${hs.toFixed(1)}|${tp.toFixed(1)}|${Math.round(dir / 10)}|${Math.round(vento)}`;
+  /** hs em m, tp em s, dir = de onde vem a ondulação (graus), vento em m/s e de onde ele sopra */
+  espectro(hs, tp, dir, vento, sopra = dir) {
+    const k = `${hs.toFixed(1)}|${Math.round(tp * 2)}|${Math.round(dir / 10)}|${Math.round(vento)}|${Math.round(sopra / 15)}`;
     if (k === this.chave) return;
     this.chave = k;
-    const rnd = sorteador(280), pra = ((dir + 180) * Math.PI) / 180, wp = 6.2831853 / limitar(tp, 3, 16);
+    const rnd = sorteador(280), rumo = [dir, sopra].map((g) => ((g + 180) * Math.PI) / 180), wp = 6.2831853 / limitar(tp, 3, 16);
     this.hs = hs;
     this.tp = limitar(tp, 4, 14);
     [[0.42, 2.6], [2.3, 11]].forEach(([w0, w1], c) => {
@@ -50,7 +50,7 @@ export default class Mar {
       for (let i = 0; i < ONDAS; i++) {
         const a = Math.log(w0), b = Math.log(w1), wa = Math.exp(a + ((b - a) * i) / ONDAS), wb = Math.exp(a + ((b - a) * (i + 1)) / ONDAS), w = Math.exp(a + ((b - a) * (i + rnd())) / ONDAS);
         const S = c ? 0 : 0.0081 * G * G * w ** -5 * Math.exp(-1.25 * (wp / w) ** 4) * 3.3 ** Math.exp(-((w - wp) ** 2) / (2 * (w > wp ? 0.09 : 0.07) ** 2 * wp * wp));
-        const abre = c ? 1.5 : 0.35 + 0.35 * Math.min(w / wp, 3), ang = pra + (rnd() + rnd() + rnd() - 1.5) * abre, num = (w * w) / G;
+        const abre = c ? 1.5 : 0.35 + 0.35 * Math.min(w / wp, 3), ang = rumo[c] + (rnd() + rnd() + rnd() - 1.5) * abre, num = (w * w) / G;
         let kx = Math.round((num * Math.sin(ang) * L) / 6.2831853), kz = Math.round((-num * Math.cos(ang) * L) / 6.2831853);
         if (!kx && !kz) kx = 1;
         const kr = (6.2831853 * Math.hypot(kx, kz)) / L;
@@ -67,7 +67,7 @@ export default class Mar {
 
   quadro(cam, dt, est) {
     const c = est.clima;
-    this.espectro(c.onda ?? 0.8, c.periodo ?? 7, c.dirOnda ?? 100, c.vento ?? 4);
+    this.espectro(c.onda ?? 0.8, c.ondaT ?? 7, c.ondaDir ?? 100, c.vento ?? 4, c.direcao ?? 60);
     this.t += dt;
     this.fase = (this.fase + dt / this.tp) % 4096;
     const p = this.p.onda.usar();
@@ -91,7 +91,9 @@ export default class Mar {
     if (a) p.v4('uAbrigoL', pos[0] - a.x0, pos[2] - a.z0, 1 / (a.l * a.passo), 1 / (a.a * a.passo)); else p.v4('uAbrigoL', 0, 0, 0, 0);
     gl.disable(gl.CULL_FACE);
     gl.enable(gl.BLEND);
-    gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
+    // alpha quebrado de novo: avisa o TAA que água não para quieta, senão ele alisa a marola toda
+    gl.blendColor(0, 0, 0, 0.29);
+    gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.CONSTANT_ALPHA, gl.ZERO);
     const f = Math.atan2(cam.frente[2], cam.frente[0]), abre = Math.atan(Math.tan(cam.fov / 2) * (cam.aspecto ?? 2)) + Math.PI / SETORES + 0.15, inclina = Math.abs(cam.frente[1]) > 0.75;
     for (let s = 0; s < SETORES; s++) {
       const m = ((s + 0.5) / SETORES) * 6.2831853, d = Math.abs(mod(m - f + Math.PI, 6.2831853) - Math.PI);

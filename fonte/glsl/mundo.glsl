@@ -39,8 +39,8 @@ float areiaSolta(vec2 xz, float perto, float baixo) {
 uniform sampler2D tAnterior;
 uniform sampler2D tProfAnterior;
 float linear(float z) { return 2. * .22 * 90000. / (90000.22 - (z * 2. - 1.) * 89999.78); }
-// reflexo de verdade no asfalto molhado, catando o quadro passado
-vec4 espelho(vec3 p, vec3 r) {
+// reflexo de verdade no asfalto molhado, catando o quadro passado. piso = altura mínima do que vale refletir (água não reflete água)
+vec4 espelho(vec3 p, vec3 r, float piso) {
   float t = .25 + .02 * length(p) * (.5 + grao(gl_FragCoord.xy + 5.588 * mod(uQuadroN, 16.))), ant = 0.;
   for (int i = 0; i < 16; i++) {
     vec4 c = uVPant * vec4(p + r * t, 1.);
@@ -48,7 +48,7 @@ vec4 espelho(vec3 p, vec3 r) {
     vec2 s = c.xy / c.w * .5 + .5;
     if (s.x < 0. || s.y < 0. || s.x > 1. || s.y > 1.) break;
     float z = linear(textureLod(tProfAnterior, s, 0.).r), f = c.w - z;
-    if (f > 0. && f < (t - ant) * 1.6 + .4) {
+    if (f > 0. && f < (t - ant) * 1.6 + .4 && r.y * t >= piso) {
       float a = ant, b = t;
       for (int k = 0; k < 4; k++) {
         float m = (a + b) * .5;
@@ -82,31 +82,45 @@ float contato(vec3 p, vec3 n) {
 }
 #endif
 struct Material { vec3 cor; vec3 n; float rug; float f0; float oc; float espelha; };
-vec2 aneis(vec2 m) {
-  vec2 s = vec2(0);
-  for (int k = 0; k < 2; k++) {
-    vec2 q = m * (k == 0 ? 3.1 : 4.7) + float(k) * 17.3, c = floor(q), h = acaso2(c);
-    float t = fract(uTempo * 1.3 + h.x * 7.);
-    vec2 d = fract(q) - .3 - .4 * h;
-    float r = length(d), w = sin((r - t * .5) * 46.) * smoothstep(.12, 0., abs(r - t * .5)) * (1. - t);
-    s += d / max(r, .01) * w;
+// anel de pingo em lâmina d'água: x e y entortam a normal, z é o respingo branco do instante da batida
+vec3 aneis(vec2 m) {
+  float px = length(fwidth(m)), perto = smoothstep(.09, .018, px);
+  if (perto <= 0.) return vec3(0);
+  vec3 s = vec3(0);
+  for (int k = 0; k < 3; k++) {
+    float e = k == 0 ? 3.7 : k == 1 ? 6.1 : 9.7;
+    vec2 q = m * e + float(k) * 17.3, c = floor(q), h = acaso2(c);
+    float t = fract(uTempo * (1.1 + .5 * h.y) + h.x * 7.), g = floor(uTempo * (1.1 + .5 * h.y) + h.x * 7.);
+    vec2 d = fract(q) - .3 - .4 * acaso2(c + g * 3.7);
+    float r = length(d) / e, l = t * .17, w = sin((r - l) * 260.) * smoothstep(.022, 0., abs(r - l)) * (1. - t) * (1. - t);
+    s.xy += normalize(d + 1e-4) * w;
+    s.z += smoothstep(.02, .006, r) * step(t, .14) * step(.35, h.y);
   }
-  return s;
+  return s * perto;
 }
-// água escurece o que é poroso, alisa tudo e empoça no que é baixo
+// água escurece o que é poroso, alisa tudo e empoça no que é baixo. rua inteira espelhada é só em temporal, nem Vila Velha alaga com garoa
 void molhar(inout Material m, vec2 xz, float poros, float baixo, float plano) {
   float w = uMolhado * plano;
   if (w < .01) return;
-  float mancha = ruidoV(xz * .13) * .55 + ruidoV(xz * .47) * .3 + (1. - baixo) * .15;
-  float poca = smoothstep(.74 - uPoca * .36, .8 - uPoca * .3, mancha) * smoothstep(0., .12, uPoca) * plano;
+  float mancha = ruidoV(xz * .13) * .55 + ruidoV(xz * .47) * .3 + (1. - baixo) * .15, corte = .8 - uPoca * (.17 + .07 * min(uChuva, 1.5));
+  float poca = smoothstep(corte, corte + .09 - uPoca * .04, mancha) * smoothstep(0., .12, uPoca) * plano;
   m.cor *= mix(1., mix(1., .42, poros), max(w, poca));
   m.rug = mix(mix(m.rug, m.rug * .42 + .04, w), .025, poca);
   m.f0 = mix(m.f0, .022, max(w * .6, poca));
   m.n = normalize(mix(m.n, vec3(0, 1, 0), poca * .97 + (1. - poca) * w * .35));
-  if (uChuva > .02) m.n = normalize(m.n + vec3(1, 0, 1) * vec3(aneis(xz), 0).xzy * (poca * .16 + w * .03) * uChuva);
+  if (uChuva > .02) {
+    vec3 a = aneis(xz);
+    float f = min(uChuva * 1.6, 1.);
+    m.n = normalize(m.n + vec3(a.x, 0, a.y) * (poca * .17 + w * .05) * f);
+    m.rug = max(m.rug, .07 * f * poca);
+    m.cor = mix(m.cor, vec3(.42), min(a.z, 1.) * f * w * .8);
+    m.rug = mix(m.rug, .9, min(a.z, 1.) * f * w);
+  }
   m.espelha = max(poca, w * .55);
 }
 vec3 acender(Material m, vec3 p, float sol, float poste) {
+  // filme d'água visto de raspão vira espelho. é por isso que a rua molhada brilha longe e fica preta no pé
+  if (m.espelha > .02) m.rug = mix(m.rug, m.rug * .3, m.espelha * smoothstep(.25, .02, abs(dot(m.n, normalize(p)))));
 #ifdef SSR
   m.oc *= contato(p, m.n);
 #endif
@@ -114,7 +128,7 @@ vec3 acender(Material m, vec3 p, float sol, float poste) {
 #ifdef SSR
   if (m.espelha > .02 && dot(p, p) < 14400.) {
     vec3 v = normalize(p), r = reflect(v, m.n);
-    vec4 e = espelho(p, r);
+    vec4 e = espelho(p, r, 0.);
     float k = envBRDF(vec3(m.f0), m.rug, max(dot(m.n, -v), .02)).x * m.espelha;
     c += (e.rgb - ceuReflexo(r, m.rug) * m.oc) * e.a * k * step(.001, e.a);
   }

@@ -130,7 +130,7 @@ vec3 lampadas(vec3 n, vec3 v, float rug, vec3 f0) {
 vec3 reflexo(vec3 n, vec3 v, float rug) {
   vec3 r = reflect(-v, n), e = entorno(r, rug);
 #if defined(SSR) && defined(HEROI)
-  if (rug < .2) { vec4 s = espelho(vP + n * .12, r); e = mix(e, s.rgb, s.a * step(.001, s.a) * .85); }
+  if (rug < .2) { vec4 s = espelho(vP + n * .12, r, 0.); e = mix(e, s.rgb, s.a * step(.001, s.a) * .85); }
 #endif
   return e;
 }

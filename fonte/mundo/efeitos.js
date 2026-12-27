@@ -1,4 +1,4 @@
-// Tudo que voa ou suja: fumaça de pneu, poeira, água jogada, faísca, marca de borracha e chuva.
+// Tudo que voa ou suja: fumaça de pneu, poeira, água jogada, faísca e marca de borracha.
 import { gl, programa, criarMalha, desenhar } from '../motor/gl.js';
 import { limitar, misturar, saturar } from '../base/matematica.js';
 import { SOLOS } from '../fisica/pneu.js';
@@ -10,7 +10,7 @@ export default class Efeitos {
   constructor(mundo, nivel) {
     this.mundo = mundo;
     this.nivel = nivel;
-    this.p = { fumaca: programa('fumaca'), marca: programa('marca'), chuva: programa('chuva') };
+    this.p = { fumaca: programa('fumaca'), marca: programa('marca') };
     this.max = nivel.transito < 10 ? 150 : nivel.transito < 16 ? 260 : CABE;
     this.g = Array.from({ length: this.max }, () => ({ vida: 0 }));
     this.i = 0;
@@ -23,7 +23,6 @@ export default class Efeitos {
     const idx = new Uint16Array(SEG * 6);
     for (let i = 0; i < SEG; i++) idx.set([0, 1, 2, 2, 1, 3].map((q) => i * 4 + q), i * 6);
     this.marcas = criarMalha([{ buffer: mb, passo: V, campos: [[0, 3, gl.FLOAT, 0], [1, 4, gl.FLOAT, 12]] }], idx);
-    this.nada = criarMalha([], null, gl.TRIANGLES);
     this.seg = new Float32Array(8 * 4);
     this.limpar();
   }
@@ -118,10 +117,6 @@ export default class Efeitos {
       d[o + 12] = g.vx; d[o + 13] = g.vy; d[o + 14] = g.vz;
     }
     if (this.n) { gl.bindBuffer(gl.ARRAY_BUFFER, this.m.inst); gl.bufferData(gl.ARRAY_BUFFER, d.subarray(0, this.n * 15), gl.DYNAMIC_DRAW); }
-    this.chove = v.chuva > 0.08 ? v : null;
-    // velocidade da câmera, pra chuva vir de frente qdo o carro corre
-    if (this.antes && dt > 0) { const f = Math.min(1, dt * 10), u = this.vc ?? [0, 0, 0], s = Math.hypot(P[0] - this.antes[0], P[2] - this.antes[2]) > 30 ? 0 : 1; this.vc = u.map((q, i) => q + (((P[i] - this.antes[i]) / dt) * s - q) * f); }
-    this.antes = P.slice();
   }
 
   transparente(cam) {
@@ -129,11 +124,6 @@ export default class Efeitos {
     gl.disable(gl.CULL_FACE);
     if (this.cheio) { this.p.marca.usar().v3('uBloco', this.ancora[0] - P[0], -P[1], this.ancora[1] - P[2]); desenhar(this.marcas, 0, this.cheio * 6); }
     if (this.n) { this.p.fumaca.usar(); desenhar(this.m, 0, 4, this.n); }
-    if (this.chove) {
-      const total = this.nivel.transito < 10 ? 900 : this.nivel.transito < 16 ? 1700 : 3200, n = Math.round(total * saturar(0.16 + this.chove.chuva / 12)), m = (a, b) => ((a % b) + b) % b, u = this.vc ?? [0, 0, 0], w = this.vento ?? [0, 0];
-      this.p.chuva.usar().v4('uCaixa', m(P[0], 26), m(P[1], 15), m(P[2], 26), n).v4('uQueda', w[0] - u[0], -u[1], w[1] - u[2], 1 / 42);
-      desenhar(this.nada, 0, n * 6);
-    }
     gl.enable(gl.CULL_FACE);
   }
 }

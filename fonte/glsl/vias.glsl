@@ -157,6 +157,8 @@ void main() {
     a = mix(a, vec3(.021, .021, .022), piche * .88);
     m.rug = mix(m.rug, .58, piche);
     baixo = d.y;
+    // a pista é abaulada: a água corre pra sarjeta e o que sobra dorme na trilha do pneu
+    if (t == 0) baixo += (fl & 8) != 0 ? .1 - 1.3 * smoothstep(meia - 1.1, meia - .15, abs(u)) - .35 * liso : .5 * smoothstep(meia * .5, 0., abs(u)) - 1.3 * smoothstep(meia - 1.1, meia - .15, abs(u)) - .35 * liso;
     vec2 tt = t == 0 ? pintura(v, u, meia, fl, classe, fw) : vec2(0);
     // onde a pista afunila o u espreme e a faixa vira cunha de sinalização de aeroporto. um metro de rua tem que valer um metro de tinta
     vec2 a1 = dFdx(vP.xz), a2 = dFdy(vP.xz), au = vec2(dFdx(u), dFdy(u));
@@ -277,7 +279,8 @@ void main() {
   molhar(m, xz, poros, baixo, plano * smoothstep(.75, .95, n.y + (plano < 1. ? .3 : 0.)));
   float sol = sombraMapa(vP, n) * sombraNuvem(vP);
   vec3 c = acender(m, vP, sol, poste) + claraoPoste(m, poste);
-  cor = vec4(neblina(c, vP), 0.);
+  // pingo batendo na poça dura 5 quadros; o TAA de 18 apagava tudo
+  cor = vec4(neblina(c, vP), .24 * min(uChuva * 2., 1.) * m.espelha * smoothstep(40., 15., dist));
 }
 #endif
 // RNCWEB

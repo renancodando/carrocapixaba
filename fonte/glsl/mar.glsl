@@ -38,16 +38,22 @@ uniform vec4 uPraia;
 in vec3 vP;
 in vec4 vM;
 out vec4 cor;
+// quanto da camada já ficou menor que o pixel (o mip comeu). l = menor e maior comprimento de onda dela
+float perda(float pe, vec2 l) { return clamp(log(pe / l.x) / log(l.y / l.x), 0., 1.); }
+const mat2 G1 = mat2(.94, .34, -.34, .94), G2 = mat2(.955, -.296, .296, .955), G3 = mat2(.98, .199, -.199, .98);
 void main() {
-  float dist = length(vP);
+  float dist = length(vP), pe = max(length(dFdx(vP.xz)), length(dFdy(vP.xz)));
   vec2 xz = vP.xz + uAtlas.xy, uv = xz * uAtlas.z;
   float ab = vM.y, alt = dist < 3000. ? textureLod(tAltura, uv + .5 / 1024., 0.).r : -14., nivel = vP.y + uAltCam, d = nivel - alt;
   if (d < 0.) discard;
-  vec4 a = texture(tOnda, vec3(xz / 128., 0.)), b = texture(tOnda, vec3(mat2(.8, .6, -.6, .8) * xz / 11., 1.)), c2 = texture(tOnda, vec3(mat2(.6, -.8, .8, .6) * xz / 37., 1.)), c3 = texture(tOnda, vec3(mat2(-.28, .96, -.96, -.28) * xz / 3.3, 1.));
+  // mesmo azulejo em quatro tamanhos, girado só um tico: vento tem direção. antes cruzava a 90° e a baía parecia pano de prato
+  vec4 a = texture(tOnda, vec3(xz / 128., 0.));
+  vec2 b = texture(tOnda, vec3(xz / 11., 1.)).xy, c2 = texture(tOnda, vec3(G1 * xz / 37., 1.)).xy * G1, c3 = texture(tOnda, vec3(G2 * (xz + b * .9) / 3.3, 1.)).xy * G2, c4 = texture(tOnda, vec3(G3 * (xz + c3 * .3) / .83, 1.)).xy * G3;
   // lufada de vento arrepia um pedaço e deixa o outro liso. de quebra some com o azulejo repetido
   float lufada = ruidoV(xz * .0061 + uTempo * .004) * .6 + ruidoV(xz * .023 - uTempo * .011) * .4;
-  float ferve = mix(.28, 1., ab) * (.45 + 1.1 * lufada), rasga = smoothstep(.05, .8, d);
-  vec2 sl = a.xy * ab * smoothstep(.2, 3., d) + (b.xy * .75 + c2.xy * 1.1 + c3.xy * .5 * smoothstep(45., 10., dist)) * ferve * rasga;
+  // onda comprida precisa de mar aberto pra crescer; a miudinha nasce em qualquer canto com vento
+  float sopro = .5 + 1. * lufada, ferve = mix(.45, 1., ab) * sopro, arrepio = mix(.75, 1., ab) * sopro, rasga = smoothstep(.05, .8, d), p2 = mix(.15, .4, ab);
+  vec2 sl = a.xy * ab * smoothstep(.2, 3., d) + ((b * .6 + c2 * p2) * ferve + (c3 * .75 + c4 * .65) * arrepio) * rasga;
   // onda da praia de novo aqui, agora por pixel, pra dar a crista e a espuma no lugar certo
   float n = sin(dot(xz, vec2(.0061359, .0138058))) * .5 + sin(dot(xz, vec2(-.0099709, .0053689)) + 1.7) * .5;
   float dd = max(uAtlas.w - alt, 0.), torto = (ruidoV(xz * .11) - .5) * .16, fase = 3.4 * sqrt(dd + .02) + uPraia.z + n * .55 + torto, f = fract(fase), serie = .55 + .45 * sin(floor(fase) * 2.4 + n * 2.);
@@ -56,13 +62,15 @@ void main() {
   vec2 pra = g / max(length(g), .02);
   if (dist < 900.) sl += pra * ab * smoothstep(6., 2., dd) * uPraia.x * (smoothstep(0., .07, f) * smoothstep(.3, .07, f)) * -.55;
   float longe = smoothstep(60., 2200., dist);
-  vec3 nor = normalize(vec3(-sl.x, 1.35, -sl.y)), v = -vP / dist;
-  nor = normalize(mix(nor, vec3(0, 1, 0), longe * .6));
-  if (uChuva > .02) nor = normalize(nor + vec3(aneis(xz), 0.).xzy * .12 * uChuva * smoothstep(40., 10., dist));
+  vec3 nor = normalize(vec3(-sl.x, 1.15, -sl.y)), v = -vP / dist;
+  nor = normalize(mix(nor, vec3(0, 1, 0), longe * .3));
+  if (uChuva > .02) nor = normalize(nor + vec3(aneis(xz).xy, 0.).xzy * .12 * uChuva * smoothstep(40., 10., dist));
   // faceta virada pra trás ninguém vê, quem aparece é a vizinha. sem isso dá mancha azul no meio do nada
   float vira = dot(nor, v);
   if (vira < .1) nor = normalize(nor + v * (.1 - vira));
-  float nv = max(dot(nor, v), .03), rug = mix(.06, .23, longe) + .05 * uMar.y * .1, F = .02 + .98 * pow(1. - nv, 5.) / (1. + 9. * rug);
+  // Cox e Munk mediram isso de avião em 54: declividade do mar cresce reto com o vento. o que sumiu no mip vira aspereza
+  float v2 = (.0015 + .0034 * uVento.z) * (ferve * ferve * (.36 * perda(pe, vec2(.5, 11.6)) + p2 * p2 * perda(pe, vec2(1.7, 39.))) + arrepio * arrepio * (.56 * perda(pe, vec2(.15, 3.5)) + .42 * perda(pe, vec2(.04, .87)))) + .0007, s1 = sqrt(v2);
+  float nv = max(dot(nor, v), .03), F = .02 + .98 * pow(1. - nv, 5. * exp(-2.69 * s1)) / (1. + 22.7 * pow(s1, 1.5));
   // cor da água: perto da costa quem sabe é a ortofoto, lá fora é o azul fundo
   vec3 foto = textureLod(tCor, uv, 5.).rgb, amb = harmonico(vec3(0, 1, 0)), luz = amb + uSolCor.rgb / PI * max(uSol.y, 0.) * sombraNuvem(vP);
   vec3 azul = vec3(.0035, .021, .031), verde = mix(vec3(.012, .058, .052), foto * vec3(.42, .55, .5) + .004, dist < 2600. ? .55 : 0.);
@@ -75,13 +83,13 @@ void main() {
   // onda miúda é um milhão de espelhinhos tortos: o céu chega esticado na vertical, nunca nítido
   vec3 r = reflect(-v, normalize(vec3(nor.x * .62, nor.y, nor.z * .62)));
   r.y = abs(r.y);
-  float treme = mix(.12, .3, smoothstep(2., 70., dist)) + uMar.y * .008;
+  float treme = .07 + 1.5 * s1;
   vec3 refl = ceuReflexo(r, .5) * .38 + ceuReflexo(normalize(r + vec3(0, treme, 0)), .52) * .34 + ceuReflexo(normalize(vec3(r.x, abs(r.y - treme * .7), r.z)), .5) * .28;
 #ifdef SSR
-  if (dist < 1500.) { vec4 e = espelho(vP, normalize(vec3(r.x, r.y + .02, r.z))); refl = mix(refl, e.rgb, e.a * .85); }
+  if (dist < 1500.) { vec4 e = espelho(vP, normalize(vec3(r.x, r.y + .02, r.z)), .5); refl = mix(refl, e.rgb, e.a * .85); }
 #endif
   vec3 h = normalize(v + uSol.xyz);
-  float al = max(rug * rug, .003), nh = max(dot(nor, h), 0.), sol = sombraNuvem(vP) * (dist < uSombraLim.z ? sombraMapa(vP, vec3(0, 1, 0)) : 1.);
+  float al = clamp(sqrt(2. * v2), .035, .42), nh = max(dot(nor, h), 0.), sol = sombraNuvem(vP) * (dist < uSombraLim.z ? sombraMapa(vP, vec3(0, 1, 0)) : 1.);
   // cada cisco de água é um espelhinho que acerta o olho de vez em quando
   float grude = exp2(floor(log2(max(dist * .0036, .03)))), pisca = acaso(floor(xz / grude) + floor(uTempo * 8. + acaso(floor(xz / grude)) * 8.) * 1.7);
   float cisco = mix(1., smoothstep(.72, 1., pisca) * 7.1, smoothstep(12., 70., dist) * .85);
@@ -95,7 +103,7 @@ void main() {
     renda = clamp(max(t1, t2 * .84) * .76 + bolha * .3, 0., 1.);
   }
   renda = mix(.35 + .4 * ruidoV(xz * .9 + n), renda, miudo);
-  float viva = quebra * smoothstep(.0, .025, f) * mix(1.12, .05, pow(f, .62)), carneiro = smoothstep(.62, .95, vM.z * 1.15 + renda * .45 + uMar.y * .018 - .22) * smoothstep(5.5, 11., uMar.y) * ab * (1. - longe * .7);
+  float viva = quebra * smoothstep(.0, .025, f) * mix(1.12, .05, pow(f, .62)), carneiro = smoothstep(.62, .95, vM.z * 1.15 + renda * .45 + uVento.z * .018 - .22) * smoothstep(5.5, 11., uVento.z) * ab * (1. - longe * .7);
   float beira = ab * (smoothstep(.34, .03, d) * .55 + smoothstep(.07, .0, abs(d - .045)) * .45);
   float quanto = clamp(max(viva, beira), 0., 1.), esp = clamp(smoothstep(1. - quanto, 1.32 - quanto, renda) * smoothstep(0., .08, quanto) + carneiro * .8, 0., 1.);
   // espuma é fofa: o lado que olha pro sol acende, o buraco entre um tufo e outro fica escuro

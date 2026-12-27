@@ -11,6 +11,10 @@ uniform float uSomaBrilho;
 uniform vec2 uLocal;    // 1/soma do borrão, luz média da foto
 uniform vec4 uLente;  // água na lente, obturador, vinheta, preto (fade)
 uniform mat4 uObj[6];
+uniform vec3 uBranco;  // balanço de branco: nublado fica neutro, fim de tarde continua dourado
+uniform vec4 uPingo;   // cor do pingo, quantidade
+uniform mat3 uQueda;   // pra onde a chuva vai vista daqui (3ª coluna) e dois lados
+uniform vec4 uRisco;   // quanto já andou, tamanho do risco, tamanho do pixel a 1 m
 in vec2 vUV;
 out vec4 cor;
 // curva do Gran Turismo (Uchimura): pé firme, meio reto, ombro macio. o AgX daqui deixava tudo com cara de dia nublado
@@ -23,22 +27,49 @@ vec3 revelar(vec3 x) {
   y = clamp(y, 0., 1.);
   return mix(y * 12.92, 1.055 * pow(y, vec3(1. / 2.4)) - .055, step(.0031308, y));
 }
+#ifdef LENTE
+// gota no vidro da lente fica fora de foco: não faz bolinha de aquário, faz um borrão que entorta o fundo
 vec3 gota(vec2 uv, float esc, float t) {
   vec2 a = vec2(uv.x * uTx.y / uTx.x, uv.y) * esc, id = floor(a);
   vec3 h = acaso3(id + esc);
-  float vida = fract(t * (.12 + h.z * .16) + h.x);
-  vec2 c = (h.xy - .5) * .62 + .5, d = fract(a) - c;
-  d.y += (vida * vida) * .34 * step(.72, h.z);
-  float r = .05 + .17 * h.x * h.z, m = smoothstep(r, r * .3, length(d * vec2(1., .86))) * smoothstep(1., .82, vida) * step(h.y, uLente.x * .85);
-  return vec3(d * m / max(r, .02), m);
+  float vida = fract(t * (.07 + h.z * .11) + h.x);
+  vec2 d = fract(a) - (h.xy - .5) * .5 - .5;
+  d.y += vida * vida * .3 * step(.6, h.z);
+  float g = atan(d.y, d.x), r = (.07 + .2 * h.x * h.z) * (1. + .16 * sin(g * 2. + h.x * 40.) + .09 * sin(g * 3. + h.y * 40.));
+  float m = smoothstep(r, r * .25, length(d * vec2(1., .8))) * smoothstep(0., .04, vida) * smoothstep(1., .6, vida) * step(fract(h.y * 13.7), uLente.x * .4);
+  return vec3(d * m, m);
 }
+#endif
+#ifdef CHUVA
+// o pingo cai reto, quem anda é a câmera: cada camada é um cilindro deitado no rumo em que ele passa por aqui.
+// sai com perspectiva certa parado e a 180, e fica fora do TAA, que comia a chuva inteira achando que era chuvisco de TV
+float cortina(vec3 d, float fundo, out float farol) {
+  float ao = dot(d, uQueda[2]), ro = sqrt(max(1. - ao * ao, 1e-6)), ang = atan(dot(d, uQueda[1]), dot(d, uQueda[0])) / 6.2831853, soma = 0.;
+  farol = 0.;
+  for (int k = 0; k < CHUVA; k++) {
+    float fk = float(k), R = .9 * exp2(fk * 1.15), D = R / ro;
+    if (D > fundo) continue;
+    float colunas = floor(R * 6.2831853 / (.045 + .006 * R)), c = ang * colunas, id = floor(c), px = D * uRisco.z;
+    vec3 h = acaso3(vec2(id, fk * 7.3 + 1.));
+    float passo = 1.1 + R * .13 + h.y, y = (ao * D - uRisco.x * (.85 + .3 * h.z)) / passo + h.x * 9., q = floor(y), f = (y - q) * passo;
+    vec2 e = acaso2(vec2(id + 3.1, q + fk * 31.));
+    float x = (c - id - .5 - (e.x - .5) * .7) * 6.2831853 * R / colunas, l = min(uRisco.y * (.7 + .6 * e.y), passo * .8), raio = .0011 + .0009 * e.x, w = max(raio, px * .75);
+    float a = step(e.y, uPingo.w) * smoothstep(w, w * .2, abs(x)) * raio / w * smoothstep(0., l * .3, f) * smoothstep(l, l * .55, f) * smoothstep(fundo, fundo * .97, D);
+    soma += a * (.5 + .14 * fk);
+    vec3 P = d * D - uFarolP.xyz;
+    float n = length(P);
+    farol += a * uFarolP.w * smoothstep(.86, .985, dot(P / n, uFarolD.xyz)) / (1. + n * n * .12);
+  }
+  return min(soma, .8);
+}
+#endif
 void main() {
   vec2 uv = vUV, tx = uTx.xy;
   float agua = 0.;
 #ifdef LENTE
   if (uLente.x > .01) {
-    vec3 g = gota(uv, 7., uTempo) + gota(uv + .37, 13., uTempo * 1.2);
-    uv -= g.xy * .045;
+    vec3 g = gota(uv, 4., uTempo) + gota(uv + .37, 9., uTempo * 1.3);
+    uv -= g.xy * .05;
     agua = min(g.z, 1.);
   }
 #endif
@@ -70,8 +101,16 @@ void main() {
     vec3 mn = min(c, min(min(a, b), min(d, e))), mx = max(c, max(max(a, b), max(d, e)));
     c = clamp(c + (c * 4. - a - b - d - e) * uTx.z, mn, mx);
   }
-  c = mix(c, textureLod(tBrilho, uv, 0.).rgb * uSomaBrilho, uTx.w * (1. + agua * 2.));
+  c = mix(c, textureLod(tBrilho, uv, 0.).rgb * uSomaBrilho, max(uTx.w, agua * .72));
+#ifdef CHUVA
+  if (uPingo.w > 0.) {
+    vec4 F = uInvVP * vec4(vUV * 2. - 1., 1., 1.), Q = uInvVP * vec4(vUV * 2. - 1., textureLod(tProf, vUV, 0.).r * 2. - 1., 1.);
+    float claro, a = cortina(normalize(F.xyz / F.w), length(Q.xyz / Q.w), claro);
+    c = mix(c, uPingo.rgb, a) + claro * vec3(1., .93, .8);
+  }
+#endif
   // no escuro o olho perde cor e puxa pro azul
+  c *= uBranco;
   float l = dot(c, vec3(.2126, .7152, .0722));
   c = mix(c, l * vec3(.72, .92, 1.28), uNoite * .55 * smoothstep(.05, .0, l));
   vec2 q = vUV - .5;

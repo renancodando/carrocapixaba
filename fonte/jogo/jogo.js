@@ -231,6 +231,7 @@ export class Jogo {
     mundo.quadro(cam, dt, this.estado === 'menu' ? 6 : 2.2);
     for (const k of mundo.camadas) k.quadro?.(cam, dt, e, this.ceu);
     rend.lente = saturar(amb.clima.v.chuva / 6) * (this.vitrine ? 0.3 : 1);
+    amb.chover(rend, this.ceu, mundo, this.estado === 'pausa' ? 0 : dt);
     rend.preto = this.apagado ?? 0;
     const L = c.boneco, F = qGirar(L.q, [0, -0.028, 1]), n = qGirar(L.q, [0, c.meta.farol?.[1] ?? 0.65, c.meta.compr / 2 + 0.05]);
     const farol = { p: [L.pos[0] + n[0], L.pos[1] + n[1], L.pos[2] + n[2]], d: F, forca: 1.9 * L.farol * saturar(0.15 + (amb.acesas ?? 0)), alto: L.alto ? 1 : 0 };

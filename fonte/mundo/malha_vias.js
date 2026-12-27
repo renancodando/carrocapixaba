@@ -27,6 +27,8 @@ function direcao(v, s, r) {
   return r;
 }
 
+// Terceira Ponte: meio do vão central (z do mundo) e metade dele. são 260 m livres, é por ali que o navio entra
+const MEIO = -2340, VAO = 130;
 const suave = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 
 /**
@@ -67,7 +69,7 @@ export function detalhes(b, vs) {
 export const perfilLomba = (d, meio, alt) => (Math.abs(d) >= meio ? 0 : alt * Math.cos((d / meio) * Math.PI * 0.5) ** 2);
 
 /** todas: as vias daqui mais as que invadem a divisa, só pra guarda-corpo não fechar a pista dos outros. */
-export function malhaVias(vs, det, cz, gs, H, chaoBaixo, todas = vs) {
+export function malhaVias(vs, det, cz, gs, H, chaoBaixo, todas = vs, oz = 0) {
   const m = new Montador(32, 6000), col = [], muros = [], pilares = [];
   const vert = (x, y, z, v, u, meia, d0, d1, t, piso, f, c, nx = 0, ny = 1, nz = 0) => {
     const k = m.novo(), o = k * 8, h = o * 2, q = o * 4;
@@ -160,14 +162,20 @@ export function malhaVias(vs, det, cz, gs, H, chaoBaixo, todas = vs) {
   function ponte(v, flags) {
     const s = [0], r = {}, grande = /Terceira|Darcy Castello/.test(v.nome);
     for (let k = 1; k < v.c.length; k++) { const g = v.c[k] - v.c[k - 1], n = Math.ceil(g / 9); for (let q = 1; q <= n; q++) s.push(v.c[k - 1] + (g * q) / n); }
-    const fundo = (y) => (grande && y > 30 ? 3.4 : Math.min(0.75 + v.meia * 0.09, 1.6));
+    const aoMeio = (z) => Math.abs(z + oz - MEIO), fino = Math.min(0.75 + v.meia * 0.09, 1.6);
+    // viga caixão de balanço sucessivo: engrossa em cima do pilar grande e afina no meio do vão
+    const fundo = (y, z) => {
+      if (!grande) return fino;
+      const d = aoMeio(z);
+      return fino + (3.2 - fino) * suave((y - 12) / 20) + 8.6 * (d < VAO ? (d / VAO) ** 2.2 : Math.max(0, 1 - (d - VAO) / 80) ** 2);
+    };
     for (const lado of [-1, 1]) {
       let ant = null, antS = 0;
       for (const q of s) {
         direcao(v, q, r);
         const px = -r.tz * lado, pz = r.tx * lado, y = r.y, gx = r.x + px * (v.meia + 0.05), gz = r.z + pz * (v.meia + 0.05), abre = (v.cruzA && q < 16) || (v.cruzB && q > v.L - 16) || noCaminho(v, gx, gz, y);
         // perfil: topo interno, topo externo, base externa da mureta, quina da laje, barriga
-        const topo = abre ? 0.04 : 0.86, e = v.meia, perf = [[e, 0.02, -lado, 0], [e + 0.02, topo, 0, 1], [e + 0.11, topo, 0, 1], [e + 0.11, -0.35, lado, 0], [e * 0.72, -fundo(y), 0, -1], [0, -fundo(y), 0, -1]];
+        const topo = abre ? 0.04 : 0.86, e = v.meia, perf = [[e, 0.02, -lado, 0], [e + 0.02, topo, 0, 1], [e + 0.11, topo, 0, 1], [e + 0.11, -0.35, lado, 0], [e * 0.72, -fundo(y, r.z), 0, -1], [0, -fundo(y, r.z), 0, -1]];
         const agora = perf.map(([o, h, nn, ny]) => vert(r.x + px * o, y + h, r.z + pz * o, q, o, v.meia, 0, 0, T.concreto, 1, flags, v.classe, Math.abs(nn) * px * (o === e ? -1 : 1), ny, Math.abs(nn) * pz * (o === e ? -1 : 1)));
         if (ant) {
           for (let i = 0; i < perf.length - 1; i++) lado > 0 ? m.quad(ant[i], ant[i + 1], agora[i + 1], agora[i]) : m.quad(ant[i], agora[i], agora[i + 1], ant[i + 1]);
@@ -182,11 +190,46 @@ export function malhaVias(vs, det, cz, gs, H, chaoBaixo, todas = vs) {
     for (let k = v.a < 0 ? 0 : 1; k < Math.max(n, 1); k++) {
       const q = (v.L * k) / n;
       direcao(v, q, r);
-      const chao = Math.min(H.em(r.x, r.z), 1.5), alt = r.y - fundo(r.y);
-      if (alt - chao < 1.6 || (grande && alt > 56)) continue;       // vão central é livre: navio tem que passar
+      const chao = Math.min(H.em(r.x, r.z), 1.5), alt = r.y - fundo(r.y, r.z);
+      if (alt - chao < 1.6 || (grande && aoMeio(r.z) < VAO + 42)) continue;
       if (vs.some((o) => o !== v && !o.ponte && perto(o, r.x, r.z) < o.meia + 1.6)) continue;
       caixa(r.x, chao - 5, r.z, alt + 0.1, r.tx, r.tz, grande && alt > 20 ? 2.2 : 0.65, Math.min(v.meia * 0.66, 4.5), v);
       pilares.push(r.x, r.z, Math.max(v.meia * 0.5, 1), chao - 2, alt);
+      if (grande && chao < 0.4) caixa(r.x, -3, r.z, 1.5, r.tx, r.tz, 3.4, v.meia * 0.95, v);
+    }
+    if (!grande) return;
+    // os dois pilares que seguram o vão: par de paredes finas em cima de um bloco do tamanho de uma casa
+    for (let k = 1; k < s.length; k++) {
+      const d0 = aoMeio(direcao(v, s[k - 1], r).z) - VAO, d1 = aoMeio(direcao(v, s[k], r).z) - VAO;
+      if (d0 * d1 > 0 || d0 === d1) continue;
+      direcao(v, s[k - 1] + ((s[k] - s[k - 1]) * d0) / (d0 - d1), r);
+      const alt = r.y - fundo(r.y, r.z);
+      for (const l of [-3.6, 3.6]) caixa(r.x + r.tx * l, -6, r.z + r.tz * l, alt + 0.2, r.tx, r.tz, 0.75, v.meia * 0.78, v);
+      caixa(r.x, -4, r.z, 2.6, r.tx, r.tz, 8, v.meia + 1.6, v);
+      pilares.push(r.x, r.z, 4.5, -4, alt);
+    }
+    ciclovia(v, s, flags);
+  }
+  /** Ciclovia da Vida: passarela de aço pendurada do lado de fora, com grade alta dos dois lados. */
+  function ciclovia(v, s, flags) {
+    const r = {}, tira = (a, b, n) => { const q = (p, y) => vert(p.x, y, p.z, 0, 0, 1, 0, 0, T.concreto, 1, flags, v.classe, ...n); m.quad(q(a, a.y0), q(a, a.y1), q(b, b.y1), q(b, b.y0)); };
+    const risco = (a, b, nx, nz) => { tira(a, b, [nx, 0, nz]); tira(b, a, [-nx, 0, -nz]); };
+    let ant = null;
+    for (const q of s) {
+      direcao(v, q, r);
+      if (r.y < 9) { ant = null; continue; }
+      const px = -r.tz, pz = r.tx, em = (o) => ({ x: r.x + px * o, z: r.z + pz * o }), a = { d: em(v.meia + 0.12), f: em(v.meia + 3.1), y: r.y, px, pz };
+      if (ant) {
+        const chapa = (y, ny) => [[ant.d, ant.y], [ant.f, ant.y], [a.f, a.y], [a.d, a.y]].map(([p, h]) => vert(p.x, h + y, p.z, 0, 0, 1, 0, 0, T.concreto, 1, flags, v.classe, 0, ny, 0)), c = chapa(-0.1, 1), b = chapa(-0.3, -1);
+        m.quad(c[0], c[1], c[2], c[3]);
+        m.quad(b[0], b[3], b[2], b[1]);
+        for (const [y0, y1] of [[-0.3, 0.1], [1.05, 1.13], [2.62, 2.74]]) risco({ ...ant.f, y0: ant.y + y0, y1: ant.y + y1 }, { ...a.f, y0: a.y + y0, y1: a.y + y1 }, px, pz);
+        for (let w = 0; w < 1; w += 0.25) {
+          const x = ant.f.x + (a.f.x - ant.f.x) * w, z = ant.f.z + (a.f.z - ant.f.z) * w, y = ant.y + (a.y - ant.y) * w, e = 0.045, p = (l) => ({ x: x + r.tx * l, z: z + r.tz * l, y0: y - 0.1, y1: y + 2.74 });
+          risco(p(-e), p(e), px, pz);
+        }
+      }
+      ant = a;
     }
   }
   /** Tem outra pista passando aqui, na msm altura? */

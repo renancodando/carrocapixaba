@@ -6,6 +6,7 @@ import { RAD, aproximar, limitar, misturar, saturar, suavizar } from '../base/ma
 
 const CASA = [[0, 0.2], [2, 0.09], [4.5, 0.07], [6, 0.24], [7.5, 0.2], [17, 0.2], [18.5, 0.42], [20, 0.56], [22, 0.46], [24, 0.2]], LOJA = [[0, 0.22], [7, 0.3], [8.5, 0.92], [18.5, 0.95], [20, 0.62], [23, 0.34], [24, 0.22]];
 const em = (t, h) => { for (let i = 1; i < t.length; i++) if (h <= t[i][0]) return misturar(t[i - 1][1], t[i][1], (h - t[i - 1][0]) / (t[i][0] - t[i - 1][0])); return t[0][1]; };
+const CHAO = {};
 /** Espírito Santo é UTC-3 o ano todo desde que acabou o horário de verão */
 export const horaLocal = (ms) => ((ms / 3600000 - 3) % 24 + 24) % 24;
 
@@ -68,6 +69,33 @@ export class Ambiente {
     u.por('Mar', v.onda, v.ondaT, v.ondaDir, 0);
     if (farol?.forca > 0) { u.por('FarolP', farol.p[0] - cam.pos[0], farol.p[1] - cam.pos[1], farol.p[2] - cam.pos[2], farol.forca * e); u.por('FarolD', farol.d[0], farol.d[1], farol.d[2], farol.alto); } else u.por('FarolP', 0, 0, 0, 0);
     mundo.uniformes(u, cam, this.ar.mar);
+  }
+
+  /** A chuva do ponto de vista da câmera: rumo do risco, quanto já caiu e cor do pingo. Embaixo de viaduto não pinga, óbvio. */
+  chover(rend, ceu, mundo, dt) {
+    const c = rend.chuva, v = this.v, P = rend.cam.pos, s = ceu.shBruto, a = (this.antes ??= [...P]), w = this.ar.vento, e = ceu.expo;
+    const pulo = Math.hypot(P[0] - a[0], P[1] - a[1], P[2] - a[2]) > 30, f = Math.min(1, dt * 10);
+    this.anda = (this.anda ?? [0, 0, 0]).map((q, i) => q + ((pulo || !dt ? 0 : (P[i] - a[i]) / dt) - q) * f);
+    this.antes = [...P];
+    const luz = [0, 1, 2].map((q) => (s ? Math.max(s[q] + s[4 + q] - s[24 + q] - s[32 + q], 0) : 0)), d = ceu.astro.direta, alto = Math.max(ceu.astro.dir[1], 0) * (1 - 0.72 * v.baixa);
+    // câmera de celular corrige quase toda a cor do nublado e bem pouco a do fim de tarde
+    const E = luz.map((q, i) => Math.PI * q + d[i] * alto + 1e-9), k = 0.62 * suavizar(3, 24, ceu.solEl), b = [(E[1] / E[0]) ** k, 1, (E[1] / E[2]) ** k], L = b[0] * 0.2126 + 0.7152 + b[2] * 0.0722;
+    rend.branco = rend.branco.map((q, i) => q + (b[i] / L - q) * (this.temBranco ? Math.min(1, dt * 1.5) : 1));
+    this.temBranco = Boolean(s);
+    if (v.chuva < 0.08) { c.qtd = 0; return; }
+    if ((this.conta = (this.conta ?? 0) + 1) % 10 === 1) this.coberto = mundo.chao(P[0], P[2], 1e4, CHAO) && CHAO.y > P[1] + 1.2;
+    this.ceuAberto = aproximar(this.ceuAberto ?? 1, this.coberto ? 0 : 1, 6, dt);
+    const q = [w[0] - this.anda[0], -7.6 - this.anda[1], w[1] - this.anda[2]], vel = Math.hypot(...q), n = q.map((x) => x / vel), o = c.eixo, r = n[0] * o[0] + n[1] * o[1] + n[2] * o[2];
+    let l = [o[0] - n[0] * r, o[1] - n[1] * r, o[2] - n[2] * r];
+    const m = Math.hypot(...l);
+    l = m > 1e-3 ? l.map((x) => x / m) : [1, 0, 0];
+    c.eixo = [...l, n[1] * l[2] - n[2] * l[1], n[2] * l[0] - n[0] * l[2], n[0] * l[1] - n[1] * l[0], ...n];
+    c.andou = (c.andou + vel * dt) % 4096;
+    c.risco = limitar(vel / 42, 0.14, 0.9);
+    c.qtd = saturar(0.12 + v.chuva / 15) * this.ceuAberto;
+    const p = (4.6e-3 / Math.PI) * e * this.acesas * this.poste * 1.6;
+    c.cor = luz.map((x, i) => x * e * 0.92 + p * [1, 0.86, 0.68][i]);
+    rend.lente *= this.ceuAberto;
   }
 
   sol() { return nascerPor(this.ms, ...this.geo); }

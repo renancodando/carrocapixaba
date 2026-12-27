@@ -17,13 +17,15 @@ export class Renderizador {
     this.dinamica = new Dinamica();
     this.lente = 0;
     this.preto = 1;
+    this.branco = [1, 1, 1];
+    this.chuva = { qtd: 0, cor: [0, 0, 0], eixo: [1, 0, 0, 0, 0, 1, 0, -1, 0], andou: 0, risco: 0.2 };
   }
 
   configurar(nivel) {
     this.nivel = nivel;
     this.p = {
       taa: programa('taa', { TAA_LEVE: nivel.taaLeve }), desce: programa('brilho_desce'), sobe: programa('brilho_sobe'),
-      final: programa('final', { BORRAO: nivel.borrao || null, LENTE: nivel.lente }),
+      final: programa('final', { BORRAO: nivel.borrao || null, LENTE: nivel.lente, CHUVA: nivel.lente ? 5 : 3 }),
     };
     if (this.sombras) apagarTextura(this.sombras.tex);
     this.sombras = new Sombras(nivel);
@@ -197,7 +199,8 @@ export class Renderizador {
     const f = p.final.usar(), soma = Array.from({ length: n }, (_, k) => 0.9 ** k).reduce((a, b) => a + b, 0);
     f.tex('tImagem', this.hist[i]).tex('tBrilho', this.bri[0].t).tex('tProf', this.prof[i]).tex('tCena', this.cor).m4('uObj', this.objetos);
     f.v4('uTx', 1 / this.larg, 1 / this.alt, 0.16 + 0.12 * (1 - this.cl / this.larg), 0.045 + 0.05 * (ceu.noite ? 1 : 0)).v4('uLente', this.lente, this.obturador ?? 0.5, 0.42, this.preto);
-    const q = Math.min(3, n - 1);
+    const q = Math.min(3, n - 1), c = this.chuva;
+    f.vs('uBranco', this.branco, 3).v4('uPingo', ...c.cor, c.qtd).m3('uQueda', c.eixo).v4('uRisco', c.andou, c.risco, 2 * Math.tan(cam.fov / 2) / this.alt, 0);
     f.f('uSomaBrilho', 1 / soma).tex('tLocal', this.bri[q].t).v2('uLocal', 0.1 / (1 - 0.9 ** (n - q)), Math.max((ceu.imagem ?? 0.27 / ceu.expo) * ceu.expo, 0.004));
     telaCheia();
   }

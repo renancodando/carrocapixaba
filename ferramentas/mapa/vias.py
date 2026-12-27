@@ -26,8 +26,8 @@ MEIA = np.array([7.6, 5.2, 4.6, 4.0, 3.5, 2.3, 1.6])
 NOME_RUA = re.compile(r"(Avenida|Rua|Alameda|Travessa|Praça|Beco|Ladeira)\b")
 RAIO_CURVA = [260, 170, 110, 55, 16, 9, 22]
 SUP = {k: v for ks, v in (
-    (("asphalt", "paved", "chipseal"), 0),
-    (("paving_stones", "concrete", "concrete:plates", "concrete:lanes", "paving_stones:lanes", "bricks", "brick"), 1),
+    (("asphalt", "paved", "chipseal", "concrete", "concrete:plates", "concrete:lanes"), 0),
+    (("paving_stones", "paving_stones:lanes", "bricks", "brick"), 1),
     (("sett", "cobblestone", "unhewn_cobblestone", "cobblestone:flattened", "stone"), 2),
     (("unpaved", "dirt", "ground", "earth", "compacted", "gravel", "fine_gravel", "pebblestone", "clay", "mud", "grass", "dirt/sand"), 4),
     (("sand",), 5)) for k in ks}
