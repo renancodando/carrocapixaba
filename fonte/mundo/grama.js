@@ -3,6 +3,9 @@ import { gl, programa, criarMalha, criarTextura, preencher, gerarMips, desenhar 
 import { sorteador, caixaVisivel } from '../base/matematica.js';
 
 const PEDACOS = 8, VARIAS = 4;
+/** Lado da grade e passo (m) por nível. O terreno pergunta até onde vai o capim pra escurecer o chão embaixo dele. */
+const medida = (nivel) => ({ 420: [0, 1], 700: [96, 0.42], 1100: [128, 0.38], 1600: [176, 0.36] })[nivel.alcanceArv] ?? [96, 0.42];
+export const alcanceCapim = (nivel) => { const [lado, passo] = medida(nivel); return lado * passo * 0.5; };
 
 /** Quatro touceiras pintadas no canvas. Lâmina por lâmina em triângulo parecia babosa e custava dez vezes mais. */
 function pintarTufos() {
@@ -20,7 +23,7 @@ function pintarTufos() {
 
 export default class Grama {
   constructor(mundo, nivel) {
-    [this.lado, this.passo] = { 420: [0, 1], 700: [96, 0.42], 1100: [128, 0.38], 1600: [176, 0.36] }[nivel.alcanceArv] ?? [96, 0.42];
+    [this.lado, this.passo] = medida(nivel);
     if (!this.lado) return;
     this.mundo = mundo;
     this.p = programa('grama', { SOMBRA_LEVE: true, PEDACOS: PEDACOS * PEDACOS });

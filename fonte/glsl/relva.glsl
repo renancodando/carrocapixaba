@@ -7,4 +7,18 @@ vec3 relva(vec3 macro, vec2 xz, int k) {
   if (k == 2 || k == 8 || k == 9) c = mix(c, vec3(dot(c, vec3(.4, .5, .1))) * vec3(1.5, 1.28, .62), .5 * smoothstep(.45, .8, ruidoV(xz * .19 + 4.) * .6 + ruidoV(xz * .9) * .4));
   return k == 2 || k == 8 ? c * max(1., .062 / max(dot(c, vec3(.3, .55, .15)), .012)) : c;
 }
+// quanto a areia da praia engoliu o chão daqui (x) e quanto a restinga segurou de volta (y)
+vec2 restinga(vec2 xz, float areia, float soma) {
+  float r = ruidoV(xz * .07 + 21.) * .55 + ruidoV(xz * .31) * .28 + ruidoV(xz * 1.9) * .17;
+  return vec2(smoothstep(.0, .3, areia * 1.1 - .1 + (ruidoV(xz * .16) - .5) * .5 + (ruidoV(xz * 1.3) - .5) * .2), smoothstep(.5, .6, r + soma));
+}
+float gosta(int k) { return k == 2 ? .2 : k == 3 || k == 9 || k == 4 ? .1 : .04; }
+// altura do capim em metros. o tufo nasce por ela e o chão escurece por ela, senão a carta aparece cortada no claro
+// gramado de calçadão é baixo e fechado, capim de beira de estrada passa do joelho
+float capim(int k, vec2 xz, float areia) {
+  float m = k == 2 ? .085 : k == 3 ? .34 : k == 4 ? .3 : k == 8 ? .42 : k == 9 ? .62 : 0.;
+  if (m <= 0.) return 0.;
+  if (areia > .03) { vec2 q = restinga(xz, areia, gosta(k)); m *= mix(1., q.y, q.x); }
+  return m * smoothstep(.14, .42, ruidoV(xz * .35));
+}
 // RNCWEB

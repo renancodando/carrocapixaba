@@ -118,11 +118,11 @@ void main() {
   c *= mix(1., smoothstep(.95, .25, length(q * vec2(1., .82))), uLente.z);
   // exposição por região, igual celular faz: segura o céu e abre a sombra sem lavar a foto
   float ali = dot(textureLod(tLocal, uv, 0.).rgb, vec3(.2126, .7152, .0722)) * uLocal.x;
-  c *= pow(clamp(ali / uLocal.y, .06, 16.), -.3);
+  c *= pow(clamp(ali / uLocal.y, .06, 16.), -.22);
   l = dot(c, vec3(.2126, .7152, .0722));
   // cor já berrante (pôr do sol, lanterna) não precisa de empurrão, senão vira filtro de rede social
   float viva = (max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b))) / max(max(c.r, max(c.g, c.b)), 1e-4);
-  vec3 s = revelar(max(l + mix(1.16, .8, smoothstep(.45, .95, viva)) * (c - l), 0.) * vec3(.764, .752, .74));
+  vec3 s = revelar(max(l + mix(1.28, .82, smoothstep(.45, .95, viva)) * (c - l), 0.) * vec3(.9, .89, .88));
   s += (acaso(gl_FragCoord.xy + mod(uQuadroN, 61.) * 7.3) - .5) * mix(.006, .02, uNoite);
   cor = vec4(clamp(s, 0., 1.) * (1. - uLente.w), 1.);
 }

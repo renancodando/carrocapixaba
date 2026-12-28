@@ -474,9 +474,9 @@ export class Carro {
     }
   }
 
-  /** Entrou no mar: boia um pouco, arrasta muito e o motor apaga. */
+  /** Entrou no mar ou na lagoa: boia um pouco, arrasta muito e o motor apaga. */
   #agua(mundo, ar, forca) {
-    const nivel = ar?.mar;
+    const doce = mundo.lago?.(this.p[0], this.p[2]), nivel = doce !== undefined ? Math.max(doce, ar?.mar ?? doce) : ar?.mar;
     if (nivel === undefined || this.p[1] > nivel + 1.4) { this.fundo = 0; return; }
     const { p, v, Y, m } = this, fundo = (this.fundo = saturar((nivel - (p[1] - this.h)) / 1.25));
     if (fundo <= 0.12) return;

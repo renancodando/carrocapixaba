@@ -41,12 +41,15 @@ uniform sampler2D tProfAnterior;
 float linear(float z) { return 2. * .22 * 90000. / (90000.22 - (z * 2. - 1.) * 89999.78); }
 // reflexo de verdade no asfalto molhado, catando o quadro passado. piso = altura mínima do que vale refletir (água não reflete água)
 vec4 espelho(vec3 p, vec3 r, float piso) {
-  float t = .25 + .02 * length(p) * (.5 + grao(gl_FragCoord.xy + 5.588 * mod(uQuadroN, 16.))), ant = 0.;
+  float t = .25 + .02 * length(p) * (.5 + grao(gl_FragCoord.xy + 5.588 * mod(uQuadroN, 16.))), ant = 0., fora;
   for (int i = 0; i < 16; i++) {
     vec4 c = uVPant * vec4(p + r * t, 1.);
     if (c.w <= .2) break;
     vec2 s = c.xy / c.w * .5 + .5;
-    if (s.x < 0. || s.y < 0. || s.x > 1. || s.y > 1.) break;
+    // raio que sai de lado segue grudado na borda: mata espichada engana, céu claro não
+    fora = max(-s.x, s.x - 1.);
+    if (s.y < 0. || s.y > 1. || fora > .5) break;
+    s.x = clamp(s.x, .004, .996);
     float z = linear(textureLod(tProfAnterior, s, 0.).r), f = c.w - z;
     if (f > 0. && f < (t - ant) * 1.6 + .4 && r.y * t >= piso) {
       float a = ant, b = t;
@@ -54,10 +57,10 @@ vec4 espelho(vec3 p, vec3 r, float piso) {
         float m = (a + b) * .5;
         vec4 q = uVPant * vec4(p + r * m, 1.);
         vec2 u = q.xy / q.w * .5 + .5;
+        u.x = clamp(u.x, .004, .996);
         if (q.w > linear(textureLod(tProfAnterior, u, 0.).r)) { b = m; s = u; } else a = m;
       }
-      vec2 e = smoothstep(vec2(0), vec2(.08), s) * smoothstep(vec2(1), vec2(.92), s);
-      return vec4(textureLod(tAnterior, s, 0.).rgb, e.x * e.y);
+      return vec4(textureLod(tAnterior, s, 0.).rgb, smoothstep(0., .08, s.y) * smoothstep(1., .92, s.y) * smoothstep(.5, .15, fora));
     }
     ant = t;
     t *= 1.48;
@@ -119,6 +122,9 @@ void molhar(inout Material m, vec2 xz, float poros, float baixo, float plano) {
   m.espelha = max(poca, w * .55);
 }
 vec3 acender(Material m, vec3 p, float sol, float poste) {
+  // espelha acima de 1 é lagoa: o reflexo vale até a outra margem. poça de rua para em 120 m, ninguém enxerga
+  float longe = m.espelha > 1. ? 2e5 : 14400.;
+  if (m.espelha > 1.) m.espelha -= 1.;
   // filme d'água visto de raspão vira espelho. é por isso que a rua molhada brilha longe e fica preta no pé
   if (m.espelha > .02) m.rug = mix(m.rug, m.rug * .3, m.espelha * smoothstep(.25, .02, abs(dot(m.n, normalize(p)))));
 #ifdef SSR
@@ -126,9 +132,9 @@ vec3 acender(Material m, vec3 p, float sol, float poste) {
 #endif
   vec3 c = iluminar(m.cor, m.n, p, m.rug, m.f0, Luzes(sol, m.oc, poste));
 #ifdef SSR
-  if (m.espelha > .02 && dot(p, p) < 14400.) {
+  if (m.espelha > .02 && dot(p, p) < longe) {
     vec3 v = normalize(p), r = reflect(v, m.n);
-    vec4 e = espelho(p, r, 0.);
+    vec4 e = espelho(p, vec3(r.x, abs(r.y), r.z), longe > 2e4 ? .2 : 0.);
     float k = envBRDF(vec3(m.f0), m.rug, max(dot(m.n, -v), .02)).x * m.espelha;
     c += (e.rgb - ceuReflexo(r, m.rug) * m.oc) * e.a * k * step(.001, e.a);
   }

@@ -6,9 +6,10 @@ layout(location = 3) in vec2 aUV;
 layout(location = 4) in vec4 iPos;   // posição relativa à base, escala
 layout(location = 5) in vec2 iGira;  // giro, tom
 layout(location = 6) in vec2 aAbre;  // quanto a carta abre a partir do centro, /8000 = metros
+layout(location = 7) in vec4 aBanho; // de que lado a luz entra, folha nova
 uniform vec3 uBase;
 uniform vec4 uAssar;  // meia largura, altura, giro da vista
-uniform vec4 uMiolo;  // centro da copa, densidade
+uniform vec4 uMiolo;  // centro da copa
 uniform vec2 uCopa;   // raio, meia altura
 out vec3 vP;
 out vec3 vN;
@@ -16,11 +17,12 @@ out vec2 vUV;
 flat out vec3 vQ;     // camada, tom, sumiço
 out float vAO;
 out vec2 vSol;        // quanto o sol atravessa, onde ele sai
+out vec4 vBanho;
 uniform vec4 uLimite; // onde a malha vira cartaz
 #incluir copa
 void main() {
   vec3 p = aPos * .0025, n = aNor.xyz;
-  vUV = aUV; vAO = aNor.w * .5 + .5; vSol = vec2(p.y, 0.); // no tronco isso é a altura
+  vUV = aUV; vAO = aNor.w * .5 + .5; vBanho = aBanho; vSol = vec2(p.y, 0.); // no tronco isso é a altura
   float mexe = aMexe.x / 255.;
   vQ = vec3(aMexe.y, iGira.y, 1.);
 #ifdef ASSAR
@@ -51,8 +53,8 @@ void main() {
   if (aMexe.y > .5) {
     vec3 m = uMiolo.xyz * iPos.w;
     m.xz = gira * m.xz;
-    vSol = atravessa(p - m, uSol.xyz, uCopa * iPos.w);
-    vSol.x = exp(-vSol.x * uMiolo.w / iPos.w);
+    vBanho.xz = gira * vBanho.xz;
+    vSol = vec2(clamp(vAO + dot(vBanho.xyz, uSol.xyz), 0., 1.), atravessa(p - m, uSol.xyz, uCopa * iPos.w).y);
   }
 #endif
   // vento: a copa inteira cede e a folha treme por cima
@@ -73,6 +75,7 @@ in vec2 vUV;
 flat in vec3 vQ;
 in float vAO;
 in vec2 vSol;
+in vec4 vBanho;
 #ifdef PASSE_SOMBRA
 void main() { if (vQ.x > .5 && texture(tFolha, vec3(vUV, vQ.x - 1.)).a < .4) discard; }
 #else
@@ -114,7 +117,7 @@ void main() {
     n = normalize((T * w.x - B * w.y) * m + normalize(geo) * sqrt(max(1. - dot(w, w), .04)) + redonda * .22);
     c *= mix(vec3(1), vec3(1.25, 1.02, .72), fract(vQ.y * 7.3) * .5) * (.78 + .5 * fract(vQ.y * 3.1)) * uTinta.rgb;
     float qual = acaso(floor(j.xy * 23.) + floor(vUV * 7.));
-    c *= .8 + .42 * qual;
+    c *= (.8 + .42 * qual) * mix(vec3(1), vec3(1.42, 1.3, .92), clamp(vBanho.w, 0., 1.)) * (1. + .3 * min(vBanho.w, 0.));
     c = mix(c, vec3(.3, .085, .02) * (.6 + qual), step(fract(qual * 7.7), uFlor.a) * j.a);
   } else {
     // casca rachada é foto de pedra esticada em pé. ninguém percebe, juro
@@ -130,23 +133,21 @@ void main() {
     if (fract(vQ.y * 5.1) > .7 && textureLod(tLuz, atlas(vP.xz), 0.).r > .03) c = mix(c, vec3(.62, .61, .57) * (.55 + .45 * d.x), smoothstep(1.16, 1.1, vSol.x + .12 * ruidoV(vec2(vUV.x * 14., 2.))) * (.55 + .45 * smoothstep(.2, .5, l + .1)));
 #endif
   }
-  float oc = vAO * mix(.3, 1., j.z);
 #ifdef ASSAR
   if (a < .35) discard;
-  float c0 = cos(uAssar.z), s0 = sin(uAssar.z);
-  n.xz = n.xz * mat2(c0, -s0, s0, c0);
   cor = vec4(sqrt(c), 1.);
-  nor = vec4(n * .5 + .5, oc);
+  nor = vec4(vBanho.xyz * .5 + .5, vAO * (folha ? mix(.55, 1., j.z) : 1.));
 #else
   if (vQ.z < grao(gl_FragCoord.xy + 5.588 * mod(uQuadroN, 8.) + 3.)) discard;
-  if (folha && uTinta.a > 0. && vQ.y > .84) c = mix(c, uFlor.rgb, step(1. - uTinta.a, acaso(floor(vUV * 90.) + floor(vQ.y * 50.))) * smoothstep(.62, .95, vAO));
+  if (folha && uTinta.a > 0. && vQ.y > .84) c = mix(c, uFlor.rgb, step(1. - uTinta.a, acaso(floor(vUV * 90.) + floor(vQ.y * 50.))) * smoothstep(.3, .6, vAO));
   float poste = textureLod(tLuz, atlas(vP.xz), 0.).r * .6 * smoothstep(9., 4., vP.y);
   c *= 1. - uMolhado * .25;
   vec3 r;
   if (folha) {
     float sol = sombraMapa(vP + uSol.xyz * (vSol.y + .5), uSol.xyz) * sombraNuvem(vP) * pingo(vSol.x, ruidoV(vUV * 38.)) * smoothstep(.12, .6, j.z);
-    r = folhagem(c, n, redonda, vP, sol, oc, poste * oc, j.a);
-  } else r = iluminar(c, n, vP, .9 - uMolhado * .25, .04, Luzes(sombraMapa(vP, redonda) * sombraNuvem(vP), oc * .8, poste));
+    float oc = ceuDentro(vAO, vBanho.y) * mix(.3, 1., j.z);
+    r = folhagem(c, n, normalize(redonda + vBanho.xyz * 3.), vP, sol, oc, poste * oc, j.a);
+  } else r = iluminar(c, n, vP, .9 - uMolhado * .25, .04, Luzes(sombraMapa(vP, redonda) * sombraNuvem(vP), vAO * .8, poste));
   cor = vec4(neblina(r, vP), 0.);
 #endif
 }

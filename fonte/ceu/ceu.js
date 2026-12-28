@@ -145,8 +145,11 @@ export class Ceu {
   /** Quanto a câmera abre ou fecha em cima da conta do céu, olhando a imagem que saiu. De noite quase não mexe: noite tem que ser noite. */
   olho(base) {
     if (!this.imagem) return 1;
-    const dia = suavizar(-6, 5, this.solEl), quer = misturar(0.16, 0.25, dia) * (1 - 0.32 * this.nuv.real);
-    return limitar((quer / Math.max(this.imagem * base, 1e-3)) ** misturar(0.3, 0.64, dia), 0.5, 2.7);
+    const dia = suavizar(-6, 13, this.solEl), quer = misturar(0.16, 0.25, dia) * (1 - 0.32 * this.nuv.real);
+    const abre = limitar((quer / Math.max(this.imagem * base, 1e-3)) ** misturar(0.3, 0.64, dia), 0.5, 2.7);
+    // rua na sombra com prédio branco no sol: abrir pra uma é torrar o outro. o lado claro tem direito a voto
+    const torra = (this.claroes ?? 0) * base * abre / 1.15;
+    return abre * (torra > 1 ? torra ** (-0.62 * dia) : 1);
   }
 
   exposicao(E, dt, pulou) {

@@ -16,7 +16,7 @@ const TORRES = [[240, 239, 234], [240, 239, 234], [232, 227, 216], [232, 227, 21
 /** Quem quiser saber de cada prédio pronto (a silhueta de longe usa isso pra sair da msm cor) se pendura aqui. */
 export const olheiro = { predio: null };
 
-export function malhaPredios(b, pr, gs, H, rua, vs = []) {
+export function malhaPredios(b, pr, gs, H, rua, vs = [], solo = (x, z) => H.em(x, z)) {
   const m = new Montador(24, 9000), paredes = [], grupos = [[], [], []], tanques = [], miudos = [];
   const poe = (tipo, x, y, z, nx, nz, larg, prof, c, sem) => miudos.push(x, y, z, Math.atan2(nx, nz), larg, prof, tipo, c[0] * 65536 + c[1] * 256 + c[2], sem);
   const ocup = new Uint8Array(512 * 512), topo = new Float32Array(256 * 256);
@@ -28,6 +28,12 @@ export function malhaPredios(b, pr, gs, H, rua, vs = []) {
     m.u[o + 16] = cor[0]; m.u[o + 17] = cor[1]; m.u[o + 18] = cor[2]; m.u[o + 19] = and;
     m.uh[h + 10] = Math.min(Math.round(larg * 16), 65535); m.u[o + 22] = Math.min(Math.round(alt * 2), 255); m.u[o + 23] = ex;
     return k;
+  };
+  // a obra da rua rebaixou o terreno em volta e o prédio ficava flutuando: alicerce desce até o chão que ficou
+  const alicerce = (px, pz, qx, qz, y) => {
+    const q = Math.ceil(Math.hypot(qx - px, qz - pz) / 3) || 1;
+    for (let k = 0; k <= q; k++) y = Math.min(y, solo(px + ((qx - px) * k) / q, pz + ((qz - pz) * k) / q));
+    return y;
   };
   // parede do ponto p pro q, com o lado de fora à direita de quem anda (anel anti-horário no mapa)
   const parede = (px, pz, qx, qz, y0, y1, zero, s, t, cor, and, alt, ex) => {
@@ -66,7 +72,7 @@ export function malhaPredios(b, pr, gs, H, rua, vs = []) {
       xs.push(x); zs.push(z);
       lo = Math.min(lo, y); hi = Math.max(hi, y); med += y / n; cx += x / n; cz += z / n;
     }
-    for (let k = 0; k < n; k++) { const j = (k + 1) % n; area += xs[k] * zs[j] - xs[j] * zs[k]; }
+    for (let k = 0; k < n; k++) { const j = (k + 1) % n; area += xs[k] * zs[j] - xs[j] * zs[k]; lo = alicerce(xs[k], zs[k], xs[j], zs[j], lo); }
     // prédio em cima da ponte ou da pista é erro de cadastro, e o carro que pagava
     let invade = false;
     for (let k = 0; k < n && !invade; k++) { const j = (k + 1) % n, q = Math.ceil(Math.hypot(xs[j] - xs[k], zs[j] - zs[k]) / 2.5); for (let e = 0; e < q && !invade; e++) invade = folga(xs[k] + ((xs[j] - xs[k]) * e) / q, zs[k] + ((zs[j] - zs[k]) * e) / q) < -0.7; }
@@ -165,7 +171,7 @@ export function malhaPredios(b, pr, gs, H, rua, vs = []) {
     caixote(x, z, 1, 0, R * 0.7, R * 0.7, y, y + pe, s, P.reboco, [150, 146, 140]);
   }
 
-  muros(gs, H, ocup, parede, plano, paredes, b, chao, folga, praia);
+  muros(gs, H, ocup, parede, plano, paredes, b, chao, folga, praia, alicerce);
   grupos[2].push([iniC, m.idx.length]);
   // miudeza por último: de longe eu simplesmente não desenho esse grupo
   const qual = new Uint8Array(m.idx.length / 3);
@@ -254,7 +260,7 @@ function faixaDeAreia(vs, chao, rua) {
 }
 
 /** Muro na testada dos lotes: rua brasileira sem muro fica com cara de subúrbio americano. */
-function muros(gs, H, ocup, parede, plano, paredes, b, chao, folga, praia) {
+function muros(gs, H, ocup, parede, plano, paredes, b, chao, folga, praia, alicerce) {
   const tem = (x, z) => x >= 0 && z >= 0 && x < 1024 && z < 1024 && ocup[(z >> 1) * 512 + (x >> 1)] > 0;
   for (let g = 0; g < gs.tipo.length; g++) {
     if (gs.tipo[g] !== 1) continue;
@@ -283,13 +289,13 @@ function muros(gs, H, ocup, parede, plano, paredes, b, chao, folga, praia) {
           if (tem(A[0] + A[2] * 0.5, A[1] + A[3] * 0.5) || tem(B[0] + B[2] * 0.5, B[1] + B[3] * 0.5) || tem((A[0] + B[0]) / 2, (A[1] + B[1]) / 2)) continue;
           // na esquina a testada dobra e o muro atravessava a rua. fechou avenida uma vez, nunca mais
           if (folga(A[0], A[1]) < 0.9 || folga(B[0], B[1]) < 0.9 || folga((A[0] + B[0]) / 2, (A[1] + B[1]) / 2) < 0.9) continue;
-          const y0 = Math.min(H.em(A[0], A[1]), H.em(B[0], B[1])), y1 = y0 + hM + 0.15, e = 0.13;
+          const y0 = Math.min(H.em(A[0], A[1]), H.em(B[0], B[1])), pe = alicerce(A[0], A[1], B[0], B[1], y0) - 0.5, y1 = y0 + hM + 0.15, e = 0.13;
           const C = [A[0] + A[2] * e, A[1] + A[3] * e], D = [B[0] + B[2] * e, B[1] + B[3] * e];
           // u contínuo no lote inteiro pro portão cair num lugar só
-          parede(B[0], B[1], A[0], A[1], y0 - 0.5, y1, y0 + 0.15, sem, t, cor, 1, hM, Math.round((q - s) / passo));
-          parede(C[0], C[1], D[0], D[1], y0 - 0.5, y1, y0 + 0.15, sem, t, cor, 1, hM, 9);
+          parede(B[0], B[1], A[0], A[1], pe, y1, y0 + 0.15, sem, t, cor, 1, hM, Math.round((q - s) / passo));
+          parede(C[0], C[1], D[0], D[1], pe, y1, y0 + 0.15, sem, t, cor, 1, hM, 9);
           if (t === P.muro) plano([[A[0], y1, A[1]], [C[0], y1, C[1]], [D[0], y1, D[1]], [B[0], y1, B[1]]], sem, P.reboco, cor, 0, [1, 0]);
-          paredes.push(A[0], A[1], B[0], B[1], y0 - 0.5, y1);
+          paredes.push(A[0], A[1], B[0], B[1], pe, y1);
         }
       }
       s += lote;

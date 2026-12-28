@@ -53,14 +53,14 @@ export default class Vegetacao {
     const malhas = [
       palmeira({ alt: 8.2, inclina: 1.5, raio: 0.2, folhas: 24, compr: 4.1, larg: 0.56, semente: 11, camada: 3, cocos: 6 }),
       palmeira({ alt: 11.5, inclina: 0.1, raio: 0.27, folhas: 18, compr: 3.9, larg: 0.62, semente: 5, camada: 3, liso: true, arco: 0.8 }),
-      deCopa(cas, 1, { tronco: 0.21, esc: [1.22, 1.08, 1.22], andares: 3, poda: 2.3, densidade: 0.42, ...pouca }), deCopa(oit, 2, { tronco: 0.24, poda: 2.4, ...pouca }), deCopa(oit, 2, { tronco: 0.2, esc: [0.85, 1.12, 0.85], poda: 2.1, ...pouca }),
-      deCopa(cas, 1, { tronco: 0, so: [...cas.cartas[7], 1.5], tam: 0.8, densidade: 1.5 }),
+      deCopa(cas, 1, { tronco: 0.21, esc: [1.22, 1.08, 1.22], andares: 3, poda: 2.3, densidade: 1.5, ...pouca }), deCopa(oit, 2, { tronco: 0.24, poda: 2.4, ...pouca }), deCopa(oit, 2, { tronco: 0.2, esc: [0.85, 1.12, 0.85], poda: 2.1, ...pouca }),
+      deCopa(cas, 1, { tronco: 0, so: [...cas.cartas[7], 1.5], tam: 0.8, densidade: 1.8 }),
     ];
     this.cascas = [[0.24, 0.215, 0.18], [0.4, 0.39, 0.36], cas.casca, oit.casca, oit.casca.map((c) => c * 0.8), cas.casca];
     this.verdes = [[0.72, 0.74, 0.66], [0.68, 0.76, 0.66], [0.95, 0.95, 0.85], [0.74, 0.9, 0.6], [0.62, 0.84, 0.5], [0.9, 0.95, 0.8]];
     this.malhas = malhas.map((m) => {
       const inst = gl.createBuffer();
-      const r = criarMalha([{ dados: m.v, passo: PASSO, campos: [[0, 3, gl.SHORT, 0], [1, 2, gl.UNSIGNED_BYTE, 6], [2, 4, gl.BYTE, 8, true], [3, 2, gl.UNSIGNED_SHORT, 12, true], [6, 2, gl.SHORT, 16]] }, { buffer: inst, passo: FLUTUA * 4, campos: [[4, 4, gl.FLOAT, 0, false, 1], [5, 2, gl.FLOAT, 16, false, 1]] }], m.i);
+      const r = criarMalha([{ dados: m.v, passo: PASSO, campos: [[0, 3, gl.SHORT, 0], [1, 2, gl.UNSIGNED_BYTE, 6], [2, 4, gl.BYTE, 8, true], [3, 2, gl.UNSIGNED_SHORT, 12, true], [6, 2, gl.SHORT, 16], [7, 4, gl.BYTE, 20, true]] }, { buffer: inst, passo: FLUTUA * 4, campos: [[4, 4, gl.FLOAT, 0, false, 1], [5, 2, gl.FLOAT, 16, false, 1]] }], m.i);
       return Object.assign(r, { inst, qtd: 0, alt: m.alt, raio: m.raio });
     });
     malhas.forEach((m, i) => { this.tam.set([m.raio, m.alt], i * 2); this.miolos.set(m.miolo, i * 4); this.copas.set(m.copa, i * 2); });

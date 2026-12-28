@@ -73,21 +73,23 @@ void main() {
   if (t.a < mix(.4, .12 + .7 * g, .7)) discard;
   if (smoothstep(uLimite.x - uLimite.y, uLimite.x, d) < fract(g + .5)) discard;
   int e = int(vQ.x + .5);
-  vec3 c = t.rgb * t.rgb / max(t.a * t.a, .2), n = normalize(nt.xyz / max(t.a, .2) * 2. - 1.), olha = normalize(vP);
+  vec3 c = t.rgb * t.rgb / max(t.a * t.a, .2), banho = nt.xyz / max(t.a, .2) * 2. - 1., olha = normalize(vP);
   float ao = nt.w / max(t.a, .3), cg = cos(vQ.z), sg = sin(vQ.z);
-  n.xz = mat2(cg, -sg, sg, cg) * n.xz;
+  banho.xz = mat2(cg, -sg, sg, cg) * banho.xz;
   c *= mix(vec3(1), vec3(1.25, 1.02, .72), fract(vQ.w * 7.3) * .5) * (.78 + .5 * fract(vQ.w * 3.1));
   // folha tem pouco azul, casca é cinza. sem separar, o tronco acendia amarelo contra o sol
   float viva = smoothstep(.05, .4, (c.g - c.b * 1.3) / max(c.g, 1e-3));
-  if (uTintas[e].a > 0. && vQ.w > .84) c = mix(c, uFlores[e].rgb, uTintas[e].a * smoothstep(.35, .75, ao) * step(.4, vUV.y));
+  if (uTintas[e].a > 0. && vQ.w > .84) c = mix(c, uFlores[e].rgb, uTintas[e].a * smoothstep(.2, .5, ao) * step(.4, vUV.y));
   // o quadrado é chato, mas a copa não: acha onde o olho bate nela e conta a sombra a partir dali
   vec3 o = vP - vMiolo;
   vec2 entra = atravessa(o, -olha, vCopa.xy);
   o -= olha * max(entra.y - .3 - .7 * (1. - ao), 0.);
   vec2 s = atravessa(o, uSol.xyz, vCopa.xy);
-  float folha = pingo(exp(-s.x * vCopa.z), ruidoV(q.xy * vec2(280., 140.)));
-  float sol = sombraMapa(vMiolo + o + uSol.xyz * (s.y + .8), uSol.xyz) * sombraNuvem(vP) * mix(1., folha, viva) * smoothstep(.02, .4, ao);
-  vec3 redonda = normalize(o / vec3(vCopa.x, vCopa.y, vCopa.x) + vec3(0, .3, 0));
+  float folha = pingo(clamp(ao + dot(banho, uSol.xyz), 0., 1.), ruidoV(q.xy * vec2(280., 140.)));
+  float sol = sombraMapa(vMiolo + o + uSol.xyz * (s.y + .8), uSol.xyz) * sombraNuvem(vP) * mix(1., folha, viva);
+  // de longe não dá pra guardar o lado de cada folha: sorteia por tufo e a média bate com a de perto
+  vec3 redonda = normalize(banho + vec3(0, .02, 0)), n = normalize(mix(redonda, acaso3(floor(q.xy * vec2(300., 150.)) + q.z) * 2. - 1., .7 * viva));
+  ao = ceuDentro(ao, banho.y);
   vec3 r = folhagem(c, n, redonda, vP, sol, ao, textureLod(tLuz, atlas(vPe.xz), 0.).r * .5 * ao, viva);
   cor = vec4(neblina(r, vP), 0.);
 }

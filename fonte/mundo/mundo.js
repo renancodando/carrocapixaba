@@ -4,6 +4,7 @@ import { caixaVisivel, limitar } from '../base/matematica.js';
 import { gradeFixa, alturaNoTriangulo } from './malha_terreno.js';
 import { pisoVia, vizinhas } from './colisao.js';
 import { Materiais } from './materiais.js';
+import { alcanceCapim } from './grama.js';
 
 export const LADO = 1024, ATLAS = 8192, LESTE0 = 360000, NORTE0 = 7750000;
 export const blocoDe = (x, z) => [Math.floor((x + LESTE0) / LADO), Math.floor((NORTE0 - z) / LADO)];
@@ -21,7 +22,7 @@ export class Mundo {
     this.tPiso = criarTextura({ formato: 'R8', larg: 1024, alt: 1024, borda: 'repete', filtro: 'ponto' });
     recortar(this.tAltura, 0, 0, 0, 1024, 1024, new Float32Array(1024 * 1024).fill(FUNDO), gl.FLOAT);
     this.mat = new Materiais(nivel);
-    const defs = { SSR: nivel.ssr, SOMBRA_LEVE: nivel.sombraLeve, ALCANCE: nivel.alcanceArv.toFixed(1) };
+    const defs = { SSR: nivel.ssr, SOMBRA_LEVE: nivel.sombraLeve, ALCANCE: nivel.alcanceArv.toFixed(1), CAPIM: alcanceCapim(nivel) ? alcanceCapim(nivel).toFixed(1) : false };
     this.p = Object.fromEntries(['terreno', 'vias', 'predios'].flatMap((n) => [[n, programa(n, defs)], [`${n}_s`, programa(n, { PASSE_SOMBRA: true })]]));
     this.blocos = new Map();
     this.pedidos = new Map();
@@ -285,7 +286,25 @@ export class Mundo {
     s.tipo = 255;
     s.piso = b.piso[(lz >> 3) * 128 + (lx >> 3)];
     if (pisoVia(b.chao, lx, lz, teto, VIA) && (VIA.y > y - 0.05 || y > teto)) Object.assign(s, VIA);
+    else if (s.piso === 0 && y > SECO) s.y -= this.funda(b, lx >> 3, lz >> 3);
     return true;
+  }
+
+  /** Lagoa e rio: o relevo só conhece a lâmina, o fundo é palpite. Quanto mais água em volta, mais fundo. */
+  funda(b, i, j) {
+    let n = 0;
+    for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) if (b.piso[Math.min(Math.max(j + dj, 0), 127) * 128 + Math.min(Math.max(i + di, 0), 127)] === 0) n++;
+    return 0.15 + 2.6 * (n / 25) ** 2;
+  }
+
+  /** Altura da lâmina d'água doce aqui, ou nada se é chão seco (ou mar, que quem cuida é a maré). */
+  lago(x, z) {
+    const b = this.em(x, z);
+    if (!b) return undefined;
+    const lx = x - b.ox, lz = Math.min(z - b.oz, 1023.999);
+    if (b.piso[(lz >> 3) * 128 + (lx >> 3)] !== 0) return undefined;
+    const y = alturaNoTriangulo(b.alt, b.err, 0.1, lx, lz, NORMAL);
+    return y > SECO ? y : undefined;
   }
 
   paredes(x, z, raio, fn, fnT) {
@@ -309,5 +328,7 @@ export class Mundo {
     return Math.min(s, 1);
   }
 }
+// acima da maior maré: água daqui pra cima é doce
+const SECO = 1.3;
 const NORMAL = [0, 1, 0], VIA = { y: 0, nx: 0, ny: 1, nz: 0, tipo: 0, piso: 0 };
 // RNCWEB

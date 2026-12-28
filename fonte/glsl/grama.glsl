@@ -1,9 +1,11 @@
 #incluir quadro
 #incluir ruido
+#incluir relva
 // tufo de capim sem nenhum dado vindo da CPU: a posição sai do número da instância e a altura sai do mapa.
 layout(location = 0) in vec3 aCanto;  // lado, altura, giro da carta
 uniform sampler2D tAltura;
 uniform sampler2D tPiso;
+uniform sampler2D tLuz;
 uniform vec4 uGrade;  // lado da grade, passo, alcance, lado do pedaço
 uniform vec2 uPedacos[PEDACOS];
 out vec3 vP;
@@ -17,10 +19,7 @@ void main() {
   vec2 az = vec2(acaso(mod(q, 509.)), acaso(mod(q, 509.) + 37.)), xz = (q + az) * passo - uAtlas.xy, uv = (xz + uAtlas.xy) * uAtlas.z;
   float d = length(xz), alt = textureLod(tAltura, uv + .5 / 1024., 0.).r;
   int piso = int(textureLod(tPiso, uv, 0.).r * 255. + .5);
-  // gramado de calçadão é baixo e fechado, capim de beira de estrada passa do joelho
-  float mato = piso == 2 ? .085 : piso == 3 ? .34 : piso == 4 ? .3 : piso == 8 ? .42 : piso == 9 ? .62 : 0.;
-  float viz = ruidoV((xz + uAtlas.xy) * .35), some = smoothstep(1., .55, d / (uGrade.z * (piso == 2 ? .62 : 1.)));
-  mato *= (.5 + .9 * az.x) * smoothstep(.14, .42, viz) * some;
+  float some = smoothstep(1., .55, d / (uGrade.z * (piso == 2 ? .62 : 1.))), mato = some > 0. ? capim(piso, xz + uAtlas.xy, textureLod(tLuz, uv, 0.).g) * (.5 + .9 * az.x) * some : 0.;
   float g = az.y * 6.2831853 + aCanto.z, c = cos(g), s = sin(g), larga = (.13 + mato * .75) * (.8 + .5 * az.x);
   vec3 lado = vec3(c, 0., s), frente = vec3(-s, 0., c), p = lado * aCanto.x * larga + vec3(0, aCanto.y * mato, 0) + frente * aCanto.y * mato * (az.x - .5) * .7;
   p.xz += uVento.xy * aCanto.y * mato * (.12 + .35 * sin(uTempo * 2.3 + dot(xz + uAtlas.xy, vec2(.4, .55)))) * min(uVento.z * .11, 1.2);

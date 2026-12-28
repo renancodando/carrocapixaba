@@ -208,16 +208,21 @@ void main() {
     float lampada = 0.;
     if (vidro > .02) {
       vec2 hj = acaso2(cel + vec2(s * .017, s * .031)), hp = acaso2(vec2(floor(f.x * 3.99) + cel.x * 4., cel.y + s));
-      float cort = step(.38, hj.y), dobra = .75 + .25 * sin(f.x * 70. + hj.x * 40.), abre = smoothstep(.0, .02, abs(f.x - .5) - .06 - hj.x * .3);
-      vec3 dentro = mix(vec3(.018, .017, .016), mix(vec3(.3, .28, .25), vCor * .5, .3) * dobra * .55, cort * abre * step(float(k), 10.5));
+      // cada apartamento com seu pano: blecaute branco, linho palha, persiana de ripa e aquela cor que combinava em 1998
+      float qp = acaso(cel * 1.91 + s * .013), tem = step(float(k), 10.5) + step(16.5, float(k)), cort = step(.3, hj.y) * tem, liso = smoothstep(40., 90., dist);
+      float dobra = mix(.8 + .2 * sin(f.x * 70. + hj.x * 40.), .8, liso), abre = hj.x < .42 ? 1. : smoothstep(.0, .02, abs(f.x - .5 - (hp.x - .5) * .3) - .03 - (hj.x - .42) * .42);
+      vec3 pano = qp < .4 ? vec3(.56, .545, .5) : qp < .62 ? vec3(.43, .355, .26) : qp < .8 ? vec3(.5, .49, .47) * mix(.62 + .5 * step(.35, fract(f.y * pe * 13.)), .94, liso) : mix(vCor * .6, vec3(.13, .17, .25), .6);
+      if (qp >= .62 && qp < .8) { abre = step(.5 - (hj.x - .42) * .6, f.y); dobra = .9; } // persiana sobe, não abre
+      vec3 dentro = mix(vec3(.018, .017, .016), pano * dobra * .74, cort * abre);
       m.cor = mix(e, dentro, vidro);
-      m.f0 = mix(.04, .08, vidro);
+      // película espelhada: moda de prédio de escritório e de quem mora de frente pro sol da tarde
+      m.f0 = mix(.04, k == 13 ? .2 : t == 1 && acaso1(s * .053) > .7 ? .17 : .085, vidro);
       m.rug = mix(m.rug, .04, vidro);
       nd = mix(nd, (hp - .5) * .022, vidro);
       // luz de casa acesa: cada um com sua lâmpada
       float hl = acaso(cel * 1.37 + s * .021 + floor(uJanela.z)), liga = loja > .5 ? step(hl, uJanela.y) : step(hl, uJanela.x) * step(float(k), 14.5);
       vec3 tom = hj.x < .45 ? vec3(1., .69, .4) : hj.x < .8 ? vec3(1., .86, .68) : vec3(.8, .92, 1.);
-      float cortina = cort * abre * step(float(k), 10.5), acesa = liga * uEmissao * (loja > .5 ? 78. : 30. * (.3 + hj.y));
+      float cortina = cort * abre, acesa = liga * uEmissao * (loja > .5 ? 78. : 30. * (.3 + hj.y));
       vec3 sala = vec3(1);
       if (perto > 0. && k != 13) {
         float fundo;

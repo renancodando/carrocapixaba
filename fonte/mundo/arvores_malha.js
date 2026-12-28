@@ -1,13 +1,22 @@
 // Malha das árvores: castanheira e oiti saem do pacote assado, coqueiro e palmeira nascem aqui na unha.
 import { sorteador, limitar } from '../base/matematica.js';
 
-export const PASSO = 20;
+export const PASSO = 24;
+
+// 26 rumos espalhados por igual na esfera: em cada um conta quanto de folha tem no caminho
+const RUMOS = Array.from({ length: 26 }, (_, i) => { const y = 1 - (2 * i + 1) / 26, r = Math.sqrt(1 - y * y), a = i * 2.39996; return [Math.cos(a) * r, y, Math.sin(a) * r]; });
+/** Por onde a luz entra: média e direção (harmônico de 1ª ordem) da transmissão, já somando todos os rumos. */
+function banho(caminho) {
+  const s = [0, 0, 0, 0];
+  for (const d of RUMOS) { const t = Math.exp(-caminho(d)) / RUMOS.length; s[0] += t; for (let e = 0; e < 3; e++) s[e + 1] += 3 * t * d[e]; }
+  return s;
+}
 
 class Copa {
   constructor() { this.v = []; this.i = []; }
 
-  /** p em metros; balança 0–1; camada 0 = casca, 1.. = textura de folha */
-  por(p, n, uv, balanca, camada, ao, abre = [0, 0]) { this.v.push([...p, balanca, camada, ...n, ao, ...uv, ...abre]); return this.v.length - 1; }
+  /** p em metros; balança 0–1; camada 0 = casca, 1.. = textura de folha; luz = [média, x, y, z] do banho; broto = folha nova, mais clara */
+  por(p, n, uv, balanca, camada, ao, abre = [0, 0], luz = null, broto = 0) { this.v.push([...p, balanca, camada, ...n, luz ? luz[0] : ao, ...uv, ...abre, ...(luz ? luz.slice(1) : n.map((x) => x * 0.45)), broto]); return this.v.length - 1; }
   quad(a, b, c, d) { this.i.push(a, b, c, a, c, d); }
 
   fechar() {
@@ -24,6 +33,8 @@ class Copa {
       w[o / 2 + 7] = limitar(v[10], 0, 1) * 65535;
       h[o / 2 + 8] = v[11] * 8000;
       h[o / 2 + 9] = v[12] * 8000;
+      for (let e = 0; e < 3; e++) s[o + 20 + e] = Math.round(limitar(v[13 + e], -1, 1) * 127);
+      s[o + 23] = Math.round(limitar(v[16], -1, 1) * 127);
     });
     let alt = 0, raio = 0;
     for (const v of this.v) { alt = Math.max(alt, v[1] + Math.abs(v[12]) * 0.8); raio = Math.max(raio, Math.hypot(v[0], v[2]) + Math.abs(v[11]) * 0.8); }
@@ -64,7 +75,7 @@ function esqueleto(c, ramos, grossura) {
 }
 
 /** Copa: um punhado de cartas com foto das folhas, todas encarando quem olha. O shader que vira elas. */
-export function deCopa(d, camada, { tronco = 0.2, esc = [1, 1, 1], qtd = 999, tam = 1, so = null, densidade, andares = 0, poda = 0 } = {}) {
+export function deCopa(d, camada, { tronco = 0.2, esc = [1, 1, 1], qtd = 999, tam = 1, so = null, densidade = 2.4, andares = 0, poda = 0 } = {}) {
   const c = new Copa(), rnd = sorteador(17), lim = [0, 2].map((e) => d.cartas.reduce(([a, b], p) => [Math.min(a, p[e]), Math.max(b, p[e])], [9, -9])), cx = (lim[0][0] + lim[0][1]) / 2, cz = (lim[1][0] + lim[1][1]) / 2;
   const ymin = Math.min(...d.cartas.map((p) => p[1])) * esc[1], vao = Math.max(...d.cartas.map((p) => p[1])) * esc[1] - ymin;
   const pos = (p) => {
@@ -81,13 +92,30 @@ export function deCopa(d, camada, { tronco = 0.2, esc = [1, 1, 1], qtd = 999, ta
   if (so) cartas = cartas.filter((p) => Math.hypot(p[0] - so[0], p[1] - so[1], p[2] - so[2]) < so[3]).map((p) => [p[0] - so[0], Math.max(p[1] - so[1] + so[3] * 0.45, 0.15), p[2] - so[2]]);
   if (tronco) esqueleto(c, d.ramos.map(pos).filter((r) => r[1] > poda * 0.85 && cartas.filter((p) => Math.hypot(p[0] - r[0], p[1] - r[1], p[2] - r[2]) < d.raio * 1.3).length > 3), tronco);
   const n = cartas.length, meio = [0, 1, 2].map((e) => cartas.reduce((t, p) => t + p[e], 0) / n), R = Math.max(...cartas.map((p) => Math.hypot(p[0] - meio[0], (p[1] - meio[1]) * 1.3, p[2] - meio[2]))) || 1;
-  for (const p of cartas) {
-    const f = [p[0] - meio[0], (p[1] - meio[1]) * 1.15 + R * 0.3, p[2] - meio[2]], dist = Math.hypot(p[0] - meio[0], (p[1] - meio[1]) * 1.3, p[2] - meio[2]) / R, cel = (rnd() * 4) | 0, r = d.raio * tam * (0.82 + rnd() * 0.4), g = (rnd() - 0.5) * (andares ? 0.5 : 1.1), chato = andares ? 0.56 : 1, lado = rnd() < 0.5 ? -1 : 1, cg = Math.cos(g) * r, sg = Math.sin(g) * r;
-    c.quad(...[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => c.por(p, f, [((cel % 2) + 0.5 + a * lado * 0.494) / 2, (Math.floor(cel / 2) + 0.5 - b * 0.494) / 2], 0.3 + dist * 0.7, camada, 0.4 + 0.42 * dist + 0.16 * (p[1] - meio[1]) / R, [a * cg - b * sg * chato, a * sg + b * cg * chato])));
+  const lista = cartas.map((p) => ({ p, cel: (rnd() * 4) | 0, r: d.raio * tam * (0.82 + rnd() * 0.4), g: (rnd() - 0.5) * (andares ? 0.5 : 1.1), lado: rnd() < 0.5 ? -1 : 1, broto: rnd() })), chato = andares ? 0.56 : 1;
+  // cada ramalhete é uma bola de folha que tapa os outros: sai daí o ramo aceso em cima e o vão escuro embaixo, que bola lisa não tem
+  const bolas = new Float32Array(n * 4);
+  lista.forEach(({ p, r }, k) => bolas.set([p[0], p[1] / chato, p[2], r * 0.62], k * 4));
+  const corda = (q, w) => {
+    const y = q[1] / chato, dy = w[1] / chato, a = w[0] * w[0] + dy * dy + w[2] * w[2];
+    let L = 0;
+    for (let k = 0; k < bolas.length; k += 4) {
+      const x = q[0] - bolas[k], h = y - bolas[k + 1], z = q[2] - bolas[k + 2], b = x * w[0] + h * dy + z * w[2], D = b * b - a * (x * x + h * h + z * z - bolas[k + 3] * bolas[k + 3]);
+      if (D <= 0) continue;
+      const e = Math.sqrt(D), fim = (e - b) / a;
+      if (fim > 0) L += fim - Math.max((-e - b) / a, 0);
+    }
+    return L;
+  };
+  const folha = densidade / (RUMOS.reduce((t, w) => t + corda(meio, w), 0) / RUMOS.length || 1);
+  for (const { p, cel, r, g, lado, broto } of lista) {
+    const f = [p[0] - meio[0], (p[1] - meio[1]) * 1.15 + R * 0.3, p[2] - meio[2]], dist = Math.hypot(p[0] - meio[0], (p[1] - meio[1]) * 1.3, p[2] - meio[2]) / R, cg = Math.cos(g) * r, sg = Math.sin(g) * r;
+    const luz = [-1, 1].map((b) => { const q = [p[0], p[1] + b * r * 0.5 * chato, p[2]]; return banho((w) => corda(q, w) * folha); });
+    c.quad(...[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => c.por(p, f, [((cel % 2) + 0.5 + a * lado * 0.494) / 2, (Math.floor(cel / 2) + 0.5 - b * 0.494) / 2], 0.3 + dist * 0.7, camada, 0, [a * cg - b * sg * chato, a * sg + b * cg * chato], luz[b > 0 ? 1 : 0], broto * 1.2 - 0.75 + luz[1][0] * 0.5)));
   }
-  // elipsoide que abraça a copa: é ele que faz a conta da sombra lá dentro
+  // elipsoide que abraça a copa: diz onde o raio de sol sai dela, pra sombra do prédio do lado entrar na conta
   const ys = cartas.map((p) => p[1]).sort((a, b) => a - b), rs = cartas.map((p) => Math.hypot(p[0], p[2])).sort((a, b) => a - b), y0 = ys[(n * 0.03) | 0] - d.raio * 0.35, y1 = ys[(n * 0.97) | 0] + d.raio * 0.45, rx = rs[(n * 0.93) | 0] + d.raio * 0.45;
-  return Object.assign(c.fechar(), { miolo: [0, (y0 + y1) / 2, 0, densidade ?? 1.75 / rx], copa: [rx, (y1 - y0) / 2] });
+  return Object.assign(c.fechar(), { miolo: [0, (y0 + y1) / 2, 0, 0], copa: [rx, (y1 - y0) / 2] });
 }
 
 /** Coqueiro (ou palmeira): estipe curvo com anel de folha caída e copa em espiral áurea. */
@@ -129,7 +157,17 @@ export function palmeira({ alt, inclina, raio, folhas, compr, larg, semente, cam
     const a = rnd() * 6.28, o = [T[0] + Math.cos(a) * 0.3, T[1] - 0.28 - rnd() * 0.25, T[2] + Math.sin(a) * 0.3], r = 0.125, vs = [[0, 1, 0], [1, 0, 0], [0, 0, 1], [-1, 0, 0], [0, 0, -1], [0, -1, 0]].map((n) => c.por(n.map((x, e) => o[e] + x * r), n, [0.985, 0.2 + rnd() * 0.05], 0.5, camada, 0.55));
     for (let q = 0; q < 4; q++) { const x = vs[1 + q], y = vs[1 + ((q + 1) % 4)]; c.i.push(vs[0], y, x, vs[5], x, y); }
   }
-  return Object.assign(c.fechar(), { miolo: [T[0], T[1] - 0.1 * compr, T[2], 0.3], copa: [compr * 0.85, compr * 0.55] });
+  // palma é rala: vale o elipsoide inteiro com pouca folha dentro
+  const eixos = [compr * 0.85, compr * 0.55, compr * 0.85], o = [T[0], T[1] - 0.1 * compr, T[2]];
+  for (const v of c.v) if (v[4]) {
+    const q = [0, 1, 2].map((e) => (v[e] - o[e]) / eixos[e]), ao = v[8], l = banho((w) => {
+      const u = w.map((x, e) => x / eixos[e]), a = u[0] ** 2 + u[1] ** 2 + u[2] ** 2, b = q[0] * u[0] + q[1] * u[1] + q[2] * u[2], D = b * b - a * (q[0] ** 2 + q[1] ** 2 + q[2] ** 2 - 1);
+      return D <= 0 ? 0 : Math.max((Math.sqrt(D) - b) / a - Math.max((-Math.sqrt(D) - b) / a, 0), 0) * 0.3;
+    });
+    v[8] = l[0] * (0.62 + 0.38 * ao);
+    for (let e = 0; e < 3; e++) v[13 + e] = l[e + 1];
+  }
+  return Object.assign(c.fechar(), { miolo: [...o, 0], copa: [compr * 0.85, compr * 0.55] });
 }
 
 /** Folha de coqueiro pintada: raque e uns 90 folíolos de cada lado. Metade direita = folha seca. Devolve [cor, normal+sombra]. */

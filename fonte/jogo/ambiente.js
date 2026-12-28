@@ -82,7 +82,7 @@ export class Ambiente {
     this.antes = [...P];
     const luz = [0, 1, 2].map((q) => (s ? Math.max(s[q] + s[4 + q] - s[24 + q] - s[32 + q], 0) : 0)), d = ceu.astro.direta, alto = Math.max(ceu.astro.dir[1], 0) * (1 - 0.72 * v.baixa);
     // câmera de celular corrige quase toda a cor do nublado e bem pouco a do fim de tarde
-    const E = luz.map((q, i) => Math.PI * q + d[i] * alto + 1e-9), k = 0.62 * suavizar(3, 24, ceu.solEl), b = [(E[1] / E[0]) ** k, 1, (E[1] / E[2]) ** k], L = b[0] * 0.2126 + 0.7152 + b[2] * 0.0722;
+    const E = luz.map((q, i) => Math.PI * q + d[i] * alto + 1e-9), k = misturar(0.4, 0.62, suavizar(3, 24, ceu.solEl)) * suavizar(-7, 1, ceu.solEl), b = [(E[1] / E[0]) ** k, 1, (E[1] / E[2]) ** k], L = b[0] * 0.2126 + 0.7152 + b[2] * 0.0722;
     rend.branco = rend.branco.map((q, i) => q + (b[i] / L - q) * (this.temBranco ? Math.min(1, dt * 1.5) : 1));
     this.temBranco = Boolean(s);
     if (v.chuva < 0.08) { c.qtd = 0; return; }
