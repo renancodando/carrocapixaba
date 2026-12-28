@@ -115,9 +115,11 @@ export class Mundo {
     yield;
     if (r.via.i.length) b.via = yield* malhaAosPoucos([{ dados: r.via.v, passo: 32, campos: [[0, 4, gl.FLOAT, 0], [1, 2, gl.SHORT, 16], [2, 2, gl.UNSIGNED_SHORT, 20], [3, 4, gl.UNSIGNED_BYTE, 24], [4, 3, gl.BYTE, 28, true]] }], r.via.i);
     b.fv = r.via.faixas;
+    b.cv = r.via.caixas;
     yield;
     if (r.casa.i.length) b.casa = yield* malhaAosPoucos([{ dados: r.casa.v, passo: 24, campos: [[0, 4, gl.SHORT, 0], [1, 4, gl.BYTE, 8], [2, 2, gl.SHORT, 12], [3, 4, gl.UNSIGNED_BYTE, 16], [4, 1, gl.UNSIGNED_SHORT, 20], [5, 2, gl.UNSIGNED_BYTE, 22]] }], r.casa.i);
     b.fc = r.casa.faixas;
+    b.cc = r.casa.caixas;
     b.ponte = r.rede.vias.some((v) => v.ponte);
     b.defensa = r.via.i.length > 0 && r.via.faixas[48] < r.via.faixas[64];
     for (const v of r.rede.vias) v.bloco = b;
@@ -167,23 +169,21 @@ export class Mundo {
     }
   }
 
-  /** Quadras de 256 m visíveis de um bloco, em 16 bits. */
-  quadras(b, pos, pl, longe = 1e9) {
-    let m = 0;
-    const cy = (b.min + b.topo) / 2 - pos[1], ey = (b.topo - b.min) / 2 + 2;
-    for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) {
-      const cx = b.ox + i * 256 + 128 - pos[0], cz = b.oz + j * 256 + 128 - pos[2];
-      if (Math.hypot(Math.max(Math.abs(cx) - 128, 0), Math.max(Math.abs(cz) - 128, 0)) < longe && caixaVisivel(pl, cx, cy, cz, 160, ey, 160)) m |= 1 << (j * 4 + i);
+  /**
+   * Quadras de 256 m que aparecem, em 16 bits, uma máscara pra cada distância pedida (null = nenhuma). Vale a caixa de verdade
+   * de cada uma: rua e galpão passam da divisa, e cortando pela grade o asfalto sumia qdo a câmera dava as costas pro bloco dono dele.
+   */
+  quadras(b, caixas, pos, pl, ...longe) {
+    const m = longe.map(() => 0), cy = (b.min + b.topo) / 2 - pos[1], ey = (b.topo - b.min) / 2 + 2, teto = Math.max(...longe);
+    let tem = 0;
+    for (let q = 0; q < 16; q++) {
+      const x0 = caixas[q * 4], z0 = caixas[q * 4 + 1], ex = (caixas[q * 4 + 2] - x0) / 2, ez = (caixas[q * 4 + 3] - z0) / 2;
+      if (ex < 0) continue;
+      const cx = b.ox + x0 + ex - pos[0], cz = b.oz + z0 + ez - pos[2], d = Math.hypot(Math.max(Math.abs(cx) - ex, 0), Math.max(Math.abs(cz) - ez, 0));
+      if (d >= teto || !caixaVisivel(pl, cx, cy, cz, ex + 1, ey, ez + 1)) continue;
+      for (let k = 0; k < m.length; k++) if (d < longe[k]) { m[k] |= 1 << q; tem = 1; }
     }
-    return m;
-  }
-
-  /** Das quadras que aparecem, só as que tão a menos de L metros. Quilômetro inteiro em detalhe fino por causa de uma esquina não dá. */
-  ate(b, m, pos, L) {
-    if (!m || this.distancia(b, pos) > L) return 0;
-    let r = 0;
-    for (let q = 0; q < 16; q++) if (m & (1 << q) && Math.hypot(Math.max(Math.abs(b.ox + (q & 3) * 256 + 128 - pos[0]) - 128, 0), Math.max(Math.abs(b.oz + (q >> 2) * 256 + 128 - pos[2]) - 128, 0)) < L) r |= 1 << q;
-    return r;
+    return tem ? m : null;
   }
 
   /** mascaras: uma por corte de detalhe. */
@@ -204,8 +204,11 @@ export class Mundo {
 
   prepararVista(cam) {
     const p = cam.pos;
-    this.vis = [...this.blocos.values()].filter((b) => caixaVisivel(cam.planos, b.ox + 512 - p[0], (b.min + b.topo) / 2 - p[1], b.oz + 512 - p[2], 530, (b.topo - b.min) / 2 + 4, 530)).map((b) => ({ b, d: this.distancia(b, p), m: this.quadras(b, p, cam.planos) })).sort((a, b) => a.d - b.d);
+    this.perto = [...this.blocos.values()].map((b) => ({ b, d: this.distancia(b, p) })).sort((a, b) => a.d - b.d);
+    this.vis = this.perto.filter(({ b }) => this.noQuadro(b, p, cam.planos));
   }
+
+  noQuadro(b, p, pl) { return caixaVisivel(pl, b.ox + 512 - p[0], (b.min + b.topo) / 2 - p[1], b.oz + 512 - p[2], 530, (b.topo - b.min) / 2 + 4, 530); }
 
   amarrar() {
     amarrar(UNIDADES.tCor, this.tCor);
@@ -222,19 +225,22 @@ export class Mundo {
 
   sombra(cam, c, planos, raio) {
     const p = cam.pos, L = [30, 150, 700][c], lista = [];
-    for (const b of this.blocos.values()) if (this.distancia(b, p) < raio * 2) { const m = this.quadras(b, p, planos); if (m) lista.push({ b, m }); }
+    for (const b of this.blocos.values()) if (this.distancia(b, p) < raio * 2 + 180) lista.push(b);
     const s = this.p.predios_s.usar();
-    for (const { b, m } of lista) if (b.casa) { s.v3('uBloco', b.ox - p[0], -p[1], b.oz - p[2]); this.pedacos(b.casa, b.fc, c === 2 ? [m, m] : [m, m, m]); }
-    const pontes = lista.filter(({ b }) => (c > 0 && b.ponte) || (c < 2 && b.defensa));
+    for (const b of lista) {
+      const m = b.casa && this.quadras(b, b.cc, p, planos, 1e9, 1e9, c === 2 ? 0 : 1e9);
+      if (m) { s.v3('uBloco', b.ox - p[0], -p[1], b.oz - p[2]); this.pedacos(b.casa, b.fc, m); }
+    }
+    const pontes = lista.filter((b) => (c > 0 && b.ponte) || (c < 2 && b.defensa)).map((b) => ({ b, m: this.quadras(b, b.cv, p, planos, c > 0 && b.ponte ? 1e9 : 0, 0, 0, c < 2 ? 1e9 : 0) })).filter((q) => q.m);
     if (pontes.length) {
       const v = this.p.vias_s.usar();
       gl.disable(gl.CULL_FACE);
-      for (const { b, m } of pontes) { v.v3('uBloco', b.ox - p[0], -p[1] - 0.05, b.oz - p[2]); this.pedacos(b.via, b.fv, [c > 0 && b.ponte ? m : 0, 0, 0, c < 2 ? m : 0]); }
+      for (const { b, m } of pontes) { v.v3('uBloco', b.ox - p[0], -p[1] - 0.05, b.oz - p[2]); this.pedacos(b.via, b.fv, m); }
       gl.enable(gl.CULL_FACE);
     }
     if (c > 0) {
       const t = this.p.terreno_s.usar();
-      for (const { b } of lista) { if (b.max - b.min < 18 && c < 2) continue; t.v3('uBloco', b.ox - p[0], -p[1] - 0.4, b.oz - p[2]); const [o, n] = b.nivelT[c]; desenhar(b.terreno, o, n); }
+      for (const b of lista) { if ((b.max - b.min < 18 && c < 2) || !this.noQuadro(b, p, planos)) continue; t.v3('uBloco', b.ox - p[0], -p[1] - 0.4, b.oz - p[2]); const [o, n] = b.nivelT[c]; desenhar(b.terreno, o, n); }
     }
     for (const k of this.camadas) k.sombra?.(cam, c, planos, L);
   }
@@ -243,9 +249,15 @@ export class Mundo {
     const p = cam.pos, k = this.nivel.longe;
     this.amarrar();
     const v = this.p.vias.usar().tex('tPlacas', this.mat.placas);
-    for (const { b, m } of this.vis) if (b.via) { v.v3('uBloco', b.ox - p[0], -p[1], b.oz - p[2]); this.pedacos(b.via, b.fv, [b.ponte ? m : this.ate(b, m, p, 1700 * k), this.ate(b, m, p, 620 * k), this.ate(b, m, p, 170 * k), this.ate(b, m, p, 480 * k)]); }
+    for (const { b } of this.perto) {
+      const m = b.via && this.quadras(b, b.cv, p, cam.planos, b.ponte ? 1e9 : 1700 * k, 620 * k, 170 * k, 480 * k);
+      if (m) { v.v3('uBloco', b.ox - p[0], -p[1], b.oz - p[2]); this.pedacos(b.via, b.fv, m); }
+    }
     const c = this.p.predios.usar().tex('tFachada', this.mat.fachada).tex('tFachadaN', this.mat.fachadaN).tex('tPlacas', this.mat.placas).v4('uJanela', this.janela[0], this.janela[1], this.janela[2], this.detalhe);
-    for (const { b, m } of this.vis) if (b.casa) { c.v3('uBloco', b.ox - p[0], -p[1], b.oz - p[2]); this.pedacos(b.casa, b.fc, [m, this.ate(b, m, p, 1700 * k), this.ate(b, m, p, 300 * k)]); }
+    for (const { b } of this.perto) {
+      const m = b.casa && this.quadras(b, b.cc, p, cam.planos, 1e9, 1700 * k, 300 * k);
+      if (m) { c.v3('uBloco', b.ox - p[0], -p[1], b.oz - p[2]); this.pedacos(b.casa, b.fc, m); }
+    }
     const t = this.p.terreno.usar();
     gl.enable(gl.POLYGON_OFFSET_FILL);
     for (const { b, d } of this.vis) {
@@ -262,16 +274,16 @@ export class Mundo {
   /** Cenário magro pro espelho da lataria: rua, prédio e árvore de perto. Miudeza em 64 pixels ninguém vê. */
   refletir(cam) {
     const p = cam.pos, L = 330, vis = [];
-    for (const b of this.blocos.values()) { if (this.distancia(b, p) > L) continue; const m = this.quadras(b, p, cam.planos, L); if (m) vis.push({ b, m }); }
+    for (const b of this.blocos.values()) if (this.distancia(b, p) < L + 180) vis.push(b);
     this.amarrar();
     const v = this.p.vias.usar().tex('tPlacas', this.mat.placas);
-    for (const { b, m } of vis) if (b.via) { v.v3('uBloco', b.ox - p[0], -p[1], b.oz - p[2]); this.pedacos(b.via, b.fv, [m, this.ate(b, m, p, 90)]); }
+    for (const b of vis) { const m = b.via && this.quadras(b, b.cv, p, cam.planos, L, 90); if (m) { v.v3('uBloco', b.ox - p[0], -p[1], b.oz - p[2]); this.pedacos(b.via, b.fv, m); } }
     const c = this.p.predios.usar().tex('tFachada', this.mat.fachada).tex('tFachadaN', this.mat.fachadaN).tex('tPlacas', this.mat.placas).v4('uJanela', this.janela[0], this.janela[1], this.janela[2], this.detalhe);
-    for (const { b, m } of vis) if (b.casa) { c.v3('uBloco', b.ox - p[0], -p[1], b.oz - p[2]); this.pedacos(b.casa, b.fc, [m, this.ate(b, m, p, 90)]); }
+    for (const b of vis) { const m = b.casa && this.quadras(b, b.cc, p, cam.planos, L, 90); if (m) { c.v3('uBloco', b.ox - p[0], -p[1], b.oz - p[2]); this.pedacos(b.casa, b.fc, m); } }
     const t = this.p.terreno.usar();
     gl.enable(gl.POLYGON_OFFSET_FILL);
     gl.polygonOffset(3, 60);
-    for (const { b } of vis) { t.v3('uBloco', b.ox - p[0], -p[1] - 0.3, b.oz - p[2]); const [o, n] = b.nivelT[1]; desenhar(b.terreno, o, n); }
+    for (const b of vis) { if (!this.noQuadro(b, p, cam.planos)) continue; t.v3('uBloco', b.ox - p[0], -p[1] - 0.3, b.oz - p[2]); const [o, n] = b.nivelT[1]; desenhar(b.terreno, o, n); }
     gl.disable(gl.POLYGON_OFFSET_FILL);
     for (const k of this.camadas) k.refletir?.(cam, L);
   }

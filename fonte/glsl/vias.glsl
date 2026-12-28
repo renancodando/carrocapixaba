@@ -65,6 +65,10 @@ vec2 pintura(float v, float u, float meia, int fl, int classe, vec2 fw) {
 // sorteio de buraco. é a msm conta inteira do buraco.js, então a roda cai exatamente onde o olho viu
 uint mexe(uint n) { n = n * 747796405u + 2891336453u; n = ((n >> ((n >> 28u) + 4u)) ^ n) * 277803737u; return (n >> 22u) ^ n; }
 float cratera(vec2 p, float raio) { return smoothstep(1., .72, length(p / vec2(raio * 1.3, raio)) + (ruidoV(p * 9. + raio * 40.) - .5) * .2); }
+// barro da rua de chão. perto do mar ele é metade areia
+vec3 barro(vec2 xz, vec3 foto, bool areia) {
+  return (areia ? vec3(.44, .36, .26) : mix(mix(vec3(.3, .17, .09), vec3(.35, .292, .212), smoothstep(9., 3., vP.y + uAltCam) * (.45 + .5 * ruidoV(xz * .021 + 5.))), foto * .7, .3)) * (.82 + .36 * ruidoV(xz * .13));
+}
 vec4 placa(vec2 uv, vec4 r) { return textureGrad(tPlacas, r.xy + clamp(uv, 0., 1.) * r.zw, dFdx(uv) * r.zw, dFdy(uv) * r.zw); }
 void main() {
   int t = vT.x, piso = vT.y & 7, fl = vT.z, classe = vT.w & 7;
@@ -265,8 +269,7 @@ void main() {
   } else if (rola) {
     float camada = piso == 1 ? 2. : piso == 2 ? 3. : piso == 5 ? 5. : 4., esc = piso == 1 ? .5 : piso == 2 ? .5 : .25;
     vec4 d = detalhe(xz * esc, camada);
-    vec3 a = piso == 1 ? vec3(.215, .205, .19) : piso == 2 ? vec3(.17, .16, .15) : piso == 5 ? vec3(.44, .36, .26) : mix(mix(vec3(.3, .17, .09), vec3(.36, .285, .19), smoothstep(9., 3., vP.y + uAltCam) * (.45 + .5 * ruidoV(xz * .021 + 5.))), macro.rgb * .7, .3); // perto do mar o barro é metade areia
-    a *= .82 + .36 * ruidoV(xz * .13);
+    vec3 a = piso > 2 ? barro(xz, macro.rgb, piso == 5) : (piso == 1 ? vec3(.215, .205, .19) : vec3(.17, .16, .15)) * (.82 + .36 * ruidoV(xz * .13));
     float junta = piso < 3 ? smoothstep(.45, .12, d.y) : 0.;
     a = mix(a * mix(1., d.x, perto * .95), vec3(.13, .1, .065), junta * .5 * perto);
     if (t == 0 && piso < 3) {
@@ -276,6 +279,7 @@ void main() {
     } else if (piso > 2) {
       // dois trilhos de pneu por mão, tortos, socados e mais claros. a brita que o pneu cospe fica no meio e na beira
       float torto = (ruidoV(vec2(v * .06, 3.)) - .5) * .7, tr = t == 0 ? exp(-pow((abs(abs(u + torto) - (meia > 2.6 ? meia * .48 : 0.)) - .76) / .27, 2.)) * (.55 + .45 * ruidoV(vec2(v * .13, sign(u) + 4.))) : 0.;
+      tr *= smoothstep(0., 4., min(vD.x, vD.y));
       a = mix(a, a * (1.22 - .1 * d.x), tr);
       d.zw *= 1. - .7 * tr;
       d.y *= 1. - .5 * tr;
@@ -325,7 +329,7 @@ void main() {
     int k = int(textureLod(tPiso, uv, 0.).r * 255. + .5);
     vec2 w = deitado < .7 ? vec2(v, vP.y + uAltCam) : xz;
     vec4 d = detalhe(w * .25, 4.), f = detalhe(w * .5, 6.);
-    float g = max(smoothstep(.15, .9, u / max(meia, .5) + (ruidoV(xz * .9) - .5) * .7), smoothstep(.94, .84, deitado));
+    float g = max(smoothstep(.15, .9, u / max(meia, .5) + (ruidoV(xz * .9) - .5) * .7 + float(fl & 1) * .7), smoothstep(.94, .84, deitado));
     m.cor = mix(vec3(.2, .165, .125) * d.x, relva(foto, xz, k < 2 || k == 6 || k == 7 || k == 10 ? 8 : k) * .9 * mix(1., f.x, perto), g);
     m.n = torce(n, mix(d.zw, f.zw, g) * .8 * perto);
     areia = pele.g * .8 * g;
@@ -366,6 +370,16 @@ void main() {
     m.rug = .85;
     plano = n.y > .5 ? 1. : .3;
     if (t == 7 && n.y < -.3) m.oc *= .4;
+  }
+  // o barro que o pneu trouxe da rua de chão: fechado na emenda, ralo pra dentro do asfalto
+  float veio = t == 1 ? vD.y / 8. : (vT.y & 128) != 0 ? 1. - min(vD.x, vD.y) / 3.8 : 0.;
+  if (veio > 0. && piso < 3) {
+    vec4 g = detalhe(xz * .25, 4.);
+    float cobre = smoothstep(.0, .24, veio - .85 * (ruidoV(xz * .7) * .45 + ruidoV(xz * 2.6) * .33 + ruidoV(xz * 9.) * .22)) * (.7 + .3 * smoothstep(.3, .8, veio));
+    m.cor = mix(m.cor, barro(xz, macro.rgb, (fl & 1) != 0 && t == 1) * mix(1., g.x, perto * .95), cobre);
+    m.n = normalize(mix(m.n, torce(n, g.zw * .7 * perto), cobre));
+    m.rug = mix(m.rug, .88 - .15 * g.y, cobre);
+    baixo = mix(baixo, g.y, cobre);
   }
   if (areia > .02) {
     vec4 g = detalhe(xz * .25, 5.);

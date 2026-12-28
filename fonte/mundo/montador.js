@@ -29,17 +29,21 @@ export class Montador {
 
 /** Reordena os triângulos por [corte de distância][quadra de 256 m]: dá pra pular o que a câmera não vê sem picotar em mil chamadas. */
 export function porQuadra(idx, xz, grupo, cortes) {
-  const n = idx.length / 3, chave = new Uint8Array(n), faixas = new Uint32Array(cortes * 16 + 1), p = [0, 0];
+  const n = idx.length / 3, chave = new Uint8Array(n), faixas = new Uint32Array(cortes * 16 + 1), p = [0, 0], caixas = new Float32Array(64);
+  for (let i = 0; i < 64; i++) caixas[i] = i & 2 ? -1e9 : 1e9;
   for (let t = 0; t < n; t++) {
     let x = 0, z = 0;
     for (let k = 0; k < 3; k++) { xz(idx[t * 3 + k], p); x += p[0]; z += p[1]; }
     chave[t] = grupo(t) * 16 + Math.min(3, Math.max(0, Math.floor(z / 768))) * 4 + Math.min(3, Math.max(0, Math.floor(x / 768)));
     faixas[chave[t] + 1] += 3;
+    // caixa de verdade de cada quadra (x0, z0, x1, z1): rua e galpão não respeitam a divisa do bloco
+    const c = (chave[t] & 15) * 4;
+    for (let k = 0; k < 3; k++) { xz(idx[t * 3 + k], p); caixas[c] = Math.min(caixas[c], p[0]); caixas[c + 1] = Math.min(caixas[c + 1], p[1]); caixas[c + 2] = Math.max(caixas[c + 2], p[0]); caixas[c + 3] = Math.max(caixas[c + 3], p[1]); }
   }
   for (let k = 0; k < cortes * 16; k++) faixas[k + 1] += faixas[k];
   const r = new idx.constructor(idx.length), usado = faixas.slice();
   for (let t = 0; t < n; t++) { const o = usado[chave[t]]; r[o] = idx[t * 3]; r[o + 1] = idx[t * 3 + 1]; r[o + 2] = idx[t * 3 + 2]; usado[chave[t]] = o + 3; }
-  return { i: r, faixas };
+  return { i: r, faixas, caixas };
 }
 
 const area2 = (p, a, b, c) => (p[b * 2] - p[a * 2]) * (p[c * 2 + 1] - p[a * 2 + 1]) - (p[c * 2] - p[a * 2]) * (p[b * 2 + 1] - p[a * 2 + 1]);

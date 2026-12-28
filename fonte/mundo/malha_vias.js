@@ -2,7 +2,7 @@
 import { Montador, triangular, subdividir, porQuadra, limparAnel } from './montador.js';
 
 export const T = { fita: 0, cruz: 1, calcada: 2, guia: 3, acostamento: 4, canteiro: 5, ilha: 6, concreto: 7, faixa: 8, lomba: 9, aco: 10, refletor: 11 };
-const GUIA = 0.15, VAO_POSTE = 4;
+const GUIA = 0.15, VAO_POSTE = 4, COSPE = 3.8;
 
 /** Posição, direção e índice do segmento em qualquer metro da via. */
 export function emVia(v, s, r = {}) {
@@ -119,6 +119,21 @@ export function malhaVias(vs, det, cz, gs, H, chaoBaixo, todas = vs, oz = 0) {
     return false;
   };
 
+  // boca de rua de terra: é dali que o pneu arrasta barro pra cima do asfalto. sem isso as duas pistas acabavam num corte de estilete
+  const bocas = [];
+  for (const v of todas) if (!v.ponte && v.piso > 3 && v.t1 - v.t0 > 0.3) for (const [s, f, cruza] of [[v.t0, -1, v.cruzA], [v.t1, 1, v.cruzB]]) {
+    if (cruza) { const r = emVia(v, s); bocas.push({ x: r.x, z: r.z, tx: r.tx * f, tz: r.tz * f, meia: v.meia, areia: v.piso === 5 }); }
+  }
+  /** Quanto barro chegou nesse ponto do cruzamento, de 0 a 1, e se é areia. */
+  function barroEm(x, z, l) {
+    let q = 0, areia = false;
+    for (const b of l) {
+      const dx = x - b.x, dz = z - b.z, a = Math.max(dx * b.tx + dz * b.tz, 0), lado = Math.max(Math.abs(dx * b.tz - dz * b.tx) - b.meia - a * 0.6, 0), k = 1 - a / COSPE - lado / 2.5;
+      if (k > q) { q = k; areia = b.areia; }
+    }
+    return [q, areia];
+  }
+
   /* ---------- fitas de rolamento ---------- */
   vs.forEach((v, iv) => {
     const trato = v.classe | (v.ruim ? 128 : 0), flags = v.faixas | (v.mao ? 8 : 0) | (v.urbana ? 16 : 0) | (v.rotatoria ? 32 : 0) | (v.ponte ? 64 : 0) | (v.alca ? 128 : 0);
@@ -148,6 +163,8 @@ export function malhaVias(vs, det, cz, gs, H, chaoBaixo, todas = vs, oz = 0) {
     }
     if (ini < v.t1 - 0.05) trechos.push([ini, v.t1, null]);
     const nl = v.meia > 5 ? 5 : 3, r = {};
+    // às vezes é o contrário: a rua de terra é a principal e o cruzamento inteiro é de barro. aí quem suja é a ponta da fita
+    const deBarro = (s, cruza) => cruza && !v.ponte && v.piso < 3 && (emVia(v, limitar(s, 0, v.L), r), areaEm(r.x, r.z) > 3), sujaA = deBarro(v.t0 - 0.8, v.cruzA), sujaB = deBarro(v.t1 + 0.8, v.cruzB);
     for (const [a, b, e] of trechos) {
       const cortes = [a];
       if (e?.tipo === T.lomba) for (let k = 1; k < 8; k++) cortes.push(a + ((b - a) * k) / 8);
@@ -174,12 +191,12 @@ export function malhaVias(vs, det, cz, gs, H, chaoBaixo, todas = vs, oz = 0) {
           const px = -r.tz, pz = r.tx, fim = Math.min(v.cruzA ? saturar((q - v.t0) / 16) : 1, v.cruzB ? saturar((v.t1 - q) / 16) : 1);
           const meio = v.ponte ? 0 : concerta(H, r.x, r.z, px * v.meia, pz * v.meia) * fim;
           const beira = v.ponte ? 0 : (temGuia(r.x - px * v.meia, r.z - pz * v.meia) ? 0 : 8) | (temGuia(r.x + px * v.meia, r.z + pz * v.meia) ? 0 : 16);
-          const agora = [], lom = e?.tipo === T.lomba ? perfilLomba(q - e.s, e.meio, e.alt) : 0, enterra = q < v.t0 || q > v.t1 ? 0.025 : 0;
+          const suja = (sujaA && q < v.t0 + 6) || (sujaB && q > v.t1 - 6) ? 128 : 0, agora = [], lom = e?.tipo === T.lomba ? perfilLomba(q - e.s, e.meio, e.alt) : 0, enterra = q < v.t0 || q > v.t1 ? 0.025 : 0;
           for (let i = 0; i < nl; i++) {
             const u = (i / (nl - 1) * 2 - 1) * v.meia, x = r.x + px * u, z = r.z + pz * u, bomba = Math.min((v.meia - Math.abs(u)) * 0.02, 0.07) * fim;
             const y = (v.ponte ? r.y : H.em(x, z)) + bomba + meio * (1 - (u / v.meia) ** 2) + lom * suave((v.meia - Math.abs(u)) / 0.35 + 0.15) - enterra;
             const n = v.ponte ? [0, 1, 0] : H.normal(x, z);
-            agora.push(vert(x, y, z, e ? q - e.s : q + v.desl, u, v.meia, v.cruzA ? q - v.t0 : 900, v.cruzB ? v.t1 - q : 900, e ? e.tipo : T.fita, piso, flags, trato | recuo | beira, n[0] - px * u * 0.004, n[1], n[2] - pz * u * 0.004));
+            agora.push(vert(x, y, z, e ? q - e.s : q + v.desl, u, v.meia, v.cruzA ? q - v.t0 : 900, v.cruzB ? v.t1 - q : 900, e ? e.tipo : T.fita, piso | suja, flags, trato | recuo | beira, n[0] - px * u * 0.004, n[1], n[2] - pz * u * 0.004));
           }
           if (ant) for (let i = 0; i < nl - 1; i++) m.quad(ant[i], ant[i + 1], agora[i + 1], agora[i]);
           ant = agora;
@@ -287,9 +304,10 @@ export function malhaVias(vs, det, cz, gs, H, chaoBaixo, todas = vs, oz = 0) {
     }
   }
   /** O ponto cai no asfalto do cruzamento da ponta da ponte? Só ali a mureta abre. */
-  function naBoca(x, z, y) {
-    if (!cz.ini) return true;
-    if (Math.abs(H.em(x, z) - y) > 1.2) return false;
+  function naBoca(x, z, y) { return !cz.ini || (Math.abs(H.em(x, z) - y) <= 1.2 && areaEm(x, z) >= 0); }
+  /** Piso do cruzamento que cobre esse ponto, -1 se não tem nenhum. */
+  function areaEm(x, z) {
+    if (!cz.ini) return -1;
     for (let k = 0; k < cz.tipo.length; k++) {
       if (cz.tipo[k] > 100) continue;
       let dentro = false;
@@ -297,9 +315,9 @@ export function malhaVias(vs, det, cz, gs, H, chaoBaixo, todas = vs, oz = 0) {
         const ax = cz.p[i * 2], az = cz.p[i * 2 + 1], bx = cz.p[j * 2], bz = cz.p[j * 2 + 1];
         if (az > z !== bz > z && x < ((bx - ax) * (z - az)) / (bz - az) + ax) dentro = !dentro;
       }
-      if (dentro) return true;
+      if (dentro) return cz.tipo[k];
     }
-    return false;
+    return -1;
   }
   /** Tem outra pista passando aqui, na msm altura? */
   function noCaminho(v, x, z, y) {
@@ -322,6 +340,18 @@ export function malhaVias(vs, det, cz, gs, H, chaoBaixo, todas = vs, oz = 0) {
     }
     return s;
   }
+  /** A rua que passa aqui é de chão? Beira dela é capim, brita é coisa de rodovia. */
+  function deTerra(x, z) {
+    let d = 6, piso = 0;
+    for (const o of todas) {
+      if (o.ponte) continue;
+      const s = projeta(o, x, z, o.meia + d);
+      if (s < 0) continue;
+      const q = perto(o, x, z) - o.meia;
+      if (q < d) { d = q; piso = o.piso; }
+    }
+    return piso > 3;
+  }
   function perto(o, x, z) {
     let d = 1e9;
     for (let j = 1; j < o.c.length; j++) {
@@ -343,11 +373,15 @@ export function malhaVias(vs, det, cz, gs, H, chaoBaixo, todas = vs, oz = 0) {
   for (let k = 0; k < cz.tipo.length; k++) {
     const p = limparAnel(cz.p.subarray(cz.ini[k] * 2, cz.ini[k + 1] * 2)), t = cz.tipo[k];
     if (p.length < 6) continue;
-    const s = colada(p), sobe = t === 101 ? GUIA - 0.035 : t === 102 ? GUIA - 0.004 : 0.005, tipo = t === 101 ? T.canteiro : t === 102 ? T.ilha : T.cruz;
+    let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+    if (t < 3) for (let i = 0; i < p.length; i += 2) { x0 = Math.min(x0, p[i]); x1 = Math.max(x1, p[i]); z0 = Math.min(z0, p[i + 1]); z1 = Math.max(z1, p[i + 1]); }
+    const sujo = t < 3 ? bocas.filter((b) => b.x > x0 - 3 && b.x < x1 + 3 && b.z > z0 - 3 && b.z < z1 + 3) : [];
+    const s = colada(p, sujo.length ? 2.4 : 9), sobe = t === 101 ? GUIA - 0.035 : t === 102 ? GUIA - 0.004 : 0.005, tipo = t === 101 ? T.canteiro : t === 102 ? T.ilha : T.cruz;
     const base = [], classe = t > 100 ? 4 : classeEm(p);
     for (let i = 0; i < s.p.length; i += 2) {
       const x = s.p[i], z = s.p[i + 1], n = H.normal(x, z);
-      base.push(vert(x, H.em(x, z) + sobe, z, z, 0, 8, 0, 0, tipo, t > 100 ? 1 : t, 0, classe, n[0], n[1], n[2]));
+      const [barro, areia] = sujo.length ? barroEm(x, z, sujo) : [0, false];
+      base.push(vert(x, H.em(x, z) + sobe, z, z, 0, 8, 0, barro * 8, tipo, t > 100 ? 1 : t, areia ? 1 : 0, classe, n[0], n[1], n[2]));
     }
     anda(() => { for (let i = 0; i < s.t.length; i += 3) m.tri(base[s.t[i]], base[s.t[i + 1]], base[s.t[i + 2]]); });
   }
@@ -356,7 +390,7 @@ export function malhaVias(vs, det, cz, gs, H, chaoBaixo, todas = vs, oz = 0) {
   for (let k = 0; k < gs.tipo.length; k++) {
     const jeito = gs.tipo[k], [P, W] = contorno(gs, k), n = W.length;
     let v = 0, ant = null;
-    const linha = [], fecha = Math.hypot(P[0] - P[n * 2 - 2], P[1] - P[n * 2 - 1]) < 0.05;
+    const mato = jeito ? 0 : deTerra(P[(n >> 1) * 2], P[(n >> 1) * 2 + 1]) ? 1 : 0, linha = [], fecha = Math.hypot(P[0] - P[n * 2 - 2], P[1] - P[n * 2 - 1]) < 0.05;
     for (let i = 0; i < n; i++) {
       const x = P[i * 2], z = P[i * 2 + 1], larg = W[i], pi = i ? i - 1 : fecha ? n - 2 : -1, ni = i < n - 1 ? i + 1 : fecha ? 1 : -1;
       let nx = 0, nz = 0, m1 = 1;
@@ -384,8 +418,8 @@ export function malhaVias(vs, det, cz, gs, H, chaoBaixo, todas = vs, oz = 0) {
         }
       } else {
         const cai = Math.min(1.5, larg * 1.3) * m1, x2 = x + nx * (l + cai), z2 = z + nz * (l + cai);
-        q = [vert(x - nx * 0.12, h - 0.012, z - nz * 0.12, v, -0.12, larg, 0, 0, T.acostamento, 4, 0, 4, no[0], no[1], no[2]), vert(x1, H.em(x1, z1) - 0.05, z1, v, larg, larg, 0, 0, T.acostamento, 4, 0, 4, no[0], no[1], no[2]),
-          vert(x2, chaoBaixo(x2, z2) - 0.07, z2, v, larg + 1.5, larg, 0, 0, T.acostamento, 4, 0, 4, no[0], no[1], no[2])];
+        q = [vert(x - nx * 0.12, h - 0.012, z - nz * 0.12, v, -0.12, larg, 0, 0, T.acostamento, 4, mato, 4, no[0], no[1], no[2]), vert(x1, H.em(x1, z1) - 0.05, z1, v, larg, larg, 0, 0, T.acostamento, 4, mato, 4, no[0], no[1], no[2]),
+          vert(x2, chaoBaixo(x2, z2) - 0.07, z2, v, larg + 1.5, larg, 0, 0, T.acostamento, 4, mato, 4, no[0], no[1], no[2])];
         if (ant) anda(() => { liga(ant, q, 0); liga(ant, q, 1); });
       }
       ant = q;
@@ -471,9 +505,10 @@ export function malhaVias(vs, det, cz, gs, H, chaoBaixo, todas = vs, oz = 0) {
     return c > 6 ? 4 : c;
   }
   /** Polígono com triângulo pequeno o bastante pra vestir a ladeira. Um tamanho só por polígono: cortar aresta por aresta não acaba nunca numa curva em S. */
-  function colada(p) {
+  function colada(p, teto = 9) {
     const tri = triangular(p);
     for (const lim of [9, 4.5, 2.4]) {
+      if (lim > teto) continue;
       const s = subdividir(p, tri, lim), q = s.p, t = s.t, aresta = (a, b) => torto(q[a * 2], q[a * 2 + 1], q[b * 2], q[b * 2 + 1]);
       let bom = lim < 3;
       if (!bom) { bom = true; for (let i = 0; bom && i < t.length; i += 3) bom = !(aresta(t[i], t[i + 1]) || aresta(t[i + 1], t[i + 2]) || aresta(t[i + 2], t[i])); }
