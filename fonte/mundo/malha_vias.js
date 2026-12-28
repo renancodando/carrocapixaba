@@ -1,8 +1,8 @@
 // Asfalto, cruzamento, calçada, meio-fio, acostamento, canteiro e ponte numa malha só por bloco.
 import { Montador, triangular, subdividir, porQuadra, limparAnel } from './montador.js';
 
-export const T = { fita: 0, cruz: 1, calcada: 2, guia: 3, acostamento: 4, canteiro: 5, ilha: 6, concreto: 7, faixa: 8, lomba: 9 };
-const GUIA = 0.15;
+export const T = { fita: 0, cruz: 1, calcada: 2, guia: 3, acostamento: 4, canteiro: 5, ilha: 6, concreto: 7, faixa: 8, lomba: 9, aco: 10, refletor: 11 };
+const GUIA = 0.15, VAO_POSTE = 4;
 
 /** Posição, direção e índice do segmento em qualquer metro da via. */
 export function emVia(v, s, r = {}) {
@@ -225,7 +225,7 @@ export function malhaVias(vs, det, cz, gs, H, chaoBaixo, todas = vs, oz = 0) {
       let ant = null, antS = 0;
       for (const q of s) {
         direcao(v, q, r);
-        const px = -r.tz * lado, pz = r.tx * lado, y = r.y, gx = r.x + px * (v.meia + 0.05), gz = r.z + pz * (v.meia + 0.05), abre = (v.cruzA && q < 16) || (v.cruzB && q > v.L - 16) || noCaminho(v, gx, gz, y);
+        const px = -r.tz * lado, pz = r.tx * lado, y = r.y, gx = r.x + px * (v.meia + 0.05), gz = r.z + pz * (v.meia + 0.05), abre = (v.cruzA && q < 16 && naBoca(gx, gz, y)) || (v.cruzB && q > v.L - 16 && naBoca(gx, gz, y)) || noCaminho(v, gx, gz, y);
         // perfil: topo interno, topo externo, base externa da mureta, quina da laje, barriga
         const topo = abre ? 0.04 : 0.86, e = v.meia, perf = [[e, 0.02, -lado, 0], [e + 0.02, topo, 0, 1], [e + 0.11, topo, 0, 1], [e + 0.11, -0.35, lado, 0], [e * 0.72, -fundo(y, r.z), 0, -1], [0, -fundo(y, r.z), 0, -1]];
         const agora = perf.map(([o, h, nn, ny]) => vert(r.x + px * o, y + h, r.z + pz * o, q, o, v.meia, 0, 0, T.concreto, 1, flags, v.classe, Math.abs(nn) * px * (o === e ? -1 : 1), ny, Math.abs(nn) * pz * (o === e ? -1 : 1)));
@@ -284,6 +284,21 @@ export function malhaVias(vs, det, cz, gs, H, chaoBaixo, todas = vs, oz = 0) {
       ant = a;
     }
   }
+  /** O ponto cai no asfalto do cruzamento da ponta da ponte? Só ali a mureta abre. */
+  function naBoca(x, z, y) {
+    if (!cz.ini) return true;
+    if (Math.abs(H.em(x, z) - y) > 1.2) return false;
+    for (let k = 0; k < cz.tipo.length; k++) {
+      if (cz.tipo[k] > 100) continue;
+      let dentro = false;
+      for (let a = cz.ini[k], f = cz.ini[k + 1], i = a, j = f - 1; i < f; j = i++) {
+        const ax = cz.p[i * 2], az = cz.p[i * 2 + 1], bx = cz.p[j * 2], bz = cz.p[j * 2 + 1];
+        if (az > z !== bz > z && x < ((bx - ax) * (z - az)) / (bz - az) + ax) dentro = !dentro;
+      }
+      if (dentro) return true;
+    }
+    return false;
+  }
   /** Tem outra pista passando aqui, na msm altura? */
   function noCaminho(v, x, z, y) {
     const r = {};
@@ -339,7 +354,7 @@ export function malhaVias(vs, det, cz, gs, H, chaoBaixo, todas = vs, oz = 0) {
   for (let k = 0; k < gs.tipo.length; k++) {
     const jeito = gs.tipo[k], [P, W] = contorno(gs, k), n = W.length;
     let v = 0, ant = null;
-    const fecha = Math.hypot(P[0] - P[n * 2 - 2], P[1] - P[n * 2 - 1]) < 0.05;
+    const linha = [], fecha = Math.hypot(P[0] - P[n * 2 - 2], P[1] - P[n * 2 - 1]) < 0.05;
     for (let i = 0; i < n; i++) {
       const x = P[i * 2], z = P[i * 2 + 1], larg = W[i], pi = i ? i - 1 : fecha ? n - 2 : -1, ni = i < n - 1 ? i + 1 : fecha ? 1 : -1;
       let nx = 0, nz = 0, m1 = 1;
@@ -348,6 +363,7 @@ export function malhaVias(vs, det, cz, gs, H, chaoBaixo, todas = vs, oz = 0) {
       if (e && f) { nx = e[0] + f[0]; nz = e[1] + f[1]; const l = Math.hypot(nx, nz) || 1; nx /= l; nz /= l; m1 = Math.min(1 / Math.max(nx * e[0] + nz * e[1], 0.35), 1.8); } else { const q = e ?? f; nx = q[0]; nz = q[1]; }
       if (i && e) v += e[2];
       const h = H.em(x, z), no = H.normal(x, z), l = larg * m1, x1 = x + nx * l, z1 = z + nz * l, w = Math.min(0.14, l);
+      if (jeito < 2) linha.push(x, z, larg);
       let q;
       const guia = jeito && [vert(x, h - 0.05, z, v, 0, larg, 0, 0, T.guia, 1, 16, 4, -nx, 0.12, -nz), vert(x, h + GUIA - 0.012, z, v, 0.13, larg, 0, 0, T.guia, 1, 16, 4, -nx * 0.7, 0.7, -nz * 0.7),
         vert(x + nx * 0.02, h + GUIA, z + nz * 0.02, v, 0.15, larg, 0, 0, T.guia, 1, 16, 4, no[0], no[1], no[2]), vert(x + nx * w, h + GUIA, z + nz * w, v, 0.29, larg, 0, 0, T.guia, 1, 16, 4, no[0], no[1], no[2])];
@@ -372,6 +388,76 @@ export function malhaVias(vs, det, cz, gs, H, chaoBaixo, todas = vs, oz = 0) {
       }
       ant = q;
     }
+    if (linha.length > 9) defensa(linha, jeito);
+  }
+
+  /**
+   * Beira de aterro: viga ondulada em poste na estrada, guarda-corpo de tubo na calçada. A ponta solta mergulha no chão,
+   * que é como o DER termina quase todas. `q`: x, z e largura da beirada, com o barranco na direita de quem anda nela.
+   */
+  function defensa(q, calcada) {
+    const c = [0];
+    for (let i = 3; i < q.length; i += 3) c.push(c.at(-1) + Math.hypot(q[i] - q[i - 3], q[i + 1] - q[i - 2]));
+    const L = c.at(-1), n = Math.round(L / VAO_POSTE);
+    if (n < 3) return;
+    const P = [];
+    for (let i = 0, k = 0; i <= n; i++) {
+      const s = (L * i) / n;
+      while (k < c.length - 2 && c[k + 1] < s) k++;
+      const f = (s - c[k]) / (c[k + 1] - c[k] || 1), o = k * 3, em = (e) => q[o + e] + (q[o + 3 + e] - q[o + e]) * f;
+      P.push({ s, x: em(0), z: em(1), larg: em(2) });
+    }
+    P.forEach((p, i) => {
+      const a = P[Math.max(i - 1, 0)], b = P[Math.min(i + 1, n)], l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+      p.nx = -(b.z - a.z) / l; p.nz = (b.x - a.x) / l;
+      const la = (d) => H.em(p.x + p.nx * d, p.z + p.nz * d), h = la(0);
+      // fica na crista: acostamento que já virou barranco não segura poste
+      p.o = calcada ? p.larg - 0.1 : 0.35;
+      while (!calcada && p.o < p.larg + 0.3 && h - la(p.o + 0.25) < 0.22) p.o += 0.25;
+      p.cai = calcada ? h - la(p.larg + 2.5) > 1.5 : h - Math.min(la(p.o + 2.5), la(p.o + 5)) > 1.8;
+    });
+    const vale = P.map((_, i) => P.slice(Math.max(i - 2, 0), i + 3).some((p) => p.cai)), recuo = P.map((p, i) => ((P[i - 1] ?? p).o + p.o * 2 + (P[i + 1] ?? p).o) / 4);
+    P.forEach((p, i) => { p.x += p.nx * recuo[i]; p.z += p.nz * recuo[i]; p.y = H.em(p.x, p.z) + (calcada ? GUIA : -0.03); });
+    for (let i = 0; i <= n; i++) {
+      if (!vale[i]) continue;
+      let j = i;
+      while (j < n && vale[j + 1]) j++;
+      if (j - i > 2) viga(P.slice(i, j + 1), calcada);
+      i = j + 1;
+    }
+  }
+  function viga(P, tubo) {
+    const n = P.length - 1, preso = (p) => p.x < 0.5 || p.z < 0.5 || p.x > 1023.5 || p.z > 1023.5 || todas.some((o) => o.ponte && [0, o.c.length - 1].some((k) => Math.hypot(o.p[k * 2] - p.x, o.p[k * 2 + 1] - p.z) < o.meia + 4));
+    const solta = tubo ? [false, false] : [!preso(P[0]), !preso(P[n])], perfil = tubo ? [[1.02, 0.03, 1.08, 0.03], [0.55, 0.02, 0.6, 0.02]] : [[0.75, 0, 0.6725, -0.083], [0.6725, -0.083, 0.595, 0], [0.595, 0, 0.5175, -0.083], [0.5175, -0.083, 0.44, 0]];
+    const mergulha = (i) => { const d = Math.min(solta[0] ? i : 9, solta[1] ? n - i : 9); return d > 1 ? 0 : d ? 0.34 : 0.86; };
+    const aco = (x, y, z, v, u, jeito, nx, ny, nz) => vert(x, y, z, v, u, 1, 0, 0, T.aco, jeito, 0, 4, nx, ny, nz);
+    for (let i = 0; i < n; i++) {
+      const a = P[i], b = P[i + 1], ya = a.y - mergulha(i), yb = b.y - mergulha(i + 1);
+      perfil.forEach(([h0, d0, h1, d1], k) => {
+        const [t0, t1] = tubo ? [h1, h0] : [h0, h1], [e0, e1] = tubo ? [d1, d0] : [d0, d1], u0 = tubo ? 0 : k / 4, u1 = tubo ? 1 : (k + 1) / 4;
+        const f = [[a, ya, t0, e0, u0], [a, ya, t1, e1, u1], [b, yb, t1, e1, u1], [b, yb, t0, e0, u0]].map(([p, y, h, d, u]) => aco(p.x + p.nx * d, y + h, p.z + p.nz * d, p.s, u, tubo ? 2 : 1, -p.nx, 0, -p.nz));
+        m.quad(f[0], f[3], f[2], f[1]);
+      });
+      const [t, r] = tubo ? [1.08, 1.02] : [0.75, 0.44], costas = [[a, ya, t], [a, ya, r], [b, yb, r], [b, yb, t]].map(([p, y, h]) => aco(p.x + p.nx * 0.035, y + h, p.z + p.nz * 0.035, p.s, 0.5, 0, p.nx, 0, p.nz));
+      m.quad(costas[0], costas[1], costas[2], costas[3]);
+      if (mergulha(i) < 0.5 && mergulha(i + 1) < 0.5) muros.push(a.x, a.z, b.x, b.z, Math.min(a.y, b.y) - 0.3, Math.max(a.y, b.y) + (tubo ? 1.1 : 0.82));
+    }
+    P.forEach((p, i) => {
+      if (mergulha(i) > 0.5) return;
+      const tx = p.nz, tz = -p.nx, alto = p.y - mergulha(i) + (tubo ? 1.05 : 0.7), la = tubo ? 0.03 : 0.055, fu = tubo ? [-0.02, 0.05] : [0.04, 0.19];
+      const quina = [[-la, fu[0]], [la, fu[0]], [la, fu[1]], [-la, fu[1]]].map(([t, d]) => [p.x + tx * t + p.nx * d, p.z + tz * t + p.nz * d]);
+      for (let k = 0; k < 4; k++) {
+        const a = quina[k], b = quina[(k + 1) % 4], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = (b[1] - a[1]) / l, nz = -(b[0] - a[0]) / l;
+        const f = [[a, p.y - 0.5], [b, p.y - 0.5], [b, alto], [a, alto]].map(([e, y]) => aco(e[0], y, e[1], p.s, 0.5, 0, nx, 0, nz));
+        m.quad(f[0], f[3], f[2], f[1]);
+      }
+      // olho de gato em pé na viga: de noite é ele que conta que a estrada faz curva
+      if (tubo || i % 3 !== 1 || mergulha(i)) return;
+      for (const l of [-1, 1]) {
+        const f = [[-0.05, 0.75], [0.05, 0.75], [0.05, 0.87], [-0.05, 0.87]].map(([d, h]) => vert(p.x + p.nx * (d - 0.03) + tx * l * 0.004, p.y + h, p.z + p.nz * (d - 0.03) + tz * l * 0.004, p.s, 0, 1, 0, 0, T.refletor, l > 0 ? 1 : 0, 0, 4, tx * l, 0, tz * l));
+        if (l > 0) m.quad(f[0], f[1], f[2], f[3]); else m.quad(f[0], f[3], f[2], f[1]);
+      }
+    });
   }
 
   /** Cruzamento é da rua mais importante que passa nele: a massa e o tom vêm dela. */
@@ -404,9 +490,9 @@ export function malhaVias(vs, det, cz, gs, H, chaoBaixo, todas = vs, oz = 0) {
     for (let i = a + 1; i < b; i++) vai(gs.p[i * 2 - 2], gs.p[i * 2 - 1], gs.larg[i - 1] / 20, gs.p[i * 2], gs.p[i * 2 + 1], gs.larg[i] / 20);
     return [P, W];
   }
-  const malha = m.fechar(), f32 = new Float32Array(malha.v), u8 = new Uint8Array(malha.v), CORTE = [0, 0, 1, 2, 1, 1, 1, 0, 0, 0];
+  const malha = m.fechar(), f32 = new Float32Array(malha.v), u8 = new Uint8Array(malha.v), CORTE = [0, 0, 1, 2, 1, 1, 1, 0, 0, 0, 3, 3];
   const cru = malha.i;
-  Object.assign(malha, porQuadra(cru, (k, p) => { p[0] = f32[k * 8]; p[1] = f32[k * 8 + 2]; }, (t) => CORTE[u8[cru[t * 3] * 32 + 24]], 3));
+  Object.assign(malha, porQuadra(cru, (k, p) => { p[0] = f32[k * 8]; p[1] = f32[k * 8 + 2]; }, (t) => CORTE[u8[cru[t * 3] * 32 + 24]], 4));
   return { malha, cru, col: Uint32Array.from(col), muros: Float32Array.from(muros), pilares: Float32Array.from(pilares) };
 }
 // RNCWEB

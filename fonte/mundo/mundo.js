@@ -118,6 +118,7 @@ export class Mundo {
     if (r.casa.i.length) b.casa = yield* malhaAosPoucos([{ dados: r.casa.v, passo: 24, campos: [[0, 4, gl.SHORT, 0], [1, 4, gl.BYTE, 8], [2, 2, gl.SHORT, 12], [3, 4, gl.UNSIGNED_BYTE, 16], [4, 1, gl.UNSIGNED_SHORT, 20], [5, 2, gl.UNSIGNED_BYTE, 22]] }], r.casa.i);
     b.fc = r.casa.faixas;
     b.ponte = r.rede.vias.some((v) => v.ponte);
+    b.defensa = r.via.i.length > 0 && r.via.faixas[48] < r.via.faixas[64];
     for (const v of r.rede.vias) v.bloco = b;
     this.blocos.set(k, b);
     this.pedidos.delete(k);
@@ -223,11 +224,14 @@ export class Mundo {
     for (const b of this.blocos.values()) if (this.distancia(b, p) < raio * 2) { const m = this.quadras(b, p, planos); if (m) lista.push({ b, m }); }
     const s = this.p.predios_s.usar();
     for (const { b, m } of lista) if (b.casa) { s.v3('uBloco', b.ox - p[0], -p[1], b.oz - p[2]); this.pedacos(b.casa, b.fc, c === 2 ? [m, m] : [m, m, m]); }
-    if (c > 0) {
+    const pontes = lista.filter(({ b }) => (c > 0 && b.ponte) || (c < 2 && b.defensa));
+    if (pontes.length) {
       const v = this.p.vias_s.usar();
       gl.disable(gl.CULL_FACE);
-      for (const { b, m } of lista) if (b.ponte) { v.v3('uBloco', b.ox - p[0], -p[1] - 0.05, b.oz - p[2]); this.pedacos(b.via, b.fv, [m]); }
+      for (const { b, m } of pontes) { v.v3('uBloco', b.ox - p[0], -p[1] - 0.05, b.oz - p[2]); this.pedacos(b.via, b.fv, [c > 0 && b.ponte ? m : 0, 0, 0, c < 2 ? m : 0]); }
       gl.enable(gl.CULL_FACE);
+    }
+    if (c > 0) {
       const t = this.p.terreno_s.usar();
       for (const { b } of lista) { if (b.max - b.min < 18 && c < 2) continue; t.v3('uBloco', b.ox - p[0], -p[1] - 0.4, b.oz - p[2]); const [o, n] = b.nivelT[c]; desenhar(b.terreno, o, n); }
     }
@@ -238,7 +242,7 @@ export class Mundo {
     const p = cam.pos, k = this.nivel.longe;
     this.amarrar();
     const v = this.p.vias.usar().tex('tPlacas', this.mat.placas);
-    for (const { b, m } of this.vis) if (b.via) { v.v3('uBloco', b.ox - p[0], -p[1], b.oz - p[2]); this.pedacos(b.via, b.fv, [b.ponte ? m : this.ate(b, m, p, 1700 * k), this.ate(b, m, p, 620 * k), this.ate(b, m, p, 170 * k)]); }
+    for (const { b, m } of this.vis) if (b.via) { v.v3('uBloco', b.ox - p[0], -p[1], b.oz - p[2]); this.pedacos(b.via, b.fv, [b.ponte ? m : this.ate(b, m, p, 1700 * k), this.ate(b, m, p, 620 * k), this.ate(b, m, p, 170 * k), this.ate(b, m, p, 480 * k)]); }
     const c = this.p.predios.usar().tex('tFachada', this.mat.fachada).tex('tFachadaN', this.mat.fachadaN).tex('tPlacas', this.mat.placas).v4('uJanela', this.janela[0], this.janela[1], this.janela[2], this.detalhe);
     for (const { b, m } of this.vis) if (b.casa) { c.v3('uBloco', b.ox - p[0], -p[1], b.oz - p[2]); this.pedacos(b.casa, b.fc, [m, this.ate(b, m, p, 1700 * k), this.ate(b, m, p, 300 * k)]); }
     const t = this.p.terreno.usar();

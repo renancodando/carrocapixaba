@@ -25,6 +25,7 @@ void main() {
 void main() {}
 #else
 #incluir mundo
+#incluir relva
 uniform sampler2D tPlacas;
 in vec3 vP;
 in vec3 vN;
@@ -67,6 +68,7 @@ void main() {
   float v = vF.x, u = vF.y, meia = vF.z, dist = length(vP), perto = smoothstep(150., 35., dist);
   vec2 xz = vP.xz + uAtlas.xy, uv = xz * uAtlas.z, fw = vec2(fwidth(v), fwidth(u));
   vec4 macro = texture(tCor, uv);
+  vec3 foto = macro.rgb;
   macro.rgb = mix(macro.rgb, dot(macro.rgb, vec3(.3, .55, .15)) * vec3(1.05, 1.08, .55), .5);
   vec3 n = normalize(vN);
   vec2 pele = textureLod(tLuz, uv, 0.).rg;
@@ -76,12 +78,14 @@ void main() {
   m.n = n; m.oc = mix(macro.a, 1., .15); m.f0 = .04; m.rug = .8; m.espelha = 0.;
   float baixo = .5, poros = .85, plano = 1.;
   // parede da calçada: textura em pé, senão vira aquele risco esticado horroroso
-  bool lateral = abs(normalize(cross(dFdx(vP), dFdy(vP))).y) < .45;
+  float deitado = abs(normalize(cross(dFdx(vP), dFdy(vP))).y);
+  bool lateral = deitado < .45;
   vec2 deita = lateral ? vec2(v, vP.y + uAltCam) : xz;
   bool rola = t == 0 || t == 1 || t == 8 || t == 9;
   // beirada sem meio-fio é emenda de asfalto com asfalto: nada de sarjeta, areia ou barro ali
   float guia = (vT.w & (u > 0. ? 16 : 8)) != 0 ? 0. : 1.;
   float areia = 0., poste = pele.r * 1.7;
+  vec3 volta = vec3(0);
   if (rola && piso < 1) {
     // asfalto: massa nova, massa velha, remendo, trilha de pneu, piche na trinca e óleo no meio da faixa
     float velho = smoothstep(.3, .7, ruidoV(xz * .021) + (classe < 2 ? -.2 : .12)), bl = smoothstep(.42, .58, ruidoV(xz * .35));
@@ -254,10 +258,14 @@ void main() {
     areia = pele.g * .8 * smoothstep(.3, .05, u);
     plano = .7;
   } else if (t == 4) {
-    vec4 d = detalhe(xz * .25, 4.);
-    float g = smoothstep(.15, .9, u / max(meia, .5) + (ruidoV(xz * .9) - .5) * .7);
-    m.cor = mix(vec3(.2, .165, .125) * d.x, macro.rgb * .62 * mix(1., detalhe(xz * .5, 6.).x, perto), g);
-    m.n = torce(n, d.zw * .8 * perto);
+    // cascalho e barro perto do asfalto, capim dali pra fora. no barranco é tudo mato, e a textura fica em pé junto com ele
+    int k = int(textureLod(tPiso, uv, 0.).r * 255. + .5);
+    vec2 w = deitado < .7 ? vec2(v, vP.y + uAltCam) : xz;
+    vec4 d = detalhe(w * .25, 4.), f = detalhe(w * .5, 6.);
+    float g = max(smoothstep(.15, .9, u / max(meia, .5) + (ruidoV(xz * .9) - .5) * .7), smoothstep(.94, .84, deitado));
+    m.cor = mix(vec3(.2, .165, .125) * d.x, relva(foto, xz, k < 2 || k == 6 || k == 7 || k == 10 ? 8 : k) * .9 * mix(1., f.x, perto), g);
+    m.n = torce(n, mix(d.zw, f.zw, g) * .8 * perto);
+    areia = pele.g * .8 * g;
     m.rug = .93;
     baixo = d.y;
   } else if (t == 5) {
@@ -271,6 +279,23 @@ void main() {
     m.rug = .95;
     baixo = d.y;
     plano = .3;
+  } else if (t == 10) {
+    // aço galvanizado na maresia: zinco fosco em floco, ferrugem que escorre do parafuso e da emenda
+    float vao = floor(v / 4.), h = acaso1(vao * 1.7 + floor(uv.x * 32.) + floor(uv.y * 32.) * 5.), junto = abs(v - (vao + step(2., v - vao * 4.)) * 4.);
+    if (piso == 1) n = normalize(n + vec3(0, 1.5 * sin(u * 12.566), 0));
+    else if (piso == 2) n = normalize(n + vec3(0, 1.8 * (.5 - u), 0));
+    float floco = ruidoV(vec2(v * 9., (vP.y + uAltCam) * 26.)), escorre = ruidoV(vec2(v * 5., (vP.y + uAltCam) * .8 + h * 9.)), fer = smoothstep(.52, .8, escorre * .6 + h * .38 + .3 * smoothstep(.5, .05, junto) + (piso == 1 ? .1 * smoothstep(.6, 1., u) : .06)) * (.35 + .65 * pele.g + .3 * h);
+    m.cor = mix(vec3(.215, .222, .23) * (.78 + .3 * floco) * (.85 + .25 * h), vec3(.13, .062, .03) * (.6 + .8 * floco), min(fer * .85, .85));
+    m.f0 = mix(.34, .05, fer);
+    m.rug = mix(.42 + .12 * floco, .9, fer);
+    m.n = n;
+    m.cor *= 1. - .5 * smoothstep(.035, .012, abs(junto - .16)) * perto;
+    plano = 0.;
+  } else if (t == 11) {
+    m.cor = piso == 1 ? vec3(.7, .5, .04) : vec3(.72);
+    m.rug = .35;
+    volta = m.cor * farol(vP, -normalize(vP), vec3(9.));
+    plano = 0.;
   } else {
     vec4 d = detalhe(deita * .25, 13.);
     m.cor = vec3(.26, .25, .235) * mix(1., d.x, .8 * perto + .2) * (.75 + .4 * ruidoV(vec2(v * .4, u * 1.3)));
@@ -288,7 +313,7 @@ void main() {
   }
   molhar(m, xz, poros, baixo, plano * smoothstep(.75, .95, n.y + (plano < 1. ? .3 : 0.)));
   float sol = sombraMapa(vP, n) * sombraNuvem(vP);
-  vec3 c = acender(m, vP, sol, poste) + claraoPoste(m, poste);
+  vec3 c = acender(m, vP, sol, poste) + claraoPoste(m, poste) + volta;
   // pingo batendo na poça dura 5 quadros; o TAA de 18 apagava tudo
   cor = vec4(neblina(c, vP), .24 * min(uChuva * 2., 1.) * m.espelha * smoothstep(40., 15., dist));
 }
