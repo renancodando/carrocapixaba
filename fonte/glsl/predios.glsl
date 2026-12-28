@@ -230,6 +230,28 @@ void main() {
         m.rug = mix(.5, .92, fer);
       }
     }
+    if (perto > 0. && k == 0 && !tijolo) {
+      vec2 aa = fwidth(vUV) + .003;
+      // rufo de chapa fechando a platibanda
+      if (t < 3 && t != 0) parede = mix(parede, vec3(.3, .305, .3), smoothstep(aa.y, -aa.y, vD.w + (t == 1 ? 1.1 : .7) - vUV.y - .09) * .8 * perto);
+      if (t == 11 && vT.y == 1) {
+        // casa de máquinas: porta de ferro, veneziana pro motor respirar, escada marinheiro e a emenda da caixa d'água que mora em cima
+        float lado = floor((atan(n.x, n.z) + 3.3) * .6366), meio = abs(vUV.x - larg * .5);
+        parede *= 1. - .5 * perto * smoothstep(aa.y + .02, 0., abs(vUV.y - 2.55));
+        if (lado < 1.) {
+          vec2 w = abs(vUV - vec2(larg * .3, 1.06)) - vec2(.42, 1.04);
+          float d = max(w.x, w.y);
+          parede = mix(parede, mix(vec3(.16, .17, .165), vec3(.075), smoothstep(-.05, -.03, d)) * (.8 + .4 * ruidoV(vUV * 5.)), smoothstep(aa.x, -aa.x, d) * perto);
+        } else if (lado < 2.) {
+          float x = abs(vUV.x - larg + .7), trilho = smoothstep(aa.x, 0., abs(x - .2) - .02), degrau = smoothstep(aa.y, 0., abs(fract(vUV.y / .3) - .5) * .3 - .012) * step(x, .2);
+          parede = mix(parede, vec3(.14, .1, .08), max(trilho, degrau) * step(.4, vUV.y) * .85 * perto);
+        } else {
+          vec2 w = vec2(meio, abs(vUV.y - 1.7)) - vec2(min(larg * .3, 1.1), .42);
+          float d = max(w.x, w.y), ripa = fract(vUV.y / .105);
+          parede = mix(parede, mix(vec3(.3, .3, .29), vec3(.03), smoothstep(.45, .75, ripa)) * step(d, -.05) + vec3(.34, .335, .32) * step(-.05, d), smoothstep(aa.x, -aa.x, d) * perto);
+        }
+      }
+    }
     vec3 e = mix(a.rgb, a.rgb * parede, a.a);
     // faixa de cor na sacada dos prédios altos, moda que nunca passa
     vidro = b.a;

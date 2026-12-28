@@ -17,7 +17,7 @@ const TORRES = [[240, 239, 234], [240, 239, 234], [232, 227, 216], [232, 227, 21
 export const olheiro = { predio: null };
 
 export function malhaPredios(b, pr, gs, H, rua, vs = [], solo = (x, z) => H.em(x, z)) {
-  const m = new Montador(24, 9000), paredes = [], grupos = [[], [], []], tanques = [], miudos = [];
+  const m = new Montador(24, 9000), paredes = [], grupos = [[], [], []], tanques = [], mastros = [], miudos = [];
   const poe = (tipo, x, y, z, nx, nz, larg, prof, c, sem) => miudos.push(x, y, z, Math.atan2(nx, nz), larg, prof, tipo, c[0] * 65536 + c[1] * 256 + c[2], sem);
   const ocup = new Uint8Array(512 * 512), topo = new Float32Array(256 * 256);
   const vert = (x, y, z, sem, nx, ny, nz, t, u, v, cor, and, larg, alt, ex) => {
@@ -50,9 +50,9 @@ export function malhaPredios(b, pr, gs, H, rua, vs = [], solo = (x, z) => H.em(x
     const k = pts.map((p) => vert(p[0], p[1], p[2], s, nx, ny, nz, t, (p[0] - a[0]) * eixo[0] + (p[2] - a[2]) * eixo[1], ((p[0] - a[0]) * -eixo[1] + (p[2] - a[2]) * eixo[0]) / Math.max(ny, 0.3), cor, 0, 0, 0, ex));
     for (let i = 2; i < k.length; i++) m.tri(k[0], k[i - 1], k[i]);
   };
-  const caixote = (cx, cz, ax, az, a, l, y0, y1, s, t, cor, tampa = P.laje) => {
+  const caixote = (cx, cz, ax, az, a, l, y0, y1, s, t, cor, tampa = P.laje, ex = 0) => {
     const c = [[-a, -l], [-a, l], [a, l], [a, -l]].map(([p, q]) => [cx + ax * p - az * q, cz + az * p + ax * q]);
-    for (let i = 0; i < 4; i++) parede(c[i][0], c[i][1], c[(i + 1) % 4][0], c[(i + 1) % 4][1], y0, y1, y0, s, t, cor, 1, y1 - y0, 0);
+    for (let i = 0; i < 4; i++) parede(c[i][0], c[i][1], c[(i + 1) % 4][0], c[(i + 1) % 4][1], y0, y1, y0, s, t, cor, 1, y1 - y0, ex);
     plano([...c].map((p) => [p[0], y1, p[1]]), s, tampa, cor, 0, [ax, az]);
   };
 
@@ -159,7 +159,12 @@ export function malhaPredios(b, pr, gs, H, rua, vs = [], solo = (x, z) => H.em(x
       for (let k = 0; k < tri.length; k += 3) m.tri(ks[tri[k]], ks[tri[k + 1]], ks[tri[k + 2]]);
       if (t === 1 && obb.l > 4) {
         const c = miolo(xs, zs, obb, Math.min(obb.a * 0.38, 5), Math.min(obb.l * 0.42, 3.6), 0.6), y = alto + 3.2 + rnd() * 2.6;
-        if (c) caixote(c.x, c.z, obb.ax, obb.az, c.a, c.l, alto, y, s, P.reboco, cor);
+        if (c) {
+          // casa de máquinas com laje de pingadeira por cima e o para-raios espetado. sem isso era um dado em cima do prédio
+          caixote(c.x, c.z, obb.ax, obb.az, c.a, c.l, alto, y, s, P.reboco, cor, P.laje, 1);
+          caixote(c.x, c.z, obb.ax, obb.az, c.a + 0.2, c.l + 0.2, y, y + 0.19, s, P.reboco, cor.map((q) => q * 0.86));
+          mastros.push([c.x + obb.ax * c.a * 0.5, y + 0.19, c.z + obb.az * c.a * 0.5, 2.6 + ((s * 0.7548) % 1) * 2.6]);
+        }
       } else if (t === 0 && area > 34 && rnd() < 0.62) {
         const x = obb.cx + obb.ax * obb.a * (rnd() - 0.5), z = obb.cz + obb.az * obb.a * (rnd() - 0.5), r = rnd(), c = folgaNaLaje(xs, zs, x, z) > 1 ? { x, z } : miolo(xs, zs, obb, 0.8, 0.8, 0.2);
         if (c) tanques.push([c.x, alto, c.z, r]);
@@ -170,6 +175,7 @@ export function malhaPredios(b, pr, gs, H, rua, vs = [], solo = (x, z) => H.em(x
   }
 
   const iniC = m.idx.length;
+  for (const [x, y, z, alt] of mastros) { caixote(x, z, 1, 0, 0.05, 0.05, y, y + alt, 0, P.reboco, [120, 122, 122]); caixote(x, z, 0.707, 0.707, 0.3, 0.05, y + alt - 0.6, y + alt - 0.52, 0, P.reboco, [120, 122, 122]); }
   for (const [x, y, z, r] of tanques) {
     const R = 0.55 + r * 0.25, cor = r < 0.75 ? [28, 84, 160] : [186, 190, 188], s = 0, k = 9, pe = 0.35 + r * 0.6;
     for (let i = 0; i < k; i++) {
