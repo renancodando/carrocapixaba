@@ -7,9 +7,9 @@ layout(location = 3) in float aZ;
 layout(location = 1) in vec4 aQual;   // escala, espécie, giro, tom
 uniform vec3 uBloco;
 uniform vec4 uLimite;
-uniform vec2 uTam[6];
-uniform vec4 uMiolos[6];
-uniform vec2 uCopas[6];
+uniform vec2 uTam[10];
+uniform vec4 uMiolos[10];
+uniform vec2 uCopas[10];
 out vec3 vP;
 out vec3 vPe;
 out vec2 vUV;
@@ -20,7 +20,7 @@ void main() {
   vec3 pe = vec3(aX / 60., aY * .0625, aZ / 60.) + uBloco;
   int e = int(aQual.y + .5);
   float esc = aQual.x / 100., d = length(pe.xz), giro = aQual.z / 255. * 6.2831853;
-  vec2 q = vec2(gl_VertexID & 1, gl_VertexID >> 1), tam = uTam[e] * esc;
+  vec2 q = vec2(gl_VertexID & 1, gl_VertexID >> 1), porte = vec2(1. + .15 * sin(aQual.w / 255. * 41.), 1. + .13 * sin(aQual.w / 255. * 73. + 1.)), tam = uTam[e] * porte * esc;
 #ifdef PASSE_SOMBRA
   vec2 f = normalize(uSol.xz + 1e-4);
   bool some = d < uLimite.x - uLimite.y || d > uLimite.z;
@@ -35,10 +35,10 @@ void main() {
   vPe = pe;
   vUV = q;
   float cg = cos(giro), sg = sin(giro);
-  vMiolo = uMiolos[e].xyz * esc;
+  vMiolo = uMiolos[e].xyz * porte.xyx * esc;
   vMiolo.xz = mat2(cg, -sg, sg, cg) * vMiolo.xz;
   vMiolo += pe;
-  vCopa = vec3(uCopas[e] * esc, uMiolos[e].w / esc);
+  vCopa = vec3(uCopas[e] * porte * esc, uMiolos[e].w / esc);
   // qual das 8 vistas: a árvore girada de "giro" vista por um olho no azimute f
   float az = atan(f.x, f.y) - giro, k = az / 6.2831853 * 8.;
 #ifndef PASSE_SOMBRA
@@ -63,15 +63,16 @@ void main() { if (texture(tCartaz, celula()).a < .4) discard; }
 #incluir folhagem
 uniform sampler2DArray tCartazN;
 uniform vec4 uLimite;
-uniform vec4 uTintas[6];
-uniform vec4 uFlores[6];
+uniform vec4 uTintas[10];
+uniform vec4 uFlores[10];
 out vec4 cor;
 void main() {
   vec3 q = celula();
   vec4 t = texture(tCartaz, q, -.6), nt = texture(tCartazN, q, -.6);
   float g = grao(gl_FragCoord.xy + 5.588 * mod(uQuadroN, 8.)), d = length(vPe.xz);
   if (t.a < mix(.4, .12 + .7 * g, .7)) discard;
-  if (smoothstep(uLimite.x - uLimite.y, uLimite.x, d) < fract(g + .5)) discard;
+  // msm sorteio da malha de perto, só que ao contrário: onde uma some a outra entra. solto, a árvore ficava fantasma no meio da troca
+  if (1. - smoothstep(uLimite.x - uLimite.y, uLimite.x, d) >= grao(gl_FragCoord.xy + 5.588 * mod(uQuadroN, 8.) + 3.)) discard;
   int e = int(vQ.x + .5);
   vec3 c = t.rgb * t.rgb / max(t.a * t.a, .2), banho = nt.xyz / max(t.a, .2) * 2. - 1., olha = normalize(vP);
   float ao = nt.w / max(t.a, .3), cg = cos(vQ.z), sg = sin(vQ.z);

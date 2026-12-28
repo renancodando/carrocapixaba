@@ -107,7 +107,7 @@ export default class Marcos {
     this.vez = (this.vez ?? 0) + 1;
     this.perto = this.itens.filter((i) => Math.hypot(i.x - p[0], i.z - p[2]) < i.max + PASSO * 2);
     this.perto.forEach((i, k) => { i.id = k; });
-    this.mundo.estacas = this.perto.filter((i) => BATE[i.t] && Math.hypot(i.x - p[0], i.z - p[2]) < 700).map((i) => [i.x, i.z, BATE[i.t] * i.e[0]]);
+    this.mundo.estacas = this.perto.filter((i) => (BATE[i.t] || (i.t === 'bote' && i.y > 0.4)) && Math.hypot(i.x - p[0], i.z - p[2]) < 700).map((i) => [i.x, i.z, (BATE[i.t] ?? 1) * i.e[0]]);
     const l = [];
     this.pisca = [];
     this.fumo = [];

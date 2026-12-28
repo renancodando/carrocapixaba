@@ -11,7 +11,7 @@ import { jeitoDaRua, buracosDe } from './buraco.js';
 const lazer = (b, nome, f) => (b[nome] ??= f(b)); // calcula na primeira vez que alguém pede
 
 export const LIMITE = 0.1;
-const REBAIXO = 0.24, NADA = { tipo: [] };
+const REBAIXO = 0.24, NADA = { tipo: [] }, ALTO = [0, 0, 0, 1, 1, 0, 0, 0, 1, 1, 0]; // ALTO = piso com capim que passa da canela
 
 // um buffer só pra todas as ruas: transferir mil arrayzinhos do worker custa mais que montar a malha
 function empacotarRede(nomes, vs) {
@@ -178,10 +178,13 @@ export async function montar(bx, by, pegar, pintar) {
 
   let min = 1e9, max = -1e9;
   for (const v of b.alt) { if (v < min) min = v; if (v > max) max = v; }
+  // beira de estrada é roçada. sem isso o capim do brejo, que passa do joelho, brotava no meio do asfalto
+  const piso = b.s.piso.slice();
+  for (let k = 0; k < 16384; k++) if (ALTO[piso[k]]) { const x = (k & 127) * 8, z = (k >> 7) * 8; if (rua(x + 2, z + 2) || rua(x + 6, z + 2) || rua(x + 2, z + 6) || rua(x + 6, z + 6)) piso[k] = 2; }
   const cor = await pintar(b.s.cor, luz.ceu);
   const chao = gradeVias([[via.malha.v, via.cru, via.col], ...(extra ? [[extra.malha.v, extra.cru, extra.col]] : [])]), muro = Float32Array.from([...casa.paredes, ...via.muros, ...(extra?.muros ?? [])]);
   return {
-    bx, by, min, max, terreno, alt: z, err, piso: b.s.piso.slice(), cor, luz: pele, areia: areia.some((q) => q > 5) ? areia : null, buracos: buracosDe(todas, emVia),
+    bx, by, min, max, terreno, alt: z, err, piso, cor, luz: pele, areia: areia.some((q) => q > 5) ? areia : null, buracos: buracosDe(todas, emVia),
     via: via.malha, casa: casa.malha, chao, muro: gradeParedes(muro, plant.troncos),
     postes: Float32Array.from(po.l.flatMap((p) => [p.x, p.y, p.z, p.giro, p.tipo, p.alt, p.braco, p.luz ? 1 : 0, p.trafo ? 1 : 0])), fios, arv: plant.arv, carros: plant.carros, sois: plant.sois, sinais: plant.sinais, miudos: casa.miudos,
     rede: empacotarRede(b.nomes, vs),

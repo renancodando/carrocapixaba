@@ -92,7 +92,7 @@ void main() {
   if (k == 7) m.cor = mix(m.cor, mix((lum * .55 + .085) * vec3(1.12, 1., .84), lum * vec3(.9, 1.1, .42), smoothstep(.52, .62, tufo)), .72);
   else if (k != 6 && k > 1) m.cor = relva(macro.rgb, xz, k);
   // pátio: a foto aérea conta se é cimento ou asfalto cansado
-  float claro = 0., fofa = 0.;
+  float claro = 0., fofa = 0., solta = 0.;
   if (k == 10) {
     claro = smoothstep(.1, .19, lum);
     m.cor = mix(lum * mix(vec3(.96, .98, 1.), vec3(1.07, 1.02, .92), claro) * mix(.8, 1., claro), m.cor, .3);
@@ -104,9 +104,9 @@ void main() {
     float cobre = k == 1 ? 1. : r.x, tem = r.y * smoothstep(1.6, 2.6, alt - uAtlas.w) * cobre;
     vec3 seca = vec3(1.13, .98, .76) * (k == 1 ? clamp(lum * 1.4, .38, .54) : .44) * (.88 + .24 * ruidoV(xz * .09));
     m.cor = mix(m.cor, seca, cobre * (k == 1 ? .85 : 1.));
-    if (cobre > .5) { mt = MAT[1]; fofa = smoothstep(.55, 1.5, alt - uAtlas.w) * (.45 + .55 * smoothstep(.3, .6, ruidoV(xz * .045 + 60.))); }
+    if (cobre > .5) { solta = 1.; mt = MAT[1]; fofa = smoothstep(.55, 1.5, alt - uAtlas.w) * (.45 + .55 * smoothstep(.3, .6, ruidoV(xz * .045 + 60.))); }
     m.cor = mix(m.cor, mix(vec3(.075, .115, .03), vec3(.17, .165, .07), ruidoV(xz * .7 + 3.)) * (.7 + .6 * ruidoV(xz * 7.)), tem * .88);
-    if (tem > .5) { mt = MAT[2]; fofa = 0.; }
+    if (tem > .5) { mt = MAT[2]; fofa = solta = 0.; }
   }
   m.cor *= .9 + .2 * ruidoV(xz * .21) * perto + .1 * (1. - perto);
   m.rug = .92;
@@ -135,7 +135,14 @@ void main() {
       m.cor = mix(m.cor, relva(macro.rgb, xz, 8) * (.6 + d.x * .5), perto * smoothstep(.5, .72, ruidoV(xz * .27 + 40.) * .7 + ruidoV(xz * 3.1) * .3 + (k == 7 ? .02 : .2 * smoothstep(.16, .0, junta) * claro - .1)) * .85);
     }
     vec2 inclina = d.zw * mt.z;
-    if (fofa > 0. && px < .25) { vec3 pe = pisada(xz, px) * fofa; inclina -= pe.xy; m.cor *= 1. - pe.z * 5.; }
+    if (fofa > 0. && px < .25) { vec3 pe = pisada(xz, px) * fofa * 1.4; inclina -= pe.xy; m.cor *= 1. - clamp(pe.z * 9., -.1, .42); }
+    // grão: areia daqui tem pinta preta de monazita e caco de concha. sem isso, de perto, virava massa corrida
+    float miudo = solta * smoothstep(.022, .006, px);
+    if (miudo > 0.) {
+      vec2 q = fract(xz / 8.) * 8.;
+      float gr = acaso(floor(q * 210.)), caco = acaso(floor(q * 46.) + 7.);
+      m.cor *= 1. + miudo * (.22 * (ruidoV(q * 90.) - .5) + (gr > .965 ? -.42 : gr < .02 ? .3 : 0.) + (caco > .9965 ? .75 : caco < .003 ? -.55 : 0.));
+    }
     m.n = torce(n, inclina * perto);
     m.rug = clamp(.95 - d.y * .12, .4, 1.);
     m.oc *= mix(1., .7 + .3 * smoothstep(.0, .5, d.y), perto);
@@ -163,6 +170,11 @@ void main() {
     m.rug = mix(m.rug, .16, lambe * lambe);
     m.n = normalize(mix(m.n, n, lambe * .8));
     m.f0 = .025;
+  }
+  // linha da maré: alga, graveto e tampinha que a última onda grande largou
+  if (k == 1 && dist < 90. && lambe < .9) {
+    float linha = abs(sobe - uMar.x * .55 - .66 - .3 * ruidoV(xz * .06) - .1 * ruidoV(xz * .6)), alga = smoothstep(.1, .01, linha) * smoothstep(.5, .66, ruidoV(xz * 4.3) * .55 + ruidoV(xz * 15.) * .45);
+    m.cor = mix(m.cor, vec3(.055, .04, .02) * (.7 + .8 * ruidoV(xz * 31.)), alga * .8 * smoothstep(90., 45., dist));
   }
   if (k < 2) baixo = 3.; // areia bebe a chuva, não faz poça
   molhar(m, xz, k == 6 ? .5 : .8, baixo, smoothstep(.8, .97, n.y) * (k == 7 || k == 5 || k == 10 ? 1. : .55));

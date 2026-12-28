@@ -50,11 +50,11 @@ int modulo(int t, vec2 cel, float nc, float andares, bool frente, int est, float
   bool terreo = cel.y < .5;
   if (t == 0) {
     if (est == 7) return h < .72 ? 16 : 0;
-    if (terreo) return frente ? (h < .28 ? 6 : h < .5 ? 5 : h < .7 ? 1 : h < .86 ? 2 : 0) : (h < .16 ? 9 : h < .36 ? 2 : h < .46 ? 3 : 0);
+    if (terreo) return frente ? (h < .28 ? 6 : h < .5 ? 5 : h < .7 ? 1 : h < .86 ? 2 : nc < 2.5 ? 5 : 0) : (h < .16 ? 9 : h < .36 ? 2 : h < .46 ? 3 : 0);
     return frente ? (h < .3 ? 3 : h < .8 ? 1 : 0) : (h < .3 ? 1 : h < .45 ? 9 : 0);
   }
   if (t == 1) {
-    if (terreo) return frente ? (h < .4 ? 6 : h < .6 ? 11 : 0) : 0;
+    if (terreo) return frente ? (h < .36 ? 6 : h < .5 ? 11 : h < .68 ? 10 : h < .82 ? 9 : 0) : (h < .2 ? 10 : h < .5 ? 9 : 0); // garagem precisa respirar: cobogó e basculante
     if (nc < 2.5 && !frente) return h < .6 ? 9 : 0;
     int m = TAB[est * 5 + int(mod(cel.x, float(PAD[est])))];
     return (m == 7 || m == 8) && (!frente || nc < 2.5) ? 1 : m;
@@ -67,6 +67,20 @@ int modulo(int t, vec2 cel, float nc, float andares, bool frente, int est, float
   if (t == 3) return terreo && frente && abs(cel.x + .5 - nc * .5) < 1. ? 12 : 14;
   if (t == 4) return frente && nc < 4. ? 0 : 15;
   return 0;
+}
+// muro branco no Brasil dura uma semana: ou vira anúncio pintado ou vira pixo
+vec3 pintura(vec3 c, vec2 p, vec2 tam, float s, float quer) {
+  float q = acaso1(s * .137 + 3.), id = floor(acaso1(s * .31) * 5.99);
+  bool letra = q < quer * .6 && tam.x > 3.2;
+  if (!letra && q > quer) return c;
+  if (!letra) id = mod(id, 4.);
+  vec2 w = letra ? vec2(1., .25) * min(tam.x - .4, 4.6) : vec2(2.1, .8) * (.75 + .5 * acaso1(s * .7)), l = (p - vec2(letra ? tam.x * .5 : mix(w.x * .5, max(tam.x - w.x * .5, w.x * .5), acaso1(s * .53)), min(tam.y * .56, 1.5))) / w + .5;
+  vec2 e = abs(l - .5), k = vec2(.25, letra ? .0625 : .09375), o = vec2(mod(id, 2.) * .25, (letra ? .625 : .8125) + floor(id / 2.) * k.y);
+  float gasta = .72 + .28 * ruidoV(p * 7. + s);
+  if (letra) c = mix(c, vec3(.66, .65, .61), smoothstep(.56, .545, max(e.x, e.y * .95)) * .9 * gasta);
+  if (max(e.x, e.y) > .5) return c;
+  vec4 t = textureGrad(tPlacas, o + vec2(l.x, 1. - l.y) * k, dFdx(p) / w * vec2(1, -1) * k, dFdy(p) / w * vec2(1, -1) * k);
+  return mix(c, t.rgb * t.rgb / max(t.a * t.a, .2), t.a * gasta);
 }
 // o que o vidro enxerga: céu em cima, o prédio da frente embaixo
 vec3 vizinhanca(vec3 r, float oc, vec3 ceu) {
@@ -199,6 +213,7 @@ void main() {
       float suja = fio * smoothstep(5., 0., topo) * .3 + smoothstep(.8, 0., vUV.y) * (.12 + .22 * ruidoV(vec2(vUV.x * 1.3, s)));
       suja += smoothstep(.7, 1., idade) * .3 * smoothstep(.55, .85, ruidoV(vUV * vec2(.45, .16) + s));
       parede *= (.95 + .1 * ruidoV(vUV * .21 + s)) * (1. - suja * vec3(.72, .78, .9) * (.3 + .7 * idade));
+      if (t < 3 && k == 0 && dist < 90. && vUV.y < min(pe, 3.)) parede = pintura(parede, vec2(vUV.x, vUV.y), vec2(larg, min(pe, 3.)), s + (frente ? 0. : 31.), t == 1 ? .1 : .2);
       if (t == 1) parede *= 1. - .22 * smoothstep(.035, .015, abs(fract(vUV.y / pe + .5) - .5) * pe) * smoothstep(90., 40., dist);
       if (t == 3) {
         // chapa de galpão: folha de 1 m que nunca é do mesmo lote, parafuso chorando ferrugem e o pé apodrecendo primeiro
@@ -276,7 +291,10 @@ void main() {
       } else {
         m.cor *= mix(1., d.x, .22) * (.94 + .12 * ruidoV(vUV * .3 + s)) * (1. - vec3(.3, .33, .4) * smoothstep(.6, 0., vUV.y) * ruidoV(vUV * vec2(1.4, .7) + s));
         m.cor *= 1. - vec3(.3, .28, .33) * smoothstep(.5, .95, ruidoV(vec2(vUV.x * 3.4, vUV.y * .4 + s))) * smoothstep(1.1, 0., vD.w - vUV.y) * acaso1(s * .07);
-        // pichação: tá em todo canto, fingir que não existe é que seria estranho
+        if (dist < 90.) m.cor = pintura(m.cor, vUV, vec2(vD.z, vD.w), s + ex * 13., .34);
+        vec2 cl = abs(vUV - vec2(.42, 1.42)) - vec2(.17, .24); // caixa do relógio de luz, com o visorzinho que ninguém consegue ler
+        float cd = max(cl.x, cl.y);
+        if (dist < 60. && vD.z > 2. && vD.w > 1.8 && acaso1(s * .19 + ex) < .4 && cd < .03) m.cor = cd > 0. ? m.cor * .55 : mix(vec3(.3, .31, .31), vec3(.05, .06, .06), step(length(vUV - vec2(.42, 1.52)), .075)) * (.85 + .3 * ruidoV(vUV * vec2(30., 4.)));
         m.n = normalize(n + (vec3(-n.z, 0., n.x) * d.z - vec3(0, 1, 0) * d.w) * .05 * perto);
       }
     }

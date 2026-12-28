@@ -1,5 +1,6 @@
 // Texturas do mundo: detalhe (pacote CC0), fachada (assada na placa) e tudo que é letra pintada (canvas).
 import { gl, programa, criarTextura, criarAlvo, usarAlvo, apagarAlvo, apagarTextura, telaCheia, gerarMips, preencher, amarrar, UNIDADES } from '../motor/gl.js';
+import { sorteador } from '../base/matematica.js';
 
 export async function abrirPacote(url) {
   const r = await fetch(url);
@@ -50,8 +51,38 @@ function pintarPlacas() {
     x.fillStyle = letra;
     texto(t, px + 128, py + 31, Math.min(236, 60 + t.length * 13), 34, 800);
   });
+  // letreiro de muro: letra feita no pincel, cada uma com uma altura, igual ao do seu Zé que cobra por palavra
+  const rnd = sorteador(28), cel = (px, py, l, a, fn) => { x.save(); x.beginPath(); x.rect(px + 2, py + 2, l - 4, a - 4); x.clip(); x.translate(px, py); fn(); x.restore(); };
+  const pincel = (t, cy, alt, larg, cor) => {
+    x.font = `italic 900 ${alt}px "Arial Black", Arial, Helvetica, sans-serif`;
+    x.fillStyle = cor;
+    const total = [...t].reduce((s, l) => s + x.measureText(l).width, 0), k = Math.min(1.25, larg / total);
+    let p = 128 - (total * k) / 2;
+    for (const l of t) { const w = x.measureText(l).width * k; x.save(); x.translate(p + w / 2, cy + rnd() * 2.4 - 1.2); x.rotate(rnd() * 0.07 - 0.035); x.scale(k, 1); x.fillText(l, 0, 0); x.restore(); p += w; }
+  };
+  MUROS.forEach(([a, b, c1, c2], i) => cel((i % 2) * 256, 640 + (i >> 1) * 64, 256, 64, () => { pincel(a, 20, 30, 236, c1); pincel(b, 48, 21, 200, c2); }));
+  // pixo: ninguém lê, nem precisa. letra reta, comprida, uma encostada na outra
+  for (let i = 0; i < 4; i++) cel((i % 2) * 256, 832 + (i >> 1) * 96, 256, 96, () => {
+    x.strokeStyle = ['#0c0c0e', '#101626', '#0c0c0e', '#3a0d0d'][i];
+    x.lineCap = x.lineJoin = 'round';
+    x.lineWidth = 4.6 + (i & 1);
+    for (let l = 0, n = 5 + (i % 3); l < n; l++) {
+      const w = 220 / n, px = 20 + l * w, topo = 14 + rnd() * 10, pe = 78 + rnd() * 9;
+      x.beginPath();
+      x.moveTo(px, pe);
+      for (let k = 0; k < 3; k++) x.lineTo(px + rnd() * w * 0.8, k & 1 ? pe - rnd() * 34 : topo + rnd() * 30);
+      x.lineTo(px + w * 0.86, rnd() < 0.5 ? topo : pe);
+      x.stroke();
+      if (rnd() < 0.5) { x.beginPath(); x.moveTo(px - 3, topo + 26 + rnd() * 14); x.lineTo(px + w * 0.8, topo + 20 + rnd() * 14); x.stroke(); }
+    }
+    x.globalAlpha = 0.5;
+    x.lineWidth = 1.6;
+    for (let k = 0; k < 7; k++) { const px = 20 + rnd() * 216, py = 60 + rnd() * 20; x.beginPath(); x.moveTo(px, py); x.lineTo(px, py + 8 + rnd() * 18); x.stroke(); }
+  });
   return c;
 }
+
+const MUROS = [['VENDE-SE', 'tratar aqui', '#b0121a', '#12307a'], ['GELO E CARVÃO', '24 horas', '#12307a', '#b0121a'], ['ALUGA-SE CASA', 'temporada', '#111418', '#b0121a'], ['FORRÓ DO MIRANTE', 'todo sábado', '#b0121a', '#111418'], ['FRETE E MUDANÇA', 'qualquer bairro', '#0c5a2c', '#111418'], ['PEIXE FRESCO', 'direto do barco', '#12307a', '#0c5a2c']];
 
 export class Materiais {
   constructor(nivel) {

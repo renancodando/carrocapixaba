@@ -493,6 +493,44 @@ def gramado(piso, foto, bx, by):
     return piso
 
 
+def solo(bx, by):
+    ns, fs = BLOCO // G, CACHE / "solo" / f"{bx // 4}_{by // 4}.npy"
+    qx, qy = (bx % 4) * ns, (3 - by % 4) * ns
+    return np.load(fs)[qy:qy + ns, qx:qx + ns] if fs.exists() else np.full((ns, ns), 30, "u1")
+
+
+def mangue(piso, wc, foto, mata, bx, by):
+    """Beirada de baía não é praia. Onde a regra da costa jogou areia dentro da baía de Vitória, ou em cima de brejo, vira mangue; colado na cidade vira gramado com pedra na beira."""
+    e, n = np.meshgrid(bx * BLOCO + np.arange(128) * 8 + 4, (by + 1) * BLOCO - np.arange(128) * 8 - 4)
+    baia = (n > 7749500) & (n < 7766000) & ((e < 363900) | ((e < 364400) & (n > 7757600)))
+    troca = (piso == 1) & (baia | np.isin(wc, (90, 95)))
+    if not troca.any():
+        return piso, mata
+    cidade = nd.binary_dilation(piso == 7, iterations=4) & baia
+    agua = nd.binary_dilation(piso == 0, iterations=1)
+    novo = np.where(troca, np.where(cidade, np.where(agua, 6, 2), 9), piso).astype("u1")
+    c = foto.reshape(128, 2, 128, 2, 3).astype("f4").mean((1, 3))
+    # lama aparece cinza na foto; copa de mangue é escura e puxa pro verde
+    copa = np.clip((c[..., 1] - np.maximum(c[..., 0], c[..., 2])) / 7 + (92 - c.mean(-1)) / 60, 0, 1) * (troca & (novo == 9))
+    copa = copa.reshape(64, 2, 64, 2).mean((1, 3)).ravel()
+    return novo, np.maximum(mata, np.round(copa * 15).astype("u1"))
+
+
+def so_mangue(b):
+    arq = SAIDA / "b" / f"{b[0]}_{b[1]}.bin"
+    d = gzip.decompress(arq.read_bytes())
+    n = int.from_bytes(d[:4], "little")
+    cab = json.loads(d[4:4 + n])
+    sec = {k: np.frombuffer(d, t if t.endswith("1") else "<" + t, q, 4 + n + o) for k, (t, o, q) in cab.pop("s").items()}
+    antes = sec["piso"].reshape(128, 128)
+    novo, mata = mangue(antes, solo(*b), np.asarray(Image.open(io.BytesIO(sec["cor"].tobytes())).convert("RGB")), sec["mata"], *b)
+    m = int((novo != antes).sum())
+    if m:
+        sec["piso"], sec["mata"] = novo.ravel(), mata
+        grava(arq, cab, sec)
+    return m
+
+
 def remenda(b):
     """Refaz largura, preferência, cruzamento, calçada, canteiro e gramado de um bloco pronto. O resto do .bin não é tocado."""
     carrega()
@@ -590,9 +628,8 @@ def bloco(b, foto):
 
     # ---- piso (8 m)
     ns = BLOCO // G
-    fs = CACHE / "solo" / f"{m[0]}_{m[1]}.npy"
     qx, qy = (bx % 4) * ns, (3 - by % 4) * ns
-    wc = np.load(fs)[qy:qy + ns, qx:qx + ns] if fs.exists() else np.full((ns, ns), 30, "u1")
+    wc = solo(bx, by)
     piso = np.vectorize(WC.get, otypes=["u1"])(wc)
     t8 = from_origin(x0, y0 + BLOCO, G, G)
     ii = [i for i in sorted(g_["arva"].query(cx))]
@@ -659,6 +696,7 @@ def bloco(b, foto):
     buf = io.BytesIO()
     im.save(buf, "WEBP", quality=52, method=6)
     piso = gramado(piso, np.asarray(im), bx, by)
+    piso, mata = mangue(piso, wc, np.asarray(im), np.round(np.clip(mata, 0, 1) * 15).astype("u1").ravel(), bx, by)
 
     # ---- vias
     nomes, V = [""], dict(a=[], b=[], f=[], m=[], v=[], nm=[], t=[], n=[], xy=[], z=[])
@@ -692,7 +730,7 @@ def bloco(b, foto):
     sec = {
         "alt": bytes2(delta2(np.round(alt * 32)).ravel()),
         "piso": piso.astype("u1").ravel(),
-        "mata": np.round(np.clip(mata, 0, 1) * 15).astype("u1").ravel(),
+        "mata": mata,
         "arv": bytes2(np.stack([np.diff(arvx[od], prepend=0), np.diff(arvy[od], prepend=0)]).ravel()) if len(od) else np.zeros(0, "u1"),
         "arvt": np.round(np.clip(tam[od], 0, 1) * 15).astype("u1"),
         "va": np.array(V["a"], "u4"), "vb": np.array(V["b"], "u4"), "vf": np.array(V["f"], "u2"), "vm": np.array(V["m"], "u1"), "vv": np.array(V["v"], "u1"),
@@ -722,6 +760,12 @@ def macro(m):
 
 if __name__ == "__main__":
     t = time.time()
+    if "--mangue" in sys.argv:
+        quais = sorted(tuple(map(int, a.stem.split("_"))) for a in (SAIDA / "b").glob("*.bin"))
+        with Pool(4) as p:
+            tams = p.map(so_mangue, quais, 8)
+        print("mangue em", sum(k > 0 for k in tams), "blocos,", sum(tams), "células", f"{time.time() - t:.0f}s")
+        sys.exit()
     if "--ruas" in sys.argv:
         quais = [tuple(map(int, a.split("_"))) for a in sys.argv[2:]] or sorted(tuple(map(int, a.stem.split("_"))) for a in (SAIDA / "b").glob("*.bin"))
         carrega()

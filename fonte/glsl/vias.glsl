@@ -257,7 +257,7 @@ void main() {
   } else if (rola) {
     float camada = piso == 1 ? 2. : piso == 2 ? 3. : piso == 5 ? 5. : 4., esc = piso == 1 ? .5 : piso == 2 ? .5 : .25;
     vec4 d = detalhe(xz * esc, camada);
-    vec3 a = piso == 1 ? vec3(.215, .205, .19) : piso == 2 ? vec3(.17, .16, .15) : piso == 5 ? vec3(.44, .36, .26) : mix(vec3(.3, .17, .09), macro.rgb * .7, .35);
+    vec3 a = piso == 1 ? vec3(.215, .205, .19) : piso == 2 ? vec3(.17, .16, .15) : piso == 5 ? vec3(.44, .36, .26) : mix(mix(vec3(.3, .17, .09), vec3(.36, .285, .19), smoothstep(9., 3., vP.y + uAltCam) * (.45 + .5 * ruidoV(xz * .021 + 5.))), macro.rgb * .7, .3); // perto do mar o barro é metade areia
     a *= .82 + .36 * ruidoV(xz * .13);
     float junta = piso < 3 ? smoothstep(.45, .12, d.y) : 0.;
     a = mix(a * mix(1., d.x, perto * .95), vec3(.13, .1, .065), junta * .5 * perto);
@@ -266,8 +266,11 @@ void main() {
       a = mix(a, vec3(.2, .155, .1), sj * .7);
       a = mix(a, vec3(.05, .07, .025), smoothstep(.62, .8, ruidoV(xz * 2.7) * sj * 1.4) * .8);
     } else if (piso > 2) {
-      float tr = exp(-pow((abs(u) - .85) / .3, 2.));
-      a *= t == 0 ? 1. + .14 * tr : 1.;
+      // dois trilhos de pneu por mão, tortos, socados e mais claros. a brita que o pneu cospe fica no meio e na beira
+      float torto = (ruidoV(vec2(v * .06, 3.)) - .5) * .7, tr = t == 0 ? exp(-pow((abs(abs(u + torto) - (meia > 2.6 ? meia * .48 : 0.)) - .76) / .27, 2.)) * (.55 + .45 * ruidoV(vec2(v * .13, sign(u) + 4.))) : 0.;
+      a = mix(a, a * (1.22 - .1 * d.x), tr);
+      d.zw *= 1. - .7 * tr;
+      d.y *= 1. - .5 * tr;
       if (t == 0) a = mix(a, macro.rgb * .6, smoothstep(.62, .95, abs(u) / meia + ruidoV(xz * .8) * .3 - .15));
     }
     if (t == 8 && piso < 3) a = mix(a, BRANCO, risca(abs(fract((u + meia) / .95) - .5) * .95, .235, max(fw.y, .012)) * risca(v, 1.7, .03) * step(abs(u), meia - .3) * .8);

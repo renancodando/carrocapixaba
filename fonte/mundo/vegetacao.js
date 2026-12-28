@@ -2,9 +2,9 @@
 import { gl, programa, criarTextura, criarAlvo, usarAlvo, apagarAlvo, apagarTextura, criarMalha, desenhar, apagarMalha, preencher, gerarMips, telaCheia } from '../motor/gl.js';
 import { caixaVisivel } from '../base/matematica.js';
 import { abrirPacote } from './materiais.js';
-import { deCopa, palmeira, pintarFolha, PASSO } from './arvores_malha.js';
+import { deCopa, deCopaSolta, deMastro, deGuardaChuva, palmeira, pintarFolha, pintarRamos, PASSO } from './arvores_malha.js';
 
-const ESP = 6, FLUTUA = 6;
+const ESP = 10, FLUTUA = 6;
 
 export default class Vegetacao {
   constructor(mundo, nivel) {
@@ -12,8 +12,8 @@ export default class Vegetacao {
     this.nivel = nivel;
     this.perto = { leve: 34, medio: 52, alto: 72, ultra: 105 }[Object.entries({ leve: 420, medio: 700, alto: 1100, ultra: 1600 }).find(([, v]) => v === nivel.alcanceArv)?.[0] ?? 'medio'];
     const L = nivel.luzCor < 2048 ? 512 : 1024, C = nivel.luzCor < 2048 ? 512 : 768;
-    this.folha = criarTextura({ tipo: 'lista', larg: L, alt: L, prof: 3, niveis: 'todos', aniso: Math.min(nivel.aniso, 4) });
-    this.folhaN = criarTextura({ tipo: 'lista', larg: L / 2, alt: L / 2, prof: 3, niveis: 'todos' });
+    this.folha = criarTextura({ tipo: 'lista', larg: L, alt: L, prof: 4, niveis: 'todos', aniso: Math.min(nivel.aniso, 4) });
+    this.folhaN = criarTextura({ tipo: 'lista', larg: L / 2, alt: L / 2, prof: 4, niveis: 'todos' });
     this.cartaz = criarTextura({ tipo: 'lista', larg: C, alt: C / 2, prof: ESP, niveis: 6 });
     this.cartazN = criarTextura({ tipo: 'lista', larg: C, alt: C / 2, prof: ESP, niveis: 6 });
     const d = { SOMBRA_LEVE: true };
@@ -30,8 +30,9 @@ export default class Vegetacao {
   async carregar(url = '') {
     const pac = await abrirPacote(`${url}modelos/arvores.bin`), L = this.folha.larg, txt = (n) => JSON.parse(new TextDecoder().decode(pac[n].bytes));
     const foto = (n, op) => createImageBitmap(new Blob([pac[n].bytes], { type: 'image/webp' }), { colorSpaceConversion: 'none', premultiplyAlpha: 'none', ...op }), menor = L < 1024 ? { resizeWidth: L, resizeHeight: L, resizeQuality: 'high' } : {};
-    const [cor, jeito, coqueiro] = await Promise.all([Promise.all(['castanheira', 'oiti'].map((n) => foto(`${n}.webp`, menor))), Promise.all(['castanheira', 'oiti'].map((n) => foto(`${n}_n.webp`))), Promise.all(pintarFolha().map((c, i) => createImageBitmap(c, { premultiplyAlpha: 'none', resizeWidth: L >> i, resizeHeight: L >> i, resizeQuality: 'high' })))]);
-    [...cor, coqueiro[0]].forEach((im, i) => { preencher(this.folha, im, i); im.close(); });
+    const pintada = (l) => Promise.all(l.map((c, i) => createImageBitmap(c, { premultiplyAlpha: 'none', resizeWidth: L >> i, resizeHeight: L >> i, resizeQuality: 'high' })));
+    const [cor, jeito, coqueiro, ramos] = await Promise.all([Promise.all(['castanheira', 'oiti'].map((n) => foto(`${n}.webp`, menor))), Promise.all(['castanheira', 'oiti'].map((n) => foto(`${n}_n.webp`))), pintada(pintarFolha()), pintada(pintarRamos())]);
+    [...cor, coqueiro[0], ramos[0]].forEach((im, i) => { preencher(this.folha, im, i); im.close(); });
     gerarMips(this.folha);
     const cru = criarTextura({ larg: 1024, alt: 1024 });
     jeito.forEach((im, i) => {
@@ -46,8 +47,7 @@ export default class Vegetacao {
       apagarAlvo(a);
     });
     apagarTextura(cru);
-    preencher(this.folhaN, coqueiro[1], 2);
-    coqueiro[1].close();
+    [coqueiro[1], ramos[1]].forEach((im, i) => { preencher(this.folhaN, im, i + 2); im.close(); });
     gerarMips(this.folhaN);
     const cas = txt('castanheira.json'), oit = txt('oiti.json'), pouca = this.nivel.luzCor < 2048 ? { qtd: 100, tam: 1.28 } : {};
     const malhas = [
@@ -55,9 +55,14 @@ export default class Vegetacao {
       palmeira({ alt: 11.5, inclina: 0.1, raio: 0.27, folhas: 18, compr: 3.9, larg: 0.62, semente: 5, camada: 3, liso: true, arco: 0.8 }),
       deCopa(cas, 1, { tronco: 0.21, esc: [1.22, 1.08, 1.22], andares: 3, poda: 2.3, densidade: 1.5, ...pouca }), deCopa(oit, 2, { tronco: 0.24, poda: 2.4, ...pouca }), deCopa(oit, 2, { tronco: 0.2, esc: [0.85, 1.12, 0.85], poda: 2.1, ...pouca }),
       deCopa(cas, 1, { tronco: 0, so: [...cas.cartas[7], 1.5], tam: 0.8, densidade: 1.8 }),
+      deCopa(deMastro({ semente: 71, alt: 21, saia: 0.5, raio: 1.05, galhos: 25, cheio: 4, sobe: 0.75, torto: 0.7, espalha: 0.85, forma: (t) => 0.7 + 2.3 * Math.sin(Math.PI * (0.12 + 0.8 * t)) }), 4, { tronco: 0.2, celas: [0], gira: 0.3, densidade: 1.2 }),
+      deCopa(deMastro({ semente: 19, alt: 13, saia: 0.13, raio: 1.02, galhos: 34, cheio: 4, sobe: 0.55, torto: 0.5, espalha: 0.8, forma: (t) => 0.35 + 2.5 * (1 - t) ** 0.8 * Math.min(1, 0.45 + t * 4) }), 4, { tronco: 0.2, celas: [1], gira: 0.35, densidade: 1.7 }),
+      deCopa(deGuardaChuva({ semente: 43, alt: 8.6, larg: 5.4, raio: 0.95, galhos: 29, cheio: 7 }), 4, { tronco: 0.23, celas: [2, 3], densidade: 1.3 }),
+      deCopa(deCopaSolta({ semente: 88, alt: 6.6, larg: 2.9, raio: 0.62, pernadas: 11, cheio: 9 }), 2, { tronco: 0.13, densidade: 1.5 }),
     ];
-    this.cascas = [[0.24, 0.215, 0.18], [0.4, 0.39, 0.36], cas.casca, oit.casca, oit.casca.map((c) => c * 0.8), cas.casca];
-    this.verdes = [[0.72, 0.74, 0.66], [0.68, 0.76, 0.66], [0.95, 0.95, 0.85], [0.74, 0.9, 0.6], [0.62, 0.84, 0.5], [0.9, 0.95, 0.8]];
+    this.cascas = [[0.24, 0.215, 0.18], [0.4, 0.39, 0.36], cas.casca, oit.casca, oit.casca.map((c) => c * 0.8), cas.casca, [0.44, 0.4, 0.345], [0.17, 0.145, 0.12], [0.25, 0.225, 0.19], [0.21, 0.185, 0.155]];
+    this.fibras = [0, 0, 1, 1, 1, 1, 0.7, 1, 1, 1]; // 0 = estipe, 0.7 = eucalipto lisinho, 1 = casca rachada
+    this.verdes = [[0.72, 0.74, 0.66], [0.68, 0.76, 0.66], [0.95, 0.95, 0.85], [0.74, 0.9, 0.6], [0.62, 0.84, 0.5], [0.9, 0.95, 0.8], [0.68, 0.74, 0.66], [0.95, 1, 0.9], [0.92, 0.96, 0.85], [0.88, 1.02, 0.72]];
     this.malhas = malhas.map((m) => {
       const inst = gl.createBuffer();
       const r = criarMalha([{ dados: m.v, passo: PASSO, campos: [[0, 3, gl.SHORT, 0], [1, 2, gl.UNSIGNED_BYTE, 6], [2, 4, gl.BYTE, 8, true], [3, 2, gl.UNSIGNED_SHORT, 12, true], [6, 2, gl.SHORT, 16], [7, 4, gl.BYTE, 20, true]] }, { buffer: inst, passo: FLUTUA * 4, campos: [[4, 4, gl.FLOAT, 0, false, 1], [5, 2, gl.FLOAT, 16, false, 1]] }], m.i);
@@ -68,12 +73,12 @@ export default class Vegetacao {
     this.pendente = true;
   }
 
-  /** Flamboyant pega fogo em dezembro, ipê fica pelado e amarelo no fim do inverno. */
+  /** Flamboyant pega fogo em dezembro, ipê amarela no fim do inverno, quaresmeira roxa na quaresma (dã) e de novo em setembro. */
   epoca(mes) {
-    const flamb = [0.4, 0.15, 0, 0, 0, 0, 0, 0, 0, 0.05, 0.3, 0.55][mes], ipe = [0, 0, 0, 0, 0, 0.15, 0.4, 0.6, 0.45, 0.1, 0, 0][mes];
-    this.verdes.forEach((v, i) => this.tintas.set([...v, i === 2 ? flamb : i === 3 ? ipe : 0], i * 4));
+    const flamb = [0.4, 0.15, 0, 0, 0, 0, 0, 0, 0, 0.05, 0.3, 0.55][mes], ipe = [0, 0, 0, 0, 0, 0.15, 0.4, 0.6, 0.45, 0.1, 0, 0][mes], roxa = [0.1, 0.4, 0.55, 0.35, 0, 0, 0, 0.2, 0.35, 0.15, 0, 0][mes];
+    this.verdes.forEach((v, i) => this.tintas.set([...v, i === 8 ? flamb : i === 3 ? ipe : i === 9 ? roxa : 0], i * 4));
     // 4º número: folha velha avermelhada, que castanheira de praia tem o ano inteiro
-    this.flores.set([0, 0, 0, 0, 0, 0, 0, 0, 0.62, 0.05, 0.02, 0.035, 0.78, 0.5, 0.03, 0.004, 0, 0, 0, 0.004, 0, 0, 0, 0.012]);
+    this.flores.set([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.035, 0.78, 0.5, 0.03, 0.004, 0, 0, 0, 0.004, 0, 0, 0, 0.012, 0, 0, 0, 0.006, 0, 0, 0, 0.01, 0.62, 0.05, 0.02, 0.003, 0.5, 0.08, 0.42, 0.008]);
   }
 
   assar() {
@@ -90,7 +95,7 @@ export default class Vegetacao {
       usarAlvo(a);
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-      p.f('uFibra', e > 1 ? 1 : 0).v3('uCasca', ...this.cascas[e]).v4('uTinta', ...this.verdes[e], 0).v4('uFlor', 0, 0, 0, this.flores[e * 4 + 3]);
+      p.f('uFibra', this.fibras[e]).v3('uCasca', ...this.cascas[e]).v4('uTinta', ...this.verdes[e], 0).v4('uFlor', 0, 0, 0, this.flores[e * 4 + 3]);
       gl.vertexAttrib4f(4, 0, 0, 0, 1);
       for (let k = 0; k < 8; k++) {
         gl.viewport((k % 4) * L, Math.floor(k / 4) * L, L, L);
@@ -112,7 +117,7 @@ export default class Vegetacao {
     if (!n) return;
     const buf = new ArrayBuffer(n * 10), h = new Int16Array(buf), uh = new Uint16Array(buf), u = new Uint8Array(buf), a = b.arv;
     // árvore antes, moita no fim, cada turma na ordem em que o shader ia sumir com ela: de longe basta mandar o começo da lista
-    const peso = Float32Array.from({ length: n }, (_, i) => (a[i * 7 + 4] === 5 ? 2 : 0) + ((Math.floor(a[i * 7 + 6] * 255) * 0.618) % 1)), ordem = Array.from({ length: n }, (_, i) => i).sort((x, y) => peso[x] - peso[y]);
+    const peso = Float32Array.from({ length: n }, (_, i) => (a[i * 7 + 4] === 5 ? 2 : 0) + ((Math.round(a[i * 7 + 6] * 255) * 0.618) % 1)), ordem = Array.from({ length: n }, (_, i) => i).sort((x, y) => peso[x] - peso[y]);
     let arv = 0;
     for (let i = 0; i < n; i++) {
       const o = ordem[i] * 7;
@@ -123,7 +128,7 @@ export default class Vegetacao {
       u[i * 10 + 6] = Math.min(255, a[o + 3] * 100);
       u[i * 10 + 7] = a[o + 4];
       u[i * 10 + 8] = (a[o + 5] / 6.2831853) * 255;
-      u[i * 10 + 9] = a[o + 6] * 255;
+      u[i * 10 + 9] = Math.round(a[o + 6] * 255);
     }
     const m = criarMalha([{ dados: buf, passo: 10, campos: [[0, 3, gl.SHORT, 0, false, 1], [1, 4, gl.UNSIGNED_BYTE, 6, false, 1]] }], null, gl.TRIANGLE_STRIP);
     // x e z passam de 32767 quando o bloco é cheio: lê como sem sinal
@@ -172,7 +177,7 @@ export default class Vegetacao {
     p.v3('uBase', this.base[0] - cam.pos[0], this.base[1] - cam.pos[1], this.base[2] - cam.pos[2]).v4('uLimite', this.perto, 8, 0, 0).tex('tFolha', this.folha).tex('tFolhaN', this.folhaN);
     this.malhas.forEach((m, e) => {
       if (!m.qtd) return;
-      p.f('uFibra', e > 1 ? 1 : 0).v3('uCasca', ...this.cascas[e]).v4('uTinta', ...this.tintas.subarray(e * 4, e * 4 + 4)).v4('uFlor', ...this.flores.subarray(e * 4, e * 4 + 4)).v4('uMiolo', ...this.miolos.subarray(e * 4, e * 4 + 4)).v2('uCopa', this.copas[e * 2], this.copas[e * 2 + 1]);
+      p.f('uFibra', this.fibras[e]).v3('uCasca', ...this.cascas[e]).v4('uTinta', ...this.tintas.subarray(e * 4, e * 4 + 4)).v4('uFlor', ...this.flores.subarray(e * 4, e * 4 + 4)).v4('uMiolo', ...this.miolos.subarray(e * 4, e * 4 + 4)).v2('uCopa', this.copas[e * 2], this.copas[e * 2 + 1]);
       desenhar(m, 0, m.n, m.qtd);
     });
   }

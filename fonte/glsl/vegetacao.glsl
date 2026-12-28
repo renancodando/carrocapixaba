@@ -33,6 +33,9 @@ void main() {
   vN = normalize(n) + vec3(aAbre / 8000., 0.) * .7; vP = p;
   gl_Position = vec4(p.x / uAssar.x, p.y / uAssar.y * 2. - 1., -p.z / (uAssar.x * 2.5), 1.);
 #else
+  // duas árvores da msm espécie nunca têm o msm porte: uma mais gorda, outra mais espichada. cartaz.glsl faz a msm conta
+  vec2 porte = vec2(1. + .15 * sin(iGira.y * 41.), 1. + .13 * sin(iGira.y * 73. + 1.));
+  p *= porte.xyx;
   float c = cos(iGira.x), s = sin(iGira.x);
   mat2 gira = mat2(c, -s, s, c);
   p.xz = gira * p.xz; n.xz = gira * n.xz;
@@ -51,10 +54,10 @@ void main() {
   }
 #ifndef PASSE_SOMBRA
   if (aMexe.y > .5) {
-    vec3 m = uMiolo.xyz * iPos.w;
+    vec3 m = uMiolo.xyz * porte.xyx * iPos.w;
     m.xz = gira * m.xz;
     vBanho.xz = gira * vBanho.xz;
-    vSol = vec2(clamp(vAO + dot(vBanho.xyz, uSol.xyz), 0., 1.), atravessa(p - m, uSol.xyz, uCopa * iPos.w).y);
+    vSol = vec2(clamp(vAO + dot(vBanho.xyz, uSol.xyz), 0., 1.), atravessa(p - m, uSol.xyz, uCopa * porte * iPos.w).y);
   }
 #endif
   // vento: a copa inteira cede e a folha treme por cima
@@ -83,7 +86,7 @@ void main() { if (vQ.x > .5 && texture(tFolha, vec3(vUV, vQ.x - 1.)).a < .4) dis
 #incluir folhagem
 uniform sampler2DArray tFolhaN;
 uniform vec3 uCasca;
-uniform float uFibra; // 0 = estipe de palmeira, 1 = tronco de árvore
+uniform float uFibra; // 0 = estipe de palmeira, .7 = tronco liso, 1 = casca rachada
 uniform vec4 uTinta;  // cor média da folha da espécie, flor da época
 uniform vec4 uFlor;   // cor da flor, folha velha espalhada na copa
 #ifdef ASSAR
@@ -103,7 +106,8 @@ void main() {
   if (folha) {
     vec4 t = texture(tFolha, vec3(vUV, vQ.x - 1.), -1.);
     a = t.a;
-    c = t.rgb * t.rgb;
+    c = vQ.x > 2.5 ? t.rgb / max(a, .1) : t.rgb; // folha pintada tem preto em volta, que vaza no mip
+    c *= c;
 #ifndef ASSAR
     // recorte com grão: com o TAA junto, a folha fina não some de longe
     float g = grao(gl_FragCoord.xy + 5.588 * mod(uQuadroN, 8.));
@@ -124,7 +128,10 @@ void main() {
     vec4 d = uFibra > .5 ? detalhe(vec2(vUV.x, vUV.y * .5), 8.) : detalhe(vUV * vec2(1., 2.), 14.);
     vec3 tx = normalize(cross(vec3(0, 1, 0), redonda) + 1e-4);
     n = normalize(redonda + (tx * d.z + cross(redonda, tx) * d.w) * .8);
-    c = uCasca * mix(1., d.x, 1. + uFibra * .35) * (.7 + .5 * ruidoV(vUV * 3.));
+    float rude = uFibra > .9 ? 1.35 : uFibra > .5 ? .35 : 1.;
+    n = normalize(mix(redonda, n, min(rude, 1.)));
+    c = uCasca * mix(1., d.x, rude) * (.7 + .5 * ruidoV(vUV * 3.));
+    if (rude < .9) c *= mix(vec3(1), vec3(.62, .5, .4), smoothstep(.55, .75, ruidoV(vUV * vec2(3., 1.7) + 5.)) * .8); // eucalipto solta a casca em tira
     // líquen: pinta clara que todo tronco de beira-mar tem
     float l = ruidoV(vUV * vec2(9., 31.)) * .5 + ruidoV(vUV * vec2(27., 90.)) * .3 + ruidoV(vUV * vec2(70., 230.)) * .2;
     c = mix(c, vec3(.27, .285, .225) * (.7 + .5 * d.x), smoothstep(.54, .68, l) * .5 * uFibra);

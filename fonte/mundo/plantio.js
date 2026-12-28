@@ -3,7 +3,7 @@ import { sorteador, semente2, limitar } from '../base/matematica.js';
 import { emVia } from './malha_vias.js';
 import { arvores } from './formato.js';
 
-export const ESPECIE = { coqueiro: 0, palmeira: 1, castanheira: 2, ipe: 3, mata: 4, arbusto: 5 };
+export const ESPECIE = { coqueiro: 0, palmeira: 1, castanheira: 2, ipe: 3, mata: 4, arbusto: 5, eucalipto: 6, casuarina: 7, flamboyant: 8, moca: 9 };
 
 const distVia = (v, x, z, teto) => {
   let d = teto;
@@ -58,8 +58,15 @@ export function plantar(b, vs, H, ocup, piso, baixo, malhaPostes, rua) {
   const chao = (x, z) => piso[limitar(z >> 3, 0, 127) * 128 + limitar(x >> 3, 0, 127)];
   const poe = (x, z, esc, esp, tom) => {
     const y = H.em(x, z);
-    saida.arv.push(x, y - 0.12, z, esc, esp, rnd() * 6.2832, tom);
-    if (esp !== ESPECIE.arbusto) saida.troncos.push(x, z, esp <= 1 ? 0.2 : 0.16 + esc * 0.14);
+    saida.arv.push(x, y - 0.12, z, esc, esp, rnd() * 6.2832, Math.floor(tom * 255) / 255);
+    if (esp !== ESPECIE.arbusto) saida.troncos.push(x, z, esp <= 1 || esp === ESPECIE.eucalipto ? 0.2 : 0.16 + esc * 0.14);
+  };
+  // eucalipto de celulose, em Aracruz e de São Mateus pra cima: talhão retangular, carreador no meio e árvore em fila até perder de vista. só no tabuleiro, que restinga não dá celulose
+  const E0 = b.bx * 1024, N0 = (b.by + 1) * 1024, celulose = (N0 > 7793000 && N0 < 7832000) || N0 > 7921000;
+  const CO = Math.cos(0.35), SE = Math.sin(0.35);
+  const talhao = (x, z) => {
+    const u = (E0 + x) * CO + (N0 - z) * SE, v = (N0 - z) * CO - (E0 + x) * SE, i = Math.floor(u / 410), j = Math.floor(v / 290), h = semente2(i, j) >>> 0;
+    return h % 100 < 55 && u - i * 410 > 14 && v - j * 290 > 14 ? { u, v, idade: 0.6 + ((h >>> 8) % 100) / 190 } : null;
   };
 
   /* árvores que aparecem na ortofoto */
@@ -68,8 +75,12 @@ export function plantar(b, vs, H, ocup, piso, baixo, malhaPostes, rua) {
     const x = a[i], z = a[i + 1], g = a[i + 2];
     if (rua(x, z) || !livre(x, z)) continue;
     const y = H.em(x, z), c = chao(x, z), praia = y < 7 && (c === 1 || c === 3 || temAreia(piso, x, z, 5));
-    const e = praia ? (rnd() < 0.66 ? (rnd() < 0.8 ? 0 : 1) : 2) : c === 7 ? (rnd() < 0.12 ? 1 : rnd() < 0.55 ? 2 : 3) : rnd() < 0.1 ? 0 : rnd() < 0.5 ? 3 : 4;
-    poe(x, z, e <= 1 ? 0.75 + rnd() * 0.5 : 0.55 + g * 0.6 + rnd() * 0.25, e, rnd());
+    const q = rnd(), roca = !praia && c !== 7, grupo = roca && semente2(Math.floor((E0 + x) / 90), Math.floor((N0 - z) / 90)) % 9 === 0; // beira de cerca: ou é tudo eucalipto ou não tem nenhum
+    const e = praia ? (q < 0.5 ? 0 : q < 0.62 ? 1 : q < 0.78 ? 7 : 2) : c === 7 ? (q < 0.1 ? 1 : q < 0.36 ? 2 : q < 0.82 ? 3 : 8) : grupo ? 6 : q < 0.09 ? 0 : q < 0.42 ? 3 : q < 0.52 ? 8 : 4;
+    const esc = 0.55 + g * 0.6 + rnd() * 0.25;
+    // copa pequena na foto é árvore nova, não árvore velha em miniatura
+    if ((e === 3 || e === 4) && (esc < 0.85 || rnd() < 0.3)) poe(x, z, esc * 1.3, 9, rnd());
+    else poe(x, z, e <= 1 ? 0.75 + rnd() * 0.5 : e < 6 ? esc : esc + 0.07, e, rnd());
   }
   /* mata fechada: a densidade vem da foto, a posição do sorteio. encosta no sol sai clara na foto e parecia pelada, daí o piso */
   const cabe = 9000, dens = new Float32Array(4096);
@@ -82,12 +93,21 @@ export function plantar(b, vs, H, ocup, piso, baixo, malhaPostes, rua) {
   for (let j = 0; j < 64; j++) for (let i = 0; i < 64; i++) {
     const n = dens[j * 64 + i] * rala;
     if (!n) continue;
-    const c = piso[(j * 2 + 1) * 128 + i * 2 + 1];
+    const c = piso[(j * 2 + 1) * 128 + i * 2 + 1], T = celulose && c === 4 && H.em(i * 16 + 8, j * 16 + 8) > 14 && talhao(i * 16 + 8, j * 16 + 8);
+    if (T) {
+      for (let a = Math.ceil((T.u - 12) / 6); a * 6 < T.u + 12; a++) for (let q = Math.ceil((T.v - 12) / 11); q * 11 < T.v + 12; q++) {
+        const x = a * 6 * CO - q * 11 * SE - E0 + rnd() * 0.5, z = N0 - q * 11 * CO - a * 6 * SE + rnd() * 0.5;
+        if (Math.floor(x / 16) === i && Math.floor(z / 16) === j && rnd() < rala && livre(x, z) && !rua(x, z) && H.em(x, z) > 0.35) poe(x, z, T.idade * (0.92 + rnd() * 0.16), 6, rnd());
+      }
+      continue;
+    }
     for (let k = 0; k < n; k++) {
       if (k + rnd() > n) continue;
       const x = (i + rnd()) * 16, z = (j + rnd()) * 16, y = H.em(x, z);
       if (y < 0.35 || rua(x, z) || !livre(x, z)) continue;
       const baixa = c === 3 || c === 9;
+      // brejo na cota da maré é mangue: árvore de verdade, fechada, uma encostada na outra
+      if (c === 9 && y < 1.4) { poe(x, z, 0.42 + rnd() * 0.42, rnd() < 0.8 ? 4 : 9, rnd()); continue; }
       poe(x, z, baixa ? 0.3 + rnd() * 0.3 : (0.85 + rnd() * 0.8) / Math.sqrt(Math.max(rala, 0.6)), baixa ? (rnd() < 0.55 ? 5 : 4) : rnd() < 0.05 ? 0 : 4, rnd());
       // sub-bosque: sem moita no pé a mata parece pomar
       if (!baixa && rnd() < 0.45) { const u = x + (rnd() - 0.5) * 9, w = z + (rnd() - 0.5) * 9; if (livre(u, w) && !rua(u, w)) poe(u, w, 0.75 + rnd() * 1.1, 5, rnd()); }

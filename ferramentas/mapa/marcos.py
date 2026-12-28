@@ -9,6 +9,7 @@ import math
 import pickle
 import random
 import re
+import sys
 
 import numpy as np
 import shapely
@@ -254,6 +255,51 @@ def embarcacoes():
         poe(tipo, e, n, 0, giro(math.cos(math.radians(rumo)), math.sin(math.radians(rumo))), .8, .8, .8, rnd.randrange(997))
 
 
+# colônia que puxa o barco pra areia no fim da pescaria: leste, norte, quantos
+AREIA = [(357000, 7730800, 11), (375200, 7770600, 10), (413400, 7827300, 9), (364900, 7747700, 9), (320700, 7694700, 6), (312300, 7676900, 7), (376000, 7782000, 6), (421600, 7927600, 6)]
+
+
+def encalhados():
+    rnd = random.Random(280)
+    for e, n, quantos in AREIA:
+        # primeiro acha a areia mais perto do porto, depois junta a turma em volta dela
+        perto = sorted((math.hypot(dx, dy), e + dx, n + dy) for dx in range(-1200, 1201, 16) for dy in range(-1200, 1201, 16) if seca(e + dx, n + dy))
+        if not perto:
+            print(f"{e} {n}: sem areia por perto")
+            continue
+        _, ce, cn = perto[0]
+        postos, raio = [], 14
+        while len(postos) < quantos and raio < 260:
+            raio *= 1.004
+            a, d = rnd.uniform(0, 6.283), raio * math.sqrt(rnd.random())
+            p = (ce + math.cos(a) * d, cn + math.sin(a) * d)
+            if not all(seca(p[0] + dx, p[1] + dy) for dx in (-4, 4) for dy in (-4, 4)) or any(math.dist(p, q) < 6.5 for q in postos):
+                continue
+            postos.append(p)
+            q = em(*p)
+            de, dn = q.cota(p[0] - 6, p[1]) - q.cota(p[0] + 6, p[1]), q.cota(p[0], p[1] - 6) - q.cota(p[0], p[1] + 6)
+            poe("bote", *p, q.cota(*p) + .2, giro(de, dn) + rnd.gauss(0, .3) + (math.pi if rnd.random() < .3 else 0), 1, 1, .85 + rnd.random() * .3, rnd.randrange(997))
+        print(f"{e} {n}: {len(postos)} de {quantos} na areia, a {_:.0f} m do porto")
+
+
+def seca(e, n):
+    q = em(e, n)
+    return q is not None and q.chao(e, n) == 1 and .7 < q.cota(e, n) < 3.2
+
+
+BARCOS = ("traineira", "atuneiro", "bote", "lancha", "escuna", "veleiro", "graneleiro", "conteiner", "petroleiro")
+
+
+def so_barcos():
+    """Refaz a frota sem encostar no resto: python marcos.py --barcos"""
+    antes = json.loads((SAIDA / "marcos.json").read_text())
+    embarcacoes()
+    encalhados()
+    itens = {k: v for k, v in antes["itens"].items() if k not in BARCOS} | dict(saida)
+    (SAIDA / "marcos.json").write_text(json.dumps({"itens": itens, "pieres": antes["pieres"]}, separators=(",", ":")))
+    print({k: len(v) for k, v in itens.items()})
+
+
 def principal():
     d = pickle.load(open(CACHE / "osm.pkl", "rb"))
     ruas = [shapely.LineString(v[2]) for v in d["vias"] if len(v[2]) > 1 and v[3].get("highway") not in ("footway", "cycleway", "track")]
@@ -262,6 +308,7 @@ def principal():
     cilindros(predios)
     farois(d["pontos"])
     embarcacoes()
+    encalhados()
     fora = {"itens": saida, "pieres": pieres([(q[0], q[1], q[2]) for q in d["linhas"]])}
     (SAIDA / "marcos.json").write_text(json.dumps(fora, separators=(",", ":")))
     n = 0
@@ -273,4 +320,4 @@ def principal():
 
 
 if __name__ == "__main__":
-    principal()
+    so_barcos() if "--barcos" in sys.argv else principal()

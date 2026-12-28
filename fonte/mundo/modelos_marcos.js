@@ -255,7 +255,8 @@ function bote(n) {
   const o = new Obra();
   o.casco({ L: 5.6, B: 1.65, D: 0.46, C: 0.22, proa: 0.5, popa: 0.2, espelho: 0.8, sobe: 0.34, lanca: 0.07, faixa: 0.06, borda: 0.34, n: n ? 5 : 11, fundo: [240, 240, 236], lado: BRANCO, qLado: 1, qFaixa: 2, friso: 0.12, conves: [156, 126, 92] });
   for (const z of [-1.4, -0.1, 1.1]) o.caixa(-0.66, 0.3, z - 0.13, 0.66, 0.34, z + 0.13, M.madeira, [176, 146, 104]);
-  if (!n) o.caixa(-0.13, 0.2, -3.02, 0.13, 0.86, -2.72, M.metal, [48, 52, 56]).barra([0, 0.3, -2.9], [0, -0.4, -2.95], 0.1, M.metal, [120, 122, 124]);
+  // motor de popa: pescoço, capô e a alavanca do leme. era um caixote só, parecia caixa de som amarrada no barco
+  if (!n) o.caixa(-0.09, 0.22, -2.98, 0.09, 0.5, -2.76, M.metal, [92, 96, 100]).caixa(-0.15, 0.5, -3.1, 0.15, 0.68, -2.66, M.metal, [44, 48, 54]).caixa(-0.155, 0.68, -3.11, 0.155, 0.72, -2.65, M.metal, [206, 208, 210]).caixa(-0.13, 0.72, -3.07, 0.13, 0.8, -2.7, M.metal, [44, 48, 54]).barra([0, 0.3, -2.9], [0, -0.4, -2.95], 0.09, M.metal, [120, 122, 124]).barra([0.03, 0.56, -2.68], [0.16, 0.66, -2.2], 0.03, M.metal, [40, 42, 46]);
   return o;
 }
 

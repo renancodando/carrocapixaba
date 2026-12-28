@@ -19,7 +19,11 @@ out vec2 vUV;
 flat out vec3 vM; // material, fase, altura da linha d'água
 void main() {
   vec3 p = aPos * iEsc.xyz, n = normalize(aNor / iEsc.xyz), lugar = iPos.xyz + uBase;
-  if (uBoia.y > 0.) {
+  if (uBoia.y > 0. && iPos.y > .4) { // barco puxado pra areia deita de lado, não fica em pé feito cavalete
+    float r = fract(iEsc.w) > .5 ? .2 : -.2;
+    p.y += p.x * r; p.x -= p.y * r;
+    n = normalize(n + vec3(-n.y * r, n.x * r, 0.));
+  } else if (uBoia.y > 0.) {
     float f = fract(iEsc.w) * 6.2832, w = 6.2832 / max(uMar.y, 2.5), k = .05 + uMar.x * floor(iEsc.w) * .05; // inteiro = quanto o lugar pega de onda
     float r = (sin(uTempo * w + f) + .5 * sin(uTempo * w * 1.7 + f * 3.)) * uBoia.y * k, a = sin(uTempo * w * .83 + f * 2.) * uBoia.y * .5 * k;
     p.y += p.x * r + p.z * a; p.x -= p.y * r; p.z -= p.y * a;
