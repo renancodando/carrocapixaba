@@ -258,11 +258,11 @@ function muros(gs, H, ocup, parede, plano, paredes, b, chao, folga, praia) {
   const tem = (x, z) => x >= 0 && z >= 0 && x < 1024 && z < 1024 && ocup[(z >> 1) * 512 + (x >> 1)] > 0;
   for (let g = 0; g < gs.tipo.length; g++) {
     if (gs.tipo[g] !== 1) continue;
-    const a = gs.ini[g], n = gs.ini[g + 1] - a, p = gs.p, larg = gs.larg[g] / 10 + 0.1;
+    const a = gs.ini[g], n = gs.ini[g + 1] - a, p = gs.p;
     const linha = [];
     let c = 0;
     for (let i = 0; i < n; i++) {
-      const q = Math.min(i, n - 2), dx = p[(a + q + 1) * 2] - p[(a + q) * 2], dz = p[(a + q + 1) * 2 + 1] - p[(a + q) * 2 + 1], L = Math.hypot(dx, dz) || 1;
+      const q = Math.min(i, n - 2), dx = p[(a + q + 1) * 2] - p[(a + q) * 2], dz = p[(a + q + 1) * 2 + 1] - p[(a + q) * 2 + 1], L = Math.hypot(dx, dz) || 1, larg = gs.larg[a + i] / 20 + 0.1;
       if (i) c += Math.hypot(p[(a + i) * 2] - p[(a + i - 1) * 2], p[(a + i) * 2 + 1] - p[(a + i - 1) * 2 + 1]);
       linha.push([p[(a + i) * 2] - (dz / L) * larg, p[(a + i) * 2 + 1] + (dx / L) * larg, c, -dz / L, dx / L]);
     }

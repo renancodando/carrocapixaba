@@ -25,28 +25,6 @@ function empacotarRede(nomes, vs) {
   return { nomes, pts, vias: lista };
 }
 
-/**
- * Alça de viaduto colada na pista de baixo: com relevo de 8 em 8 m a rua virava uma rampa de skate de lado.
- * Cada nó passa a obedecer a rua mais perto dele. Nó da borda não mexe, senão abre fresta com o vizinho.
- */
-function aplainar(b) {
-  const A = b.alt, dono = new Map(), r = {}, em = (x, z) => { const u = Math.min(Math.max(x / 8, 0), 127.999), v = Math.min(Math.max(z / 8, 0), 127.999), i = u | 0, j = v | 0, f = u - i, h = v - j, o = j * 129 + i; return (A[o] * (1 - f) + A[o + 1] * f) * (1 - h) + (A[o + 129] * (1 - f) + A[o + 130] * f) * h; };
-  let torta = false;
-  for (const v of lazer(b, 'vias', vias)) if (!v.ponte && v.classe < 5) for (let q = 0; q <= v.L; q += 4) {
-    emVia(v, q, r);
-    const m = v.meia, raio = m + 5, lx = -r.tz, lz = r.tx, c = em(r.x, r.z), cai = Math.abs(em(r.x + lx * m, r.z + lz * m) - em(r.x - lx * m, r.z - lz * m)) / (2 * m);
-    if (cai > 0.13) torta = true;
-    for (let j = Math.max(1, Math.ceil((r.z - raio) / 8)); j <= Math.min(127, Math.floor((r.z + raio) / 8)); j++) for (let i = Math.max(1, Math.ceil((r.x - raio) / 8)); i <= Math.min(127, Math.floor((r.x + raio) / 8)); i++) {
-      const d = Math.hypot(i * 8 - r.x, j * 8 - r.z), k = j * 129 + i, a = dono.get(k);
-      if (d < raio && (!a || d < a[0])) dono.set(k, [d, c, cai]);
-    }
-  }
-  if (!torta) return A;
-  const B = new Float32Array(A);
-  for (const [k, [, c, cai]] of dono) if (cai > 0.13) B[k] = c;
-  return B;
-}
-
 /** Rua da quadra do lado que passa da divisa: quem desenha é o vizinho, mas a roda, o muro e a árvore precisam saber dela aqui. */
 function invasoras(em, verDet) {
   const sobra = [], detS = [];
@@ -63,6 +41,57 @@ function invasoras(em, verDet) {
     });
   }
   return { sobra, detS };
+}
+
+/**
+ * Barranco colado na rua: o triângulo de 8 m passava por cima do asfalto e a calçada sumia em dente de serra.
+ * Mede quanto o terreno sobra em cima da pista e desce os quatro nós da célula, tudo de uma vez. A conta usa as ruas
+ * dos vizinhos tb e o msm passo nos dois lados, então o nó da divisa sai igual.
+ */
+function escavar(z, H, em) {
+  const falta = new Float32Array(NOS), r = {};
+  const prova = (x, zz, teto) => {
+    if (x < -8 || zz < -8 || x > 1032 || zz > 1032) return;
+    const i = Math.floor(x / 8), j = Math.floor(zz / 8), f = x / 8 - i, h = zz / 8 - j;
+    // fora do bloco o z não existe: vale o relevo cru com o msm rebaixo, que é o que o vizinho vai ter ali
+    const no = (a, b) => (a < 0 || b < 0 || a > 128 || b > 128 ? H.no(a, b) - REBAIXO : z[b * 129 + a]);
+    const sobra = (no(i, j) * (1 - f) + no(i + 1, j) * f) * (1 - h) + (no(i, j + 1) * (1 - f) + no(i + 1, j + 1) * f) * h - teto;
+    if (sobra <= 0) return;
+    for (const [a, b] of [[i, j], [i + 1, j], [i, j + 1], [i + 1, j + 1]]) if (a >= 0 && b >= 0 && a <= 128 && b <= 128 && falta[b * 129 + a] < sobra) falta[b * 129 + a] = sobra;
+  };
+  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+    const n = em(dx, dy);
+    if (!n) continue;
+    const ox = dx * 1024, oz = -dy * 1024;
+    for (const v of lazer(n, 'vias', vias)) {
+      const P = v.p;
+      let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+      for (let k = 0; k < P.length; k += 2) { x0 = Math.min(x0, P[k]); x1 = Math.max(x1, P[k]); z0 = Math.min(z0, P[k + 1]); z1 = Math.max(z1, P[k + 1]); }
+      if (x1 + ox < -24 || z1 + oz < -24 || x0 + ox > 1048 || z0 + oz > 1048) continue;
+      const m = v.meia, passa = v.urbana ? 2.2 : 0.7;
+      for (let q = 0; q <= v.L; q += 2.7) {
+        emVia(v, q, r);
+        const x = r.x + ox, zz = r.z + oz, px = -r.tz, pz = r.tx;
+        if (v.ponte) { for (const u of [-m, -m / 2, 0, m / 2, m]) prova(x + px * u, zz + pz * u, r.y - 0.3); continue; } // aterro da cabeceira não fura o tabuleiro
+        for (const u of [-m, -m / 2, 0, m / 2, m]) prova(x + px * u, zz + pz * u, H.em(x + px * u, zz + pz * u) - 0.05);
+        for (const l of [-1, 1]) prova(x + px * l * (m + passa), zz + pz * l * (m + passa), H.em(x + px * l * m, zz + pz * l * m) + (v.urbana ? 0.26 : 0));
+      }
+    }
+    const c = lazer(n, 'cruz', (q) => cruzamentos(q.s));
+    for (let q = 0; q < c.tipo.length; q++) {
+      const a = c.ini[q], f = c.ini[q + 1];
+      let z0 = 1e9, z1 = -1e9;
+      for (let k = a; k < f; k++) { z0 = Math.min(z0, c.p[k * 2 + 1]); z1 = Math.max(z1, c.p[k * 2 + 1]); }
+      if (z1 + oz < -8 || z0 + oz > 1032) continue;
+      for (let y = Math.ceil(z0 / 2.5) * 2.5; y <= z1; y += 2.5) {
+        const cortes = [];
+        for (let k = a; k < f; k++) { const i = k + 1 < f ? k + 1 : a, y0 = c.p[k * 2 + 1] - y, y1 = c.p[i * 2 + 1] - y; if (y0 < 0 !== y1 < 0) cortes.push(c.p[k * 2] + ((c.p[i * 2] - c.p[k * 2]) * y0) / (y0 - y1)); }
+        cortes.sort((p, q) => p - q);
+        for (let k = 0; k + 1 < cortes.length; k += 2) for (let x = Math.ceil(cortes[k] / 2.5) * 2.5; x <= cortes[k + 1]; x += 2.5) prova(x + ox, y + oz, H.em(x + ox, y + oz) - 0.05);
+      }
+    }
+  }
+  for (let k = 0; k < NOS; k++) z[k] -= falta[k];
 }
 
 /** Altura do dossel por nó. De longe o chão da mata sobe até aqui e a árvore só fura por cima; perto de rua e de casa fica no chão. */
@@ -87,7 +116,7 @@ export async function montar(bx, by, pegar, pintar) {
   const viz = await Promise.all([-1, 0, 1].flatMap((dy) => [-1, 0, 1].map((dx) => pegar(bx + dx, by + dy).catch(() => null))));
   const em = (dx, dy) => viz[(dy + 1) * 3 + dx + 1], b = em(0, 0);
   if (!b) throw new Error('bloco vazio');
-  const alt = (n) => n && lazer(n, 'reta', aplainar), H = new Grade((dx, dy) => alt(em(dx, dy))), z = new Float32Array(alt(b)), peso = new Float32Array(NOS).fill(1), perto = new Uint8Array(NOS);
+  const H = new Grade((dx, dy) => em(dx, dy)?.alt), z = new Float32Array(b.alt), peso = new Float32Array(NOS).fill(1), perto = new Uint8Array(NOS);
 
   // chão embaixo de rua desce um palmo, contando as ruas dos vizinhos tb
   for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
@@ -118,6 +147,7 @@ export async function montar(bx, by, pegar, pintar) {
     }
   }
   for (let k = 0; k < NOS; k++) if (perto[k]) { z[k] -= REBAIXO; peso[k] = 3; }
+  escavar(z, H, em);
 
   const vs = lazer(b, 'vias', vias), verDet = (n) => lazer(n, 'det', (q) => detalhes(q, lazer(q, 'vias', vias))), gs = guias(b.s), pr = lazer(b, 'pr', (q) => predios(q.s));
   const baixo = (x, zz) => { const u = Math.min(Math.max(x / 8, 0), 127.999), v = Math.min(Math.max(zz / 8, 0), 127.999), i = u | 0, j = v | 0, f = u - i, h = v - j, o = j * 129 + i; return (z[o] * (1 - f) + z[o + 1] * f) * (1 - h) + (z[o + 129] * (1 - f) + z[o + 130] * f) * h; };

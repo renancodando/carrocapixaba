@@ -64,7 +64,7 @@ export class Piloto {
       const folga = (s, o) => { P.em(s, null, o); const m = Math.max(o.meia - larg, 0.15); return P.em(s, limitar(o.e + this.fuga, -m, m), o); };
       const s0 = this.s + c.L * 0.55;
       P.em(s0, null, O);
-      const m = Math.max(O.meia - larg, 0.15), tr = this.radar(v, limitar(O.e + this.mania * Math.min(1.1, m * 0.35), -m, m), m);
+      const m = Math.max(O.meia - larg, 0.15), aperta = Math.min(P.veloc(this.perfil, this.s + 6), P.veloc(this.perfil, this.s + 18), P.veloc(this.perfil, this.s + 8 + v * 1.3)) < 9.5, tr = this.radar(v, limitar(O.e + this.mania * Math.min(1.1, m * 0.35), -m, m), m, aperta);
       if (tr.desvio != null) { this.desvio = tr.desvio; this.td = 0.8; }
       const quer = (this.td = (this.td ?? 0) - 1 / 40) > 0 && this.desvio != null ? limitar(this.desvio, -m, m) - O.e : this.mania * Math.min(1.1, m * 0.35);
       this.fuga = (this.fuga ?? this.lado - O.e) + limitar(quer - (this.fuga ?? 0), -0.09, 0.09);
@@ -96,7 +96,8 @@ export class Piloto {
   /** Aceleradinha na largada, cada um na sua mania. */
   acelerada() { const t = performance.now() / 1000 + this.mania * 9; return Math.max(0, Math.sin(t * 5.1) * Math.sin(t * 1.3)) * 0.7; }
 
-  radar(v, l, lim) {
+  /** aperta: esquina fechada chegando. Ali é fila indiana, dois lado a lado viram entalo. */
+  radar(v, l, lim, aperta) {
     const c = this.carro, F = [c.Z[0], c.Z[2]], alc = 9 + v * 1.15, r = {};
     let menor = alc;
     for (const o of this.jogo.todos()) {
@@ -109,7 +110,8 @@ export class Piloto {
       if (fecha < 0.3 && f > 7) continue;
       menor = f;
       const outro = this.lado + lat, dir = outro + cabe + 0.55, esq = outro - cabe - 0.55, cd = dir <= lim + 0.15, ce = esq >= -lim - 0.15;
-      if (cd && (!ce || Math.abs(dir - this.lado) < Math.abs(esq - this.lado))) r.desvio = dir; else if (ce) r.desvio = esq;
+      if (aperta) r.desvio = null;
+      else if (cd && (!ce || Math.abs(dir - this.lado) < Math.abs(esq - this.lado))) r.desvio = dir; else if (ce) r.desvio = esq;
       const folga = f - (o.meta.compr + c.meta.compr) / 2, t = folga / Math.max(fecha, 0.1);
       if (r.desvio == null || (Math.abs(lat) < cabe * 0.92 && t < 0.75)) r.v = Math.max(vo + (folga - 2) * 0.7, 0);
     }

@@ -126,12 +126,12 @@ def conforma(m):
 
 
 # ---------------------------------------------------------------- cruzamentos e guias
-def quebra(p, lim=60, prof=0):
+def quebra(p, lim=60, prof=0, minimo=.35):
     """Polígono sem furo e com poucos vértices: o corta-orelha do worker agradece."""
-    if p.is_empty or p.area < .35:
+    if p.is_empty or p.area < minimo:
         return []
     if p.geom_type != "Polygon":
-        return [x for q in getattr(p, "geoms", []) for x in quebra(q, lim, prof)]
+        return [x for q in getattr(p, "geoms", []) for x in quebra(q, lim, prof, minimo)]
     if (len(p.exterior.coords) <= lim and not p.interiors) or prof > 9:
         return [Polygon(p.exterior)]
     a, b, c, d = p.bounds
@@ -141,7 +141,108 @@ def quebra(p, lim=60, prof=0):
     else:
         y = (b + d) / 2 if not p.interiors else p.interiors[0].centroid.y
         cortes = (shapely.box(a - 1, b - 1, c + 1, y), shapely.box(a - 1, y, c + 1, d + 1))
-    return [x for q in cortes for x in quebra(p.intersection(q), lim, prof + 1)]
+    return [x for q in cortes for x in quebra(p.intersection(q), lim, prof + 1, minimo)]
+
+
+def vagos(U, cx):
+    """Terra estreita entre duas pistas. Canteiro de avenida comprida nem sempre fecha dentro do quadro, então vale o aberto na moldura tb."""
+    r = []
+    for f in shapely.get_parts(cx.difference(U)):
+        if f.geom_type != "Polygon" or f.area > 60000 or f.area < .2:
+            continue
+        toca = f.boundary.intersection(cx.boundary).length
+        larg = 2 * f.area / max(f.length - toca, 1)
+        if larg > 8.5 or toca > larg * 3:
+            continue
+        geo = g_["peg"]["geo"][g_["arvp"].query(f, predicate="intersects")]
+        if len(geo) and shapely.area(shapely.intersection(geo, f)).sum() > .05 * f.area:
+            continue
+        r.append(f)
+    return r
+
+
+def canteiro(f):
+    """(pedaços com a ponta arredondada, a união deles)"""
+    a = shapely.simplify(f.buffer(-.42, quad_segs=3).buffer(.41, quad_segs=3), .03)
+    l = [q for q in shapely.get_parts(a) if q.geom_type == "Polygon" and q.area > 2.5]
+    return l, unary_union(l) if l else Polygon()
+
+
+def segmentos(g):
+    l = [shapely.get_coordinates(p) for p in shapely.get_parts(g)]
+    return shapely.linestrings(np.concatenate([np.stack([p[:-1], p[1:]], 1) for p in l if len(p) > 1]))
+
+
+def passeio(p, U, arv, chao, beira):
+    """Calçada e acostamento com largura viva: aperta no muro, no poste e no bico da quadra em vez de atravessar a rua de trás."""
+    ar, ped = g_["ar"], g_["arvp"]
+    c, f = np.array(p.interpolate(.5, normalized=True).coords[0]), np.array(p.interpolate(min(p.length, p.length / 2 + .2)).coords[0])
+    if not shapely.contains_xy(U, *(c + np.array([c[1] - f[1], f[0] - c[0]]) * .5)):
+        p = p.reverse()                              # asfalto sempre na esquerda, senão metade das calçadas nasce do avesso
+    anel = p.is_ring
+    sv = np.r_[0, np.cumsum(np.hypot(*np.diff(np.array(p.coords), axis=0).T))]
+    s = np.r_[sv, np.linspace(0, p.length, max(2, int(p.length / 4) + 1))]
+    fixo = np.r_[np.ones(len(sv), bool), np.zeros(len(s) - len(sv), bool)]
+    od = np.argsort(s, kind="stable")
+    s, fixo = s[od], fixo[od]
+    fica = np.r_[True, np.diff(s) > .05]
+    fica[-1] = True
+    s, fixo = s[fica], fixo[fica]
+    fixo[0] = fixo[-1] = True
+    n = len(s)
+    q = shapely.get_coordinates(shapely.line_interpolate_point(p, s))
+    em = lambda v: shapely.get_coordinates(shapely.line_interpolate_point(p, v % p.length if anel else np.clip(v, 0, p.length)))
+    t = em(s + .3) - em(s - .3)
+    t /= np.maximum(np.hypot(*t.T), 1e-6)[:, None]
+    nrm = np.c_[t[:, 1], -t[:, 0]]
+    pts = shapely.points(q)
+    folga = np.full(n, 9.0)
+    (r, _), d = ped.query_nearest(pts, max_distance=6, return_distance=True, all_matches=False)
+    folga[r] = d
+    livre = np.full(n, 30.0)                         # até a rua de trás
+    raio = shapely.linestrings(np.stack([q + nrm * .25, q + nrm * 11], 1))
+    r, k = beira[0].query(raio, predicate="intersects")
+    np.minimum.at(livre, r, shapely.distance(pts[r], shapely.intersection(raio[r], beira[1][k])))
+    tipo, larg = np.zeros(n, int), np.zeros(n)
+    for i, k in enumerate(arv.nearest(pts)):
+        a = ar[chao[int(k)]]
+        if a["sup"] in (4, 5) and not a["urb"]:
+            larg[i] = 1.0
+        elif a["urb"] or a["c"] == 5:
+            tipo[i], larg[i] = 1, 4.8 if a["c"] <= 3 and ORLA.search(a["nome"]) and folga[i] > 8 else 2.4 if a["c"] > 2 else 3.0
+        else:
+            larg[i] = 1.3 if a["c"] > 1 else 2.0
+    # o tipo só troca se durar: calçada de 5 m no meio do acostamento é erro, não obra
+    b = np.r_[0, np.flatnonzero(np.diff(tipo)) + 1, n]
+    for i, j in zip(b[:-1], b[1:]):
+        if j - i < n and s[j - 1] - s[i] < 9:
+            tipo[i:j] = tipo[i - 1] if i else tipo[min(j, n - 1)]
+    larg = np.where((tipo == 1) & (larg < 2.4), 2.4, larg)
+    teto = np.where(tipo == 1, livre / 2 - .02, livre / 4.6)
+    w = np.where(tipo == 1, np.maximum(np.minimum(larg, folga - .15), .9), larg)
+    w = np.minimum(w, teto)
+    modo = "wrap" if anel else "edge"
+    e = np.pad(w[:-1] if anel else w, 2, mode=modo)
+    m = np.minimum(np.minimum(e[1:-3], e[2:-2]), e[3:-1])
+    e = np.pad(m, 1, mode=modo)
+    m = (e[:-2] + 2 * e[1:-1] + e[2:]) / 4
+    w = np.clip(np.minimum(np.r_[m, m[0]] if anel else m, np.maximum(teto, .1)), .1, 9)
+    saida, b = [], np.r_[0, np.flatnonzero(np.diff(tipo)) + 1, n]
+    for i, j in zip(b[:-1], b[1:]):
+        j = min(j + 1, n)                            # o ponto da troca é dos dois
+        if j - i < 2:
+            continue
+        guarda = fixo[i:j].copy()
+        guarda[0] = guarda[-1] = True
+        while True:                                  # só fica o ponto que muda a largura de verdade
+            k = np.flatnonzero(guarda)
+            erro = np.abs(w[i:j] - np.interp(s[i:j], s[i:j][k], w[i:j][k]))
+            pior = int(erro.argmax())
+            if erro[pior] < .09 or guarda[pior]:
+                break
+            guarda[pior] = True
+        saida.append((int(tipo[i]), w[i:j][guarda], q[i:j][guarda]))
+    return saida
 
 
 def malha(bx, by):
@@ -206,51 +307,45 @@ def malha(bx, by):
         k = arv.nearest(pt)
         return ar[chao[int(k)]]
 
+    def piso_de(p, raio):
+        """Encontro de asfalto com terra é do asfalto."""
+        perto = [ar[chao[int(k)]] for k in arv.query(p.buffer(raio), predicate="intersects")] or [dono_de(p.representative_point())]
+        return min(perto, key=lambda a: (a["c"], a["sup"]))["sup"]
+
     for p in shapely.get_parts(J):
         if p.geom_type != "Polygon" or p.area < .35:
             continue
-        c = p.representative_point()
-        perto = [ar[chao[int(k)]] for k in arv.query(p.buffer(1), predicate="intersects")] or [dono_de(c)]
-        sup = min(perto, key=lambda a: (a["c"], a["sup"]))["sup"]
+        sup = piso_de(p, 1)
         for q in quebra(p):
             k = q.centroid
             if miolo.covers(k):
                 areas.append((sup, q))
-    # canteiro central: furo comprido e estreito entre duas pistas
-    for p in shapely.get_parts(U):
-        for f in getattr(p, "interiors", []):
-            f = Polygon(f)
-            if f.area > 7000 or 2 * f.area / f.length > 7.5:
-                continue
-            tipo = 101 if f.area > 45 and 2 * f.area / f.length > 1.0 else 102
-            for q in quebra(f):
-                if miolo.covers(q.centroid):
-                    areas.append((tipo, q))
-    ped = g_["arvp"]
-    geo = g_["peg"]["geo"]
-    borda = U.boundary.intersection(miolo)
-    partes = [p for p in shapely.get_parts(shapely.line_merge(borda)) if p.length > .5]
-    for p in partes:
-        n = max(1, int(np.ceil(p.length / 90)))
-        for k in range(n):
-            q = substring(p, p.length * k / n, p.length * (k + 1) / n) if n > 1 else p
-            if q.geom_type != "LineString" or q.length < .3:
-                continue
-            meio = q.interpolate(.5, normalized=True)
-            a = dono_de(meio)
-            c, f = np.array(meio.coords[0]), np.array(q.interpolate(min(q.length, q.length / 2 + .2)).coords[0])
-            if not shapely.contains_xy(U, *(c + np.array([c[1] - f[1], f[0] - c[0]]) * .5)):
-                q = q.reverse()                      # asfalto sempre na esquerda, senão metade das calçadas nasce do avesso
-            if a["sup"] in (4, 5) and not a["urb"]:
-                tipo, larg = 0, 1.0
-            elif a["urb"] or a["c"] == 5:
-                perto = ped.query(q.buffer(5), predicate="intersects")
-                folga = shapely.distance(q, geo[perto]).min() if len(perto) else 9
-                orla = not len(perto) and a["c"] <= 3 and ORLA.search(a["nome"])
-                tipo, larg = 1, 4.8 if orla else float(np.clip(folga - .15, .9, 2.4 if a["c"] > 2 else 3.0))
-            else:
-                tipo, larg = 0, 1.3 if a["c"] > 1 else 2.0
-            guias.append((tipo, larg, np.array(q.coords)))
+    vazios = [(f, *canteiro(f)) for f in vagos(U, cx)]
+    for f, partes, uniao in vazios:
+        # ponta mais fina que um palmo e meio ninguém concreta: vira asfalto
+        for q in shapely.get_parts(f.difference(uniao.buffer(.03)).intersection(miolo)):
+            if q.geom_type == "Polygon" and q.area > .04:
+                areas += [(piso_de(q, 3), k) for k in quebra(q.buffer(.04, join_style="mitre"), minimo=.04)]
+        for g in partes:
+            tipo = 101 if 2 * g.area / g.length > .8 else 102
+            areas += [(tipo, k) for q in shapely.get_parts(g.buffer(-.13, join_style="mitre").intersection(miolo)) for k in quebra(q)]
+            for p in shapely.get_parts(shapely.line_merge(g.boundary.intersection(miolo))):
+                if p.geom_type != "LineString" or p.length < .3:
+                    continue
+                c, d = shapely.get_coordinates(shapely.line_interpolate_point(p, [p.length / 2, p.length / 2 + .05]))
+                if not shapely.contains_xy(g, *(c + np.array([d[1] - c[1], c[0] - d[0]]))):
+                    p = p.reverse()
+                guias.append((2, np.full(len(p.coords), .15), np.array(p.coords)))
+    borda, lados = U.boundary.intersection(miolo), segmentos(U.boundary)
+    beira = shapely.STRtree(lados), lados
+    fora = [f.buffer(.06) for f, *_ in vazios]
+    # boca de ponte: o asfalto do chão acaba reto ali e a calçada dava a volta por cima da pista
+    fora += [linhas[i].buffer(ar[i]["meia"] - .12, cap_style="square") for i in idx if ar[i]["ponte"]]
+    if fora:
+        borda = borda.difference(unary_union(fora))
+    for p in shapely.get_parts(shapely.line_merge(borda)):
+        if p.geom_type == "LineString" and p.length > .5:
+            guias += passeio(p, U, arv, chao, beira)
     return donos, vaos, areas, guias, U
 
 
@@ -292,6 +387,40 @@ def delta2(a):
 def bytes2(a):
     b = np.ascontiguousarray(a).astype("<i2").view("u1").reshape(-1, 2)
     return np.concatenate([b[:, 0], b[:, 1]])
+
+
+def cat(l, dt="i2", forma=(0,)):
+    return np.concatenate(l).astype(dt) if l else np.zeros(forma, dt)
+
+
+def aneis(l):
+    return cat([np.vstack([p[:1], np.diff(p, axis=0)]).ravel() for p in l])
+
+
+def secoes_rua(x0, y0, areas, guias):
+    """gl é a largura de cada vértice, em 1/20 m. gt: 0 acostamento, 1 calçada, 2 meio-fio de canteiro."""
+    ip = lambda p: np.round((np.asarray(p) - (x0, y0)) * (Q, Q)).astype("i4")
+    ja, gu = [ip(shapely.geometry.polygon.orient(q, 1).exterior.coords[:-1]) for _, q in areas], [ip(c) for *_, c in guias]
+    return {
+        "jt": np.array([t for t, _ in areas], "u1"), "jn": np.array([len(q) for q in ja], "u1"), "jxy": bytes2(aneis(ja)),
+        "gt": np.array([t for t, *_ in guias], "u1"), "gl": np.concatenate([np.clip(np.round(l * 20), 1, 255) for _, l, _ in guias] or [np.zeros(0)]).astype("u1"),
+        "gn": np.array([len(q) for q in gu], "u2"), "gxy": bytes2(aneis(gu)),
+    }
+
+
+def remenda(b):
+    """Refaz só cruzamento, calçada e canteiro de um bloco pronto. O resto do .bin não é tocado."""
+    carrega()
+    arq = SAIDA / "b" / f"{b[0]}_{b[1]}.bin"
+    d = gzip.decompress(arq.read_bytes())
+    n = int.from_bytes(d[:4], "little")
+    cab = json.loads(d[4:4 + n])
+    sec = {k: np.frombuffer(d, t if t.endswith("1") else "<" + t, q, 4 + n + o) for k, (t, o, q) in cab.pop("s").items()}
+    if not len(sec.get("vc", ())) and not len(sec.get("jt", ())):
+        return 0
+    _, _, areas, guias, _ = malha(*b)
+    sec.update(secoes_rua(b[0] * BLOCO, b[1] * BLOCO, areas, guias))
+    return grava(arq, cab, sec)
 
 
 def bloco(b, foto):
@@ -466,14 +595,6 @@ def bloco(b, foto):
             tp = 1 if t.get("highway") == "traffic_signals" else 2 if t.get("highway") == "crossing" else 3 if t.get("highway") == "bus_stop" else 4 if t.get("traffic_calming") else 5 if t.get("highway") == "speed_camera" else 6
             O.append((tp, *ip(g_["pts"][k])))
 
-    def cat(l, dt="i2", forma=(0,)):
-        return np.concatenate(l).astype(dt) if l else np.zeros(forma, dt)
-
-    def aneis(l):
-        return cat([np.vstack([p[:1], np.diff(p, axis=0)]).ravel() for p in l])
-
-    ja = [ip(shapely.geometry.polygon.orient(q, 1).exterior.coords[:-1]) for _, q in areas]
-    gu = [ip(c) for *_, c in guias]
     sec = {
         "alt": bytes2(delta2(np.round(alt * 32)).ravel()),
         "piso": piso.astype("u1").ravel(),
@@ -482,8 +603,7 @@ def bloco(b, foto):
         "arvt": np.round(np.clip(tam[od], 0, 1) * 15).astype("u1"),
         "va": np.array(V["a"], "u4"), "vb": np.array(V["b"], "u4"), "vf": np.array(V["f"], "u2"), "vm": np.array(V["m"], "u1"), "vv": np.array(V["v"], "u1"),
         "vn": np.array(V["nm"], "u2"), "vt": np.array(V["t"], "u2"), "vc": np.array(V["n"], "u2"), "vxy": bytes2(cat([x.ravel() for x in V["xy"]])), "vz": bytes2(cat(V["z"])),
-        "jt": np.array([t for t, _ in areas], "u1"), "jn": np.array([len(q) for q in ja], "u1"), "jxy": bytes2(aneis(ja)),
-        "gt": np.array([t for t, *_ in guias], "u1"), "gl": np.array([int(round(l * 10)) for _, l, _ in guias], "u1"), "gn": np.array([len(q) for q in gu], "u2"), "gxy": bytes2(aneis(gu)),
+        **secoes_rua(x0, y0, areas, guias),
         "pt": np.array(P["tipo"], "u1"), "ph": np.array(P["alt"], "u1"), "pc": np.array(P["cor"], "u2"), "pn": np.array(P["n"], "u1"), "pxy": bytes2(aneis(P["xy"])),
         "ot": np.array([o[0] for o in O], "u1"), "oxy": np.array([o[1:] for o in O], "i2").ravel(),
         "cor": np.frombuffer(buf.getvalue(), "u1"),
@@ -507,6 +627,13 @@ def macro(m):
 
 if __name__ == "__main__":
     t = time.time()
+    if "--ruas" in sys.argv:
+        quais = [tuple(map(int, a.split("_"))) for a in sys.argv[2:]] or sorted(tuple(map(int, a.stem.split("_"))) for a in (SAIDA / "b").glob("*.bin"))
+        carrega()
+        with Pool(4) as p:
+            tams = list(p.imap_unordered(remenda, quais, 2))
+        print("ruas refeitas em", sum(k > 0 for k in tams), "blocos", f"{time.time() - t:.0f}s")
+        sys.exit()
     por = {}
     for b in json.load(open(CACHE / "blocos.json")):
         por.setdefault((b[0] // 4, b[1] // 4), []).append(tuple(b))

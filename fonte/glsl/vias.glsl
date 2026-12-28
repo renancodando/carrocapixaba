@@ -63,7 +63,7 @@ vec2 pintura(float v, float u, float meia, int fl, int classe, vec2 fw) {
 }
 vec4 placa(vec2 uv, vec4 r) { return textureGrad(tPlacas, r.xy + clamp(uv, 0., 1.) * r.zw, dFdx(uv) * r.zw, dFdy(uv) * r.zw); }
 void main() {
-  int t = vT.x, piso = vT.y, fl = vT.z, classe = vT.w;
+  int t = vT.x, piso = vT.y, fl = vT.z, classe = vT.w & 7;
   float v = vF.x, u = vF.y, meia = vF.z, dist = length(vP), perto = smoothstep(150., 35., dist);
   vec2 xz = vP.xz + uAtlas.xy, uv = xz * uAtlas.z, fw = vec2(fwidth(v), fwidth(u));
   vec4 macro = texture(tCor, uv);
@@ -79,6 +79,8 @@ void main() {
   bool lateral = abs(normalize(cross(dFdx(vP), dFdy(vP))).y) < .45;
   vec2 deita = lateral ? vec2(v, vP.y + uAltCam) : xz;
   bool rola = t == 0 || t == 1 || t == 8 || t == 9;
+  // beirada sem meio-fio é emenda de asfalto com asfalto: nada de sarjeta, areia ou barro ali
+  float guia = (vT.w & (u > 0. ? 16 : 8)) != 0 ? 0. : 1.;
   float areia = 0., poste = pele.r * 1.7;
   if (rola && piso < 1) {
     // asfalto: massa nova, massa velha, remendo, trilha de pneu, piche na trinca e óleo no meio da faixa
@@ -124,17 +126,22 @@ void main() {
       }
       // sarjeta de concreto e a sujeirinha que junta nela
       if ((fl & 16) != 0 && (fl & 64) == 0 && classe > 0) {
-        float sj = smoothstep(meia - .34, meia - .3, abs(u));
+        float sj = guia * smoothstep(meia - .34, meia - .3, abs(u));
         a = mix(a, vec3(.2, .195, .18) * (.85 + .3 * ruidoV(xz * 2.)), sj * .85);
-        a = mix(a, vec3(.17, .13, .085), smoothstep(meia - .55, meia - .02, abs(u)) * ruidoV(xz * 1.3) * .7);
+        a = mix(a, vec3(.17, .13, .085), guia * smoothstep(meia - .55, meia - .02, abs(u)) * ruidoV(xz * 1.3) * .7);
         vec2 c3 = vec2(fract(v / 41.) * 41. - 20. + 9. * (acaso1(floor(v / 41.)) - .5), u - meia * .3);
         float r = length(c3), tampa = smoothstep(.33, .31, r) * perto;
         a = mix(a, vec3(.055, .05, .046) * (.8 + .5 * step(.5, fract((c3.x + c3.y) * 9.))), tampa);
         a *= 1. - .5 * smoothstep(.03, 0., abs(r - .34)) * perto;
         piche *= 1. - max(sj, tampa);
-      } else a = mix(a, macro.rgb * .5, smoothstep(meia - .5, meia, abs(u)) * ruidoV(xz * 1.9) * .6);
-      areia = pele.g * mix(.16 * (1. - .7 * trilha), 1.1, smoothstep(meia - 1.5, meia - .05, abs(u)));
-    } else areia = pele.g * .16;
+      } else a = mix(a, macro.rgb * .5, guia * smoothstep(meia - .5, meia, abs(u)) * ruidoV(xz * 1.9) * .6);
+      areia = pele.g * mix(.16 * (1. - .7 * trilha), 1.1, guia * smoothstep(meia - 1.5, meia - .05, abs(u)));
+    } else {
+      // no cruzamento o pneu passa pra todo lado: escurece por igual, com borrão de borracha e pingo de óleo onde se espera o sinal
+      a *= (.8 + .16 * ruidoV(xz * .55 + 3.)) * (1. - .16 * smoothstep(.55, .8, ruidoV(xz * .19 + 31.)));
+      liso = .3;
+      areia = pele.g * .16;
+    }
 #ifndef SOMBRA_LEVE
     // trinca de bloco: placa de 3 ou 4 metros, fina, que a prefeitura às vezes lembra de selar
     if (perto > 0.) {
@@ -171,6 +178,7 @@ void main() {
       float lado = u > 0. ? vD.y : vD.x, s = u > 0. ? 1. : -1., util = (fl & 8) != 0 ? meia : meia * .5, cu = (fl & 8) != 0 ? 0. : meia * .5;
       bool vale = (fl & 8) == 0 || u > -99.;
       if ((fl & 8) != 0) { lado = vD.y; s = 1.; }
+      if ((vT.w & (s > 0. ? 64 : 32)) != 0) lado -= 5.4; // para antes da faixa, não em cima do pedestre
       if (vale && lado < 9.) {
         tt.x = max(tt.x, risca(lado - 1.25, .2, max(fw.x, .02)) * step(.25, meia - abs(u)));
         if (classe > 2) {
