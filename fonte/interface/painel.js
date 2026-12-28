@@ -98,8 +98,8 @@ export class Painel {
       ver(this.limite, !!r && !!r.v.vmax && r.v.classe < 6);
       if (r?.v.vmax) por(this.limite, r.v.vmax);
       marcar(this.placaRua, 'some', !r);
-      // caiu fora da rua e tá quase parado? aí sim o botão de voltar aparece
-      ver(this.btVolta, (!r && c.vel < 6) || c.Y[1] < 0.6);
+      // caiu fora da rua e tá quase parado, ou furou o pneu? aí sim o botão de voltar aparece
+      ver(this.btVolta, (!r && c.vel < 6) || c.Y[1] < 0.6 || c.rodas.some((w) => w.furado));
     }
     if ((this.tOnde -= dt) <= 0) { this.tOnde = 2; const q = this.atlas.onde(o[0], o[2]); por(this.bairro, q.bairro && q.bairro !== q.cidade ? `${q.bairro}, ${q.cidade}` : q.cidade); }
     this.velocidade(c, kmh);

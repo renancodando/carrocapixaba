@@ -316,6 +316,7 @@ export class Jogo {
     for (const e of c.eventos) {
       if (e.t === 'batida') { c.boneco.amassar(e); c.danificar(e.p, e.n, e.f); this.efeitos.batida(e, c); if (eu) { this.camera.sacudir(e.f / 11); this.comandos.tremer(e.f / 9, e.f / 6, 120); } }
       if (eu && e.t === 'fundo') { this.camera.sacudir(e.f / 9); this.comandos.tremer(e.f / 5, e.f / 8, 90); }
+      if (eu && e.t === 'furou') { this.camera.sacudir(0.5); this.comandos.tremer(1, 0.6, 260); }
       if (eu && e.t === 'seco') { this.camera.sacudir(0.12 + e.f / 16); this.comandos.tremer(e.f / 4, e.f / 5, 60); }
       e.carro = c;
       this.avisar('evento', e);

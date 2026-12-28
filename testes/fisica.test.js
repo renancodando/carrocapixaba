@@ -188,6 +188,21 @@ test('pancada forte entorta e tira motor, e só com o dano ligado', () => {
   assert.ok(bate(true) > 0.02);
 });
 
+test('guia de frente a 90 fura o pneu, o carro puxa e ainda anda', () => {
+  const m = pista({ altura: (x, z) => (z > 12 && x > 0 ? 0.15 : 0) }), vai = (v, dano) => { const c = criar('mare'); c.ajudas.dano = dano; c.por(0, 0, 0, [0, 0, 0, 1], v / 3.6); rodar(c, m, 14 / (v / 3.6)); return c; };
+  assert.ok(!vai(90, false).rodas.some((w) => w.furado), 'dano desligado não fura');
+  assert.ok(!vai(32, true).rodas.some((w) => w.furado), 'subiu devagar não fura');
+  const c = vai(90, true), furou = c.rodas.filter((w) => w.furado);
+  assert.ok(furou.length > 0 && furou.every((w) => !(w.i & 1)), `furou ${furou.map((w) => w.i)}`);
+  c.por(0, 0, 0, [0, 0, 0, 1], 22);
+  assert.ok(!c.rodas.some((w) => w.furado), 'voltou pra pista, pneu novo');
+  Object.assign(c.rodas[0], { furado: true, ar: 0.1 });
+  const antes = c.p[0];
+  rodar(c, pista(), 5, (k) => { k.cmd.angulo = 0; k.cmd.acel = 0.4; });
+  assert.ok(c.p[0] - antes > 0.5, `devia puxar pro lado do furado, andou ${(c.p[0] - antes).toFixed(2)} m`);
+  assert.ok(c.vel > 12 && c.Y[1] > 0.97, `andando a ${kmh(c).toFixed(0)} km/h`);
+});
+
 test('placa, cone e guarda-sol voam, caem no chão e sossegam', () => {
   const m = pista();
   for (const tipo of Object.keys(MOLDES)) for (const v of [8, 38]) {

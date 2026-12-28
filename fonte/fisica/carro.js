@@ -10,7 +10,7 @@ const S = {}; // resposta do chão, reaproveitada: 5 mil objetos por segundo o c
 class Roda {
   constructor(i) {
     this.i = i;
-    Object.assign(this, { comp: 0, velc: 0, chao: 0, om: 0, giro: 0, est: 0, k: 0, t: 0, N: 0, fx: 0, fy: 0, esc: 0, escx: 0, escy: 0, calor: 38, miolo: 36, gasta: 0, sujo: 0, cova: 0, firme: 0, solto: 0, disco: 60, abs: 1, aperto: 0, camb: 0, torto: 0, areia: 0, poca: 0, lam: 0, chato: 0, chatoEm: 0, Fs: 0, solo: 'asfalto', toca: false, nx: 0, ny: 1, nz: 0, cx: 0, cy: 0, cz: 0, vx: 0, vy: 0, tranco: 0, tb: 0 });
+    Object.assign(this, { comp: 0, velc: 0, chao: 0, om: 0, giro: 0, est: 0, k: 0, t: 0, N: 0, fx: 0, fy: 0, esc: 0, escx: 0, escy: 0, calor: 38, miolo: 36, gasta: 0, sujo: 0, cova: 0, ar: 1, furado: false, firme: 0, solto: 0, disco: 60, abs: 1, aperto: 0, camb: 0, torto: 0, areia: 0, poca: 0, lam: 0, chato: 0, chatoEm: 0, Fs: 0, solo: 'asfalto', toca: false, nx: 0, ny: 1, nz: 0, cx: 0, cy: 0, cz: 0, vx: 0, vy: 0, tranco: 0, tb: 0 });
   }
 }
 
@@ -254,6 +254,13 @@ export class Carro {
       o.cova = limitar(o.cova + (solto > 0.3 ? desl * 0.06 * solto * carga * (1 - o.cova) - (av * 0.55 + 0.04) * o.cova : -3 * o.cova) * dt, 0, 1);
       o.sujo = limitar(o.sujo + (solto > 0.3 ? Math.min(1.5, av * 0.25) * solto : Math.min(1, av * 0.1) * o.areia - (av + desl * 2) / 42) * dt, 0, 1);
       o.crr = misturar(so[2], 0.045, o.firme) + av * solto * 0.0035 + solto * o.cova * 0.4;
+      if (o.furado) { // borracha murcha dobra de lado, arrasta e dá uma lapada por volta
+        const falta = 1 - o.ar, volta = Math.floor(o.giro / (Math.PI * 2) + 0.5);
+        o.ar += (0.03 - o.ar) * dt * 1.1;
+        o.mu *= 1 - 0.46 * falta; o.pt *= 1 + 1.5 * falta; o.pk *= 1 + 0.7 * falta; o.crr += 0.055 * falta;
+        o.chato = Math.max(o.chato, falta); o.chatoEm = 0;
+        if (volta !== o.volta && av > 2) { o.volta = volta; if (volta) this.eventos.push({ t: 'lapada', f: falta * Math.min(1, av / 14), i }); }
+      }
       mus += o.mu * o.N; nt += o.N;
     }
     this.aderencia = nt > 0 ? mus / nt : 1;
@@ -319,7 +326,7 @@ export class Carro {
 
   /** O pneu é redondo: 5 amostras embaixo dele fazem o carro subir a guia em vez de teleportar. */
   #apoio(o, dt, mundo, molhado, ar) {
-    const { X, Y, Z, p, h } = this, i = o.i, r = this.r[i], lx = this.px[i], lz = this.pz[i], desce = h - r + this.sag[i] - o.comp;
+    const { X, Y, Z, p, h } = this, i = o.i, cheio = this.r[i], r = cheio - 0.05 * (1 - o.ar), lx = this.px[i], lz = this.pz[i], desce = h - cheio + this.sag[i] - o.comp;
     const bx = (o.hx = p[0] + X[0] * lx + Z[0] * lz - Y[0] * desce), hy = (o.hy = p[1] + X[1] * lx + Z[1] * lz - Y[1] * desce), bz = (o.hz = p[2] + X[2] * lx + Z[2] * lz - Y[2] * desce);
     const s = Math.sin(o.est), c = Math.cos(o.est);
     let fx = X[0] * s + Z[0] * c, fz = X[2] * s + Z[2] * c;
@@ -361,6 +368,8 @@ export class Carro {
     const va = o.primeira ? 0 : limitar((o.aperto - antes) / dt, -2.5, 2.5), aro = Math.max(0, o.aperto - 0.07);
     o.primeira = false;
     o.N = limitar(this.kt[i] * (o.aperto + aro * 5) + this.ct[i] * va, 0, this.nest[i] * 7);
+    // guia de frente a 70 morde a borracha entre o aro e o concreto, e o pneu desiste em três segundos
+    if (aro > 0.068 && this.ajudas.dano && !o.furado) { o.furado = true; this.eventos.push({ t: 'furou', i }); }
     if (aro > 0.004 && !o.bateu) { o.bateu = 0.35; this.eventos.push({ t: 'fundo', f: 1.6 + aro * 60, i, aro: true }); }
     // buraco e guia dão pancada seca, mais curta que o fim de curso. com dano ligado a roda amassa
     if (o.tranco > 0.02 && va > 0.9 && !o.bateu) { o.bateu = 0.16; this.eventos.push({ t: 'seco', f: va, i }); if (this.ajudas.dano && o.tranco > 0.035 && this.vel > 19) o.torto = limitar(o.torto + (i & 1 ? -0.0025 : 0.0025), -0.05, 0.05); }
