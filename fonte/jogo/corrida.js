@@ -53,13 +53,22 @@ export class Corrida {
       return p;
     });
     jogo.pista.montar(this.enfeites());
-    jogo.pista.tracar(P, P.perfil(jogo.jogador.f, { molhado: jogo.amb.clima.molhado, ritmo: 0.97 }));
+    jogo.pista.tracar(P);
+    this.linha();
     jogo.pista.ligada = jogo.progresso.ajustes.tracado !== false;
     jogo.transito.densidade = (info.transito ?? 0) * jogo.progresso.ajustes.transito;
     jogo.transito.reiniciar();
     jogo.carros.livrar(P);
     andar(1);
     return this;
+  }
+
+  /** Seta azul ou vermelha no chão depende de quanto o SEU carro segura, com a água que tem agora. */
+  linha() {
+    const { pista, jogador, amb } = this.jogo, { molhado, poca = 0 } = amb.clima;
+    if (Math.abs(molhado + poca - (this.agua ?? 9)) < 0.15) return;
+    this.agua = molhado + poca;
+    pista.perfil = this.percurso.perfil(jogador.f, { molhado, poca, ritmo: 0.97 });
   }
 
   por(c, v) { const { mundo } = this.jogo; mundo.chao(v.x, v.z, v.y + 3, A); c.por(v.x, (A.y ?? v.y) + 0.02, v.z, deitar(v.giro, A.nx ?? 0, A.ny ?? 1, A.nz ?? 0), 0); c.boneco.guardar(); c.boneco.antes = null; c.boneco.consertar(); }
@@ -118,6 +127,7 @@ export class Corrida {
     this.tLonge = (this.longe ?? 0) > (this.meia ?? 5) + 26 ? (this.tLonge ?? 0) + dt : 0;
     if (this.tLonge > 6 && !this.acabou) { jogo.voltar(); this.tLonge = 0; }
     if (this.correndo && !this.acabou) this.tempo += dt;
+    this.linha();
     for (const p of this.rivais) p.distancia(dt, 420);
     this.classificar(dt);
     if (!this.acabou && !P.fechado && this.s >= this.chegada) this.terminar();

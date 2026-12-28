@@ -1,5 +1,5 @@
 // O carro de verdade: corpo rígido solto no espaço, quatro pneus e um motor tentando convencer os quatro. Nada de trilho invisível.
-import { curva, curvaSolta, SOLOS, soloDe, ondulado, onda, aquaplana, pega } from './pneu.js';
+import { curva, curvaSolta, SOLOS, soloDe, ondulado, onda, aquaplana, laminaMedia, pega } from './pneu.js';
 import { limitar, misturar, saturar } from '../base/matematica.js';
 
 export const HZ = 240, PASSO = 1 / HZ;
@@ -366,7 +366,8 @@ export class Carro {
     if (o.tranco > 0.02 && va > 0.9 && !o.bateu) { o.bateu = 0.16; this.eventos.push({ t: 'seco', f: va, i }); if (this.ajudas.dano && o.tranco > 0.035 && this.vel > 19) o.torto = limitar(o.torto + (i & 1 ? -0.0025 : 0.0025), -0.05, 0.05); }
     const e = r + this.d0 - o.aperto;
     o.cx = bx - n0 * e; o.cy = hy - n1 * e; o.cz = bz - n2 * e;
-    o.lam = molhado * (o.solo === 'asfalto' || o.solo === 'bloquete' || o.solo === 'concreto' ? mundo.pele ? 0.45 + (ar?.poca ?? 0) * (this.simples ? 1.3 : 6.5 * o.poca) : 1 : 0.3);
+    const liso = o.solo === 'asfalto' || o.solo === 'bloquete' || o.solo === 'concreto', agua = ar?.poca ?? 0;
+    o.lam = !liso ? molhado * 0.3 : this.simples ? laminaMedia(molhado, agua) : molhado * (mundo.pele ? 0.45 + agua * 6.5 * o.poca : 1);
   }
 
   /** Pancada forte cobra a conta: roda torta puxando pro lado, radiador furado, asa no chão. n empurra o carro. */

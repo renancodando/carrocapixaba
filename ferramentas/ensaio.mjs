@@ -1,5 +1,5 @@
 // Ensaio geral: roda as corridas sem tela, com a física e as ruas de verdade, e diz onde os pilotos entalam.
-// node ferramentas/ensaio.mjs [ids] · CARRO=besouro N=4 VOLTAS=1
+// node ferramentas/ensaio.mjs [ids] · CARRO=besouro N=4 VOLTAS=1 CHUVA=22 (mm/h, 22 é temporal)
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
@@ -48,10 +48,10 @@ export class MundoSeco {
   }
 }
 
-export async function ensaiar(id, { carro = 'besouro', n = 4, voltas = 1, ritmo = 0.94, limite = 2400, diz = null, olho = null } = {}) {
-  const P = new Percurso(JSON.parse(readFileSync(`${RAIZ}publico/mapa/corridas/${id}.json`))), mundo = new MundoSeco(), t0 = performance.now(), O = {}, S = {};
+export async function ensaiar(id, { carro = 'besouro', n = 4, voltas = 1, ritmo = 0.94, limite = 2400, chuva = 0, diz = null, olho = null } = {}) {
+  const P = new Percurso(JSON.parse(readFileSync(`${RAIZ}publico/mapa/corridas/${id}.json`))), mundo = new MundoSeco(), t0 = performance.now(), O = {}, S = {}, molhado = Math.min(1, chuva * 2), poca = Math.min(1, chuva / 7);
   for (let i = 0; i < P.n; i++) for (const [a, b] of [[0, 0], [60, 60], [-60, 60], [60, -60], [-60, -60]]) await mundo.carregar(P.x[i] + a, P.z[i] + b);
-  const monta = performance.now() - t0, jogo = { mundo, outros: [], modo: { correndo: true }, amb: { clima: { molhado: 0 } }, todos() { return this.outros; } }, ar = { molhado: 0, rho: 1.18, vento: [0, 0], mar: 0 };
+  const monta = performance.now() - t0, jogo = { mundo, outros: [], modo: { correndo: true }, amb: { clima: { molhado, poca } }, todos() { return this.outros; } }, ar = { molhado, poca, rho: 1.18, vento: [0, 0], mar: 0 };
   const pil = Array.from({ length: n }, (_, k) => {
     const c = new Carro(CARROS[carro], metaDe(carro)), s = (P.fechado ? 0 : 40) - 5 - k * 5.2, lado = k % 2 ? -1.4 : 1.4;
     c.boneco = { m: carro, guardar() {} };
@@ -79,7 +79,7 @@ export async function ensaiar(id, { carro = 'besouro', n = 4, voltas = 1, ritmo 
     olho?.(t, pil, mundo);
     if (diz && Math.floor(t / 10) !== Math.floor((t - DT) / 10)) diz(t, pil);
   }
-  const perfil = P.perfil(CARROS[carro], { ritmo });
+  const perfil = P.perfil(CARROS[carro], { molhado, poca, ritmo });
   let ideal = 0;
   for (let i = 1; i < P.n; i++) ideal += (P.s[i] - P.s[i - 1]) / Math.max(1, (perfil[i] + perfil[i - 1]) / 2);
   return { id, km: +(alvo / 1000).toFixed(2), monta: Math.round(monta), blocos: mundo.b.size, ideal: Math.round(ideal * (P.fechado ? voltas : 1)), tempos: pil.map((p) => (p.fim ? +p.fim.toFixed(1) : `parou em ${Math.round(p.total)}`)), entalos: [...entalos].sort((a, b) => b[1] - a[1]).slice(0, 8), quebrou: pil.reduce((t, p) => t + (p.carro.quebrou ?? 0), 0), pancadas: pil.flatMap((p) => p.pancadas ?? []).length, onde: pil.flatMap((p) => p.pancadas ?? []).slice(0, 12), roda: Math.round((performance.now() - t0 - monta) / 1000) };
@@ -87,6 +87,6 @@ export async function ensaiar(id, { carro = 'besouro', n = 4, voltas = 1, ritmo 
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const todas = JSON.parse(readFileSync(`${RAIZ}publico/mapa/corridas.json`)).corridas.map((c) => c.id), ids = process.argv.slice(2).length ? process.argv.slice(2) : todas;
-  for (const id of ids) console.log(JSON.stringify(await ensaiar(id, { carro: process.env.CARRO, n: +(process.env.N ?? 4), voltas: +(process.env.VOLTAS ?? 1), limite: +(process.env.LIMITE ?? 2400) })));
+  for (const id of ids) console.log(JSON.stringify(await ensaiar(id, { carro: process.env.CARRO, n: +(process.env.N ?? 4), voltas: +(process.env.VOLTAS ?? 1), limite: +(process.env.LIMITE ?? 2400), chuva: +(process.env.CHUVA ?? 0) })));
 }
 // RNCWEB

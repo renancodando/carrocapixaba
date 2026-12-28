@@ -48,6 +48,9 @@ export function pega(pele, miolo, frio) {
   return frio ? 1 - 0.12 * (1 - k(30, 72)) - 0.16 * k(116, 175) : 1 - 0.035 * (1 - k(18, 48)) - 0.15 * k(108, 180);
 }
 
+/** Água na pista pra quem não sente poça por poça: rival, trânsito e a conta de velocidade deles. */
+export const laminaMedia = (molhado, poca = 0) => molhado * (0.45 + poca * 0.8);
+
 /** Lâmina d'água (mm) → qto o pneu perde. Acima de ~85 km/h com poça de verdade ele esquia. */
 export function aquaplana(lamina, v, desenho = 1) {
   if (lamina < 0.6 || v < 8) return 1;

@@ -1,7 +1,8 @@
 // A pista desenhada em cima da rua: meio, largura, linha ideal e o quanto cada carro aguenta em cada curva.
 import { saturar, limitar, misturar } from '../base/matematica.js';
+import { aquaplana, laminaMedia } from '../fisica/pneu.js';
 
-const G = 9.81, GRUDE = { 0: 1, 1: 0.9, 2: 0.86, 3: 1, 4: 0.6, 5: 0.5 };
+const G = 9.81, GRUDE = { 0: 1, 1: 0.9, 2: 0.86, 3: 1, 4: 0.6, 5: 0.5 }, CHUVA = { 0: 0.74, 1: 0.7, 2: 0.6, 3: 0.74, 4: 0.85, 5: 0.95 };
 
 export class Percurso {
   /** d: { id, fechado, x, z, y, m, e, p } em decímetro, guardado como diferença; c = placas de curva, k = cones */
@@ -82,10 +83,12 @@ export class Percurso {
     return r;
   }
 
-  /** Velocidade que esse carro segura em cada ponto (m/s): curva, dps freada, dps arrancada. */
-  perfil(f, { molhado = 0, ritmo = 1 } = {}) {
-    const n = this.n, v = new Float32Array(n), mu0 = f.pneu.mu * misturar(1, 0.72, molhado) * ritmo, asa = (f.aero.asa[0] + f.aero.asa[1]) * 0.6 / f.massa, pot = f.cv * 735 * 0.8, topo = Math.min(105, Math.cbrt((f.cv * 735 * 0.82) / (0.6 * f.aero.cxa)) * 0.98);
-    const mu = (i) => mu0 * (GRUDE[this.piso[i]] ?? 1) * (this.piso[i] > 3 ? f.pneu.terra ?? 1 : 1);
+  /** Velocidade que esse carro segura em cada ponto (m/s): curva, dps freada, dps arrancada. Com água, ninguém passa do ponto em que o pneu começa a boiar. */
+  perfil(f, { molhado = 0, poca = 0, ritmo = 1 } = {}) {
+    const n = this.n, v = new Float32Array(n), mu0 = f.pneu.mu * ritmo, asa = (f.aero.asa[0] + f.aero.asa[1]) * 0.6 / f.massa, pot = f.cv * 735 * 0.8;
+    const boia = (V) => aquaplana(laminaMedia(molhado, poca), V, f.pneu.desenho), mu = (i) => { const p = this.piso[i], terra = p > 3; return mu0 * (GRUDE[p] ?? 1) * misturar(1, (CHUVA[p] ?? 0.74) * (terra ? 1 : f.pneu.chuva ?? 1), molhado) * (terra ? f.pneu.terra ?? 1 : 1); };
+    let topo = Math.min(105, Math.cbrt((f.cv * 735 * 0.82) / (0.6 * f.aero.cxa)) * 0.98);
+    while (boia(topo) < 0.86) topo -= 0.5;
     // rua apertada ninguém encara no talo, e esquina de quarteirão não tem raio pra acertar a linha perfeita: sobra um muro na saída
     for (let i = 0; i < n; i++) { const k = Math.abs(this.k[i]), m = mu(i) * 0.9, d = k - m * Math.max(asa, 0); v[i] = (d <= 1e-5 ? topo : Math.min(topo, Math.sqrt((m * G) / d))) * misturar(0.7, 1, saturar((this.meia[i] - 1.7) / 1.3)) * misturar(0.8, 1, saturar((1 / Math.max(k, 1e-3) - 5) / 19)); }
     if (!this.fechado) v[n - 1] = 2;

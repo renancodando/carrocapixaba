@@ -24,7 +24,8 @@ class Motorista {
     this.colocar(0);
   }
 
-  limite() { const v = this.v; return ((v.vmax || VMAX[v.classe]) / 3.6) * this.calma * (v.piso > 1 && v.piso !== 3 ? 0.6 : 1); }
+  // na chuva todo mundo tira o pé, menos vc
+  limite() { const v = this.v; return ((v.vmax || VMAX[v.classe]) / 3.6) * this.calma * (v.piso > 1 && v.piso !== 3 ? 0.6 : 1) * (1 - 0.1 * (this.jogo.amb?.ar.molhado ?? 0) - 0.14 * (this.jogo.amb?.ar.poca ?? 0)); }
   fim() { return this.sentido > 0 ? this.v.t1 - this.s : this.s - this.v.t0; }
 
   /** Ponto no meio da faixa, a `mais` metros daqui pra frente dentro da via. */

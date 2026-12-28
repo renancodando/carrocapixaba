@@ -8,15 +8,24 @@ export class Piloto {
   constructor(jogo, percurso, carro, { ritmo = 0.94, nome = '', s = 0, lado = 0, alvo = null, ficha = null } = {}) {
     Object.assign(this, { jogo, percurso, carro, ritmo, nome, s, lado, volta: 0, alvo, t: Math.random() * 0.03, desvio: null, preso: 0, re: 0, fuga: null, mania: Math.random() - 0.5, longe: false, erro: 0 });
     this.f = ficha ?? fichaDe(carro.boneco.m);
-    this.perfil = percurso.perfil(this.f, { molhado: jogo.amb.clima.molhado, ritmo });
+    this.tempo();
     carro.piloto = (dt) => this.passo(dt);
     carro.simples = true;
   }
 
   get total() { return this.volta * this.percurso.L + this.s; }
 
+  /** Virou o tempo no meio da corrida? Refaz a conta, senão ele chega na curva achando que tá seco. */
+  tempo() {
+    const { molhado, poca = 0 } = this.jogo.amb.clima, agua = molhado + poca;
+    if (this.perfil && Math.abs(agua - this.agua) < 0.15) return;
+    this.agua = agua;
+    this.perfil = this.percurso.perfil(this.f, { molhado, poca, ritmo: this.ritmo });
+  }
+
   /** Longe do jogador não tem chão carregado: anda na planilha e volta pra física qdo chegar perto. */
   distancia(dt, vista) {
+    this.tempo();
     const c = this.carro, P = this.jogo.jogador.p, d = Math.hypot(c.p[0] - P[0], c.p[2] - P[2]), tem = this.jogo.mundo.em(c.p[0], c.p[2]), some = d > vista || !tem;
     if (some && !this.longe) { this.longe = true; this.vf = Math.max(c.vlong, 5); c.dormindo = true; }
     if (!this.longe) return;
