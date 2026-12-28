@@ -112,7 +112,7 @@ void main() {
   float ingreme = smoothstep(.86, .7, n.y);
   // ortofoto puxa tudo pro cinza azulado (neblina do avião). aqui o verde volta a ser verde
   float lum = dot(m.cor, vec3(.3, .55, .15)), tufo = ruidoV(xz * .12) * .6 + ruidoV(xz * .5) * .4;
-  if (k == 7) m.cor = mix(m.cor, mix((lum * .55 + .085) * vec3(1.12, 1., .84), lum * vec3(.9, 1.1, .42), smoothstep(.52, .62, tufo)), .72);
+  if (k == 7) m.cor = mix(m.cor, mix((lum * .55 + .085) * mix(vec3(1.12, 1., .84), vec3(1.26, .98, .7), smoothstep(3., 9., pele.b * 16. - 4.)), lum * vec3(.9, 1.1, .42), smoothstep(.52, .62, tufo)), .72);
   else if (k != 6 && k > 1) m.cor = relva(macro.rgb, xz, k);
   if (k == 8 || k == 2 || k == 3) {
     // pasto de morro: boi anda em curva de nível e deixa degrau de terra batida. mancha seca no ombro, verde no fundo da grota
@@ -163,7 +163,7 @@ void main() {
       m.cor *= mix(1., (.88 + .24 * acaso(floor(w))) * (1. - .6 * risco), perto * step(9.5, float(k))) * (1. - .34 * smoothstep(.56, .78, sujo) * perto);
       if (dist < 60.) {
         float b = racha(xz * (k == 10 ? .36 : 1.7) + .06 * vec2(ruidoV(xz * 1.9), ruidoV(xz * 1.9 + 7.))), aa = max(fwidth(b), .002);
-        m.cor *= 1. - (k == 10 ? .55 : .3) * smoothstep(60., 30., dist) * smoothstep(.016 + aa, .004, b) * smoothstep(.4, .62, ruidoV(xz * .11 + 13.));
+        m.cor *= 1. - (k == 10 ? .55 : .3 * smoothstep(.965, .99, n.y) * smoothstep(9., 4., pele.b * 16. - 4.)) * smoothstep(60., 30., dist) * smoothstep(.016 + aa, .004, b) * smoothstep(.4, .62, ruidoV(xz * .11 + 13.));
       }
       m.cor = mix(m.cor, relva(macro.rgb, xz, 8) * (.6 + d.x * .5), perto * smoothstep(.5, .72, ruidoV(xz * .27 + 40.) * .7 + ruidoV(xz * 3.1) * .3 + (k == 7 ? .02 : .2 * smoothstep(.16, .0, junta) * claro - .1)) * .85);
     }
