@@ -10,6 +10,8 @@ import Mar from '../mundo/mar.js';
 import Grama from '../mundo/grama.js';
 import Fachadas from '../mundo/fachadas.js';
 import Objetos from '../mundo/objetos.js';
+import Gente from '../mundo/gente.js';
+import Aves from '../mundo/aves.js';
 import Pista from '../mundo/pista.js';
 import Efeitos from '../mundo/efeitos.js';
 import Distante from '../mundo/distante.js';
@@ -59,10 +61,10 @@ export class Jogo {
     this.rede = new Rede(this.mundo);
     this.amb = new Ambiente(x, z);
     this.camera = new CameraJogo(this.rend.cam, this.mundo);
-    const [fachadas, veg, distante, mar, marcos, grama, objetos, pista, efeitos, carros] = [Fachadas, Vegetacao, Distante, Mar, Marcos, Grama, Objetos, Pista, Efeitos, Carros].map((C) => new C(this.mundo, this.nivel, this.rend));
-    Object.assign(this, { objetos, pista, efeitos, carros });
+    const [fachadas, veg, distante, mar, marcos, grama, objetos, gente, aves, pista, efeitos, carros] = [Fachadas, Vegetacao, Distante, Mar, Marcos, Grama, Objetos, Gente, Aves, Pista, Efeitos, Carros].map((C) => new C(this.mundo, this.nivel, this.rend));
+    Object.assign(this, { objetos, gente, aves, pista, efeitos, carros });
     carros.ceu = this.ceu;
-    this.mundo.camadas = [fachadas, veg, distante, marcos, mar, ...(this.nivel.grama ? [grama] : []), objetos, pista, efeitos, carros];
+    this.mundo.camadas = [fachadas, veg, distante, marcos, mar, ...(this.nivel.grama ? [grama] : []), objetos, gente, aves, pista, efeitos, carros];
     this.mundo.ouvintes = [this.rede, ...this.mundo.camadas];
     this.transito = new Transito(this);
     andar(0.04, 'Ligando a chave');
@@ -234,6 +236,11 @@ export class Jogo {
     const e = amb.quadro(dt, cam.pos, mundo, cam.frente);
     this.carros.moveis = [...this.outros.map((o) => o.boneco), ...this.transito.visiveis];
     Object.assign(this.efeitos, { carros: this.estado === 'dirigindo' ? [c, ...this.outros.filter((o) => !o.dormindo)] : [], agua: amb.clima.molhado, vento: amb.ar.vento });
+    if (this.estado !== 'pausa') {
+      const vida = { cam, corpos: [c, ...this.outros], jogador: c, rede: this.rede, hora: amb.hora ?? 12, chuva: amb.clima.v.chuva, mar: amb.ar.mar, sol: e.astros.sol.el, percurso: this.modo?.percurso ?? null };
+      this.gente.passo(Math.min(dt, 0.1), vida);
+      this.aves.passo(Math.min(dt, 0.1), vida);
+    }
     mundo.quadro(cam, dt, this.estado === 'menu' ? 6 : 2.2);
     for (const k of mundo.camadas) k.quadro?.(cam, dt, e, this.ceu);
     rend.lente = saturar(amb.clima.v.chuva / 6) * (this.vitrine ? 0.3 : 1);

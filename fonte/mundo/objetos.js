@@ -50,7 +50,8 @@ function modelos() {
   return { metal, concreto, trafo, longe, sinal, onibus, radar, placa, sol, cadeira };
 }
 /** O que o carro derruba, e onde a cadeirinha fica em volta do guarda-sol. */
-const CAI = ['placa', 'sol', 'cadeira'], CADEIRAS = [[-0.75, 0.55], [0.8, 0.6]];
+const CAI = ['placa', 'sol', 'cadeira'];
+export const CADEIRAS = [[-0.75, 0.55], [0.8, 0.6]];
 
 export default class Objetos {
   constructor(mundo, nivel) {

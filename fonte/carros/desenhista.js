@@ -121,6 +121,7 @@ export default class Carros {
   quadro(cam, dt, est) {
     this.est = est;
     if (this.usa) for (const g of this.usa) for (const n of ['c0', 'r0', 'c1', 'r1', 'c2', 'c3', 's1', 'sr', 's2', 's3']) if (g[n]) g[n].pilha.n = 0;
+    if (this.hm) this.hm.c.pilha.n = this.hm.r.pilha.n = 0;
     this.usa = new Set();
     this.sob.d.length = this.facho.d.length = this.lume.d.length = 0;
     for (const g of this.parados.values()) {
