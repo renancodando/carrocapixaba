@@ -31,7 +31,7 @@ const suv = (paint, escuro) => (t) => {
 
 const perto = (t, x, y, r) => Math.hypot(Math.abs(t.x) - x, t.y * t.alt - y) < r;
 
-/* frente: pra onde o carro aponta no arquivo original. placas: altura da [dianteira, traseira]; o encaixe na lataria é por raio */
+/* frente: pra onde o carro aponta no arquivo original. placas: altura (ou [x, altura]) da [dianteira, traseira]; o encaixe na lataria é por raio */
 const CARROS = {
   agha: { arq: 'khronos_conceito', frente: '+z', compr: 4.36, larg: 2.12, roda: (t) => /Wheel(Front|Rear)[LR]\//.test(`${t.nome}/`) && !/BrakePad/.test(t.nome), tris: 30000,
     classe: porMat({ 0: C.preto, 1: C.vidro, 2: (t) => (/Interior/.test(t.nome) ? C.interior : C.preto), 5: (t) => (/Interior/.test(t.no) ? C.interior : C.metal), 9: null, 10: C.pintura2, 11: C.pintura, 12: C.seta, 13: C.lanterna, 14: C.farol, 15: C.metal, 16: C.brilho, 17: C.disco, 18: C.pneu, 19: C.pneu, 20: C.metal, 21: C.roda }, C.interior), placas: [0.36, 0.33] },
@@ -69,7 +69,7 @@ const CARROS = {
       return t.met > 0.35 && lum(t.c) > 0.25 ? C.metal : t.z < 0.62 && t.z > 0.36 && !t.fora ? C.interior : t.rug < 0.35 ? C.brilho : C.preto;
     }, placas: [0.33, 0.5] },
   itaunas: { arq: '67beae18c3d24be68f9c8f0ec382d8e3', frente: '-x', compr: 5.05, roda: (t) => /Wheel_/.test(t.no), tris: 26000,
-    classe: porMat({ 0: (t) => (vermelho(t.c) ? C.lanterna : lum(t.c) > 0.42 ? C.metal : C.preto), 1: (t) => (t.raio > 0.56 ? C.pneu : C.roda), 2: (t) => (vermelho(t.c) ? C.lanterna : laranja(t.c) ? C.seta : t.z > 0.36 ? C.farol : C.re), 3: C.pintura, 4: C.vidro, 5: null, 6: null }, C.interior), placas: [0.5, 0.88] },
+    classe: porMat({ 0: (t) => (vermelho(t.c) ? C.lanterna : lum(t.c) > 0.42 ? C.metal : C.preto), 1: (t) => (t.raio > 0.56 ? C.pneu : C.roda), 2: (t) => (vermelho(t.c) ? C.lanterna : laranja(t.c) ? C.seta : t.z > 0.36 ? C.farol : C.re), 3: C.pintura, 4: C.vidro, 5: null, 6: null }, C.interior), placas: [0.5, [-0.32, 0.925]] },
   canela: { arq: '194ab4697e7a46be8ffb5103f877cd59', frente: '-x', compr: 4.72, tris: 26000, roda: (t) => t.raioZona < (t.m === 5 ? 0.33 : 0.47) && [4, 5].includes(t.m) && t.lado > 0.6,
     classe: porMat({ 0: null, 1: C.pintura, 2: C.pintura, 3: C.vidro, 4: (t) => (t.roda ? C.pneu : t.fora ? C.preto : C.interior), 5: (t) => (t.roda ? C.roda : C.metal), 6: C.pintura2, 7: C.pintura2, 8: null, 9: C.metal, 11: C.seta, 12: (t) => (t.z > 0.5 ? C.farol : C.re), 14: C.lanterna }, C.interior), placas: [0.47, 0.77] },
   milzinho: { arq: 'cf685e42e7b54f348f6d5c145f1175dc', frente: '+z', compr: 3.69, roda: (t) => /Wheel/.test(t.no), tris: 14000, transito: true,
@@ -341,9 +341,9 @@ for (const id of ids) {
     }
     return m;
   };
-  cfg.placas.forEach((y, k) => {
-    const s = k ? -1 : 1, z = [-1, 0, 1].map((e) => Math.max(...[-0.17, 0, 0.17].map((x) => casca(x, y + e * 0.055, s)))), inc = Math.max(-0.7, Math.min(0.5, (z[2] - z[0]) / 0.11)), zc = Math.max(z[1], z[0] + inc * 0.055, z[2] - inc * 0.055) + 0.008, h = 1 / Math.hypot(1, inc);
-    const q = [[-0.2, -0.065], [0.2, -0.065], [0.2, 0.065], [-0.2, 0.065]].map(([a, b]) => corpo.vert([a * s, y + b * h, s * (zc + b * h * inc)], [0, -inc * h, s * h], C.placa, [a > 0 ? 1 : 0, b > 0 ? 0 : 1, 0], 0.4, 0));
+  cfg.placas.forEach((onde, k) => {
+    const [x0, y] = [onde].flat().length > 1 ? onde : [0, onde], s = k ? -1 : 1, z = [-1, 0, 1].map((e) => Math.max(...[-0.17, 0, 0.17].map((x) => casca(x0 + x, y + e * 0.055, s)))), inc = Math.max(-0.7, Math.min(0.5, (z[2] - z[0]) / 0.11)), zc = Math.max(z[1], z[0] + inc * 0.055, z[2] - inc * 0.055) + 0.008, h = 1 / Math.hypot(1, inc);
+    const q = [[-0.2, -0.065], [0.2, -0.065], [0.2, 0.065], [-0.2, 0.065]].map(([a, b]) => corpo.vert([x0 + a * s, y + b * h, s * (zc + b * h * inc)], [0, -inc * h, s * h], C.placa, [a > 0 ? 1 : 0, b > 0 ? 0 : 1, 0], 0.4, 0));
     corpo.idx.push(q[0], q[1], q[2], q[0], q[2], q[3]);
   });
   const caixa = (c, e, cl = C.metal, cor = [0.62, 0.62, 0.6], rug = 0.42, met = 1) => { for (let a = 0; a < 3; a++) for (const s of [1, -1]) { const u = (a + 1) % 3, w = (a + 2) % 3, n = [0, 0, 0]; n[a] = s; const q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => { const p = [...c]; p[a] += s * e[a]; p[u] += i * e[u]; p[w] += j * e[w]; return corpo.vert(p, n, cl, cor, rug, met); }); corpo.idx.push(q[0], q[1], q[2], q[0], q[2], q[3]); } };

@@ -64,7 +64,7 @@ h1, h2, h3 { font-size: inherit; font-weight: 900; line-height: 1.05; text-wrap:
 .cerco { display: flex; align-items: center; gap: .6rem; padding: .3rem .8rem .22rem; border-radius: .5rem; background: var(--amarelo); color: #17191b; font-weight: 900; }
 .cerco i { width: 8rem; height: .62rem; background: rgb(23 25 27 / .28); overflow: hidden; border-radius: .1rem; margin-top: -.1rem; }
 .cerco i b { display: block; height: 100%; background: var(--vermelho); transform-origin: left; transform: scaleX(0); }
-.fila { position: fixed; right: calc(var(--sr) + var(--beira)); top: 8.4rem; list-style: none; padding: .5rem .8rem .4rem .6rem; border-radius: .6rem; background: rgb(27 29 31 / .7); font-size: .9rem; display: grid; gap: .16rem; }
+.fila { position: absolute; right: calc(var(--sr) + var(--beira)); top: 8.4rem; list-style: none; padding: .5rem .8rem .4rem .6rem; border-radius: .6rem; background: rgb(27 29 31 / .7); font-size: .9rem; display: grid; gap: .16rem; }
 .fila li { display: flex; gap: .55rem; }
 .fila b { width: 1.1rem; text-align: right; font-weight: 900; }
 .fila .eu { color: var(--rosa); }
