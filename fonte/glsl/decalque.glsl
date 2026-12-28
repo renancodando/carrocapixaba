@@ -1,11 +1,13 @@
 #incluir quadro
 layout(location = 0) in vec2 aG;     // -1..1, 0..1
 #ifdef FACHO
+#define PUXA .32
 layout(location = 5) in vec4 iPos;   // nariz do carro, giro
 layout(location = 6) in vec4 iH;     // altura do chão em 4 pontos à frente
 layout(location = 7) in float iF;
 const float DIST[5] = float[5](-.6, 4., 10., 19., 32.);
 #else
+#define PUXA .18
 layout(location = 5) in vec4 iPos;   // centro no chão, força
 layout(location = 6) in vec4 iQ;
 layout(location = 7) in vec2 iM;     // meia largura, meio comprimento
@@ -29,7 +31,9 @@ void main() {
 #endif
   vP = curvar(p + iPos.xyz);
   gl_Position = uVP * vec4(vP, 1.);
-  gl_Position.z -= 2e-5 * gl_Position.w;
+  // a rua é abaulada e a placa é reta: o meio da pista furava a sombra. na conta da profundidade ela chega um palmo pra perto do olho
+  vec4 perto = uVP * vec4(vP * (1. - min(PUXA / max(length(vP), .1), .25)), 1.);
+  gl_Position.z = perto.z / perto.w * gl_Position.w;
 }
 //@fragmento
 #incluir mundo

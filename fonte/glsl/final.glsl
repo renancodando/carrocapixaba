@@ -80,16 +80,18 @@ void main() {
   if (uLente.y > 0.) {
     float z = textureLod(tProf, uv, 0.).r, id = textureLod(tCena, uv, 0.).a;
     vec4 P = uInvVP * vec4(uv * 2. - 1., z * 2. - 1., 1.);
-    int k = int(id + .5);
+    // alpha quebrado é a sombra embaixo do carro: pra essa conta ela é chão. arredondar partia a mancha no meio com uma emenda
+    bool chao = id < .98;
+    int k = chao ? 0 : int(id + .5);
     vec4 a = k > 0 && k < 7 ? uObj[k - 1] * vec4(P.xyz / P.w, 1.) : uVPant * vec4(P.xyz / P.w, 1.);
     vec2 v = (uv - (a.xy / a.w * .5 + .5)) * uLente.y;
     float l = length(v / tx);
-    v *= min(l, 46.) / max(l, 1e-3);
+    v *= min(l, 46.) / max(l, 1e-3) * (chao ? 1. - .7 * id : 1.);
     if (l > 1.5 && a.w > 0.) {
       float g = grao(gl_FragCoord.xy + uQuadroN * 5.588) - .5, w = 1.;
       for (int i = 0; i < BORRAO; i++) {
         vec2 o = uv + v * ((float(i) + .5 + g) / float(BORRAO) - .5);
-        float mesmo = abs(textureLod(tCena, o, 0.).a - id) < .5 ? 1. : .0;
+        float ido = textureLod(tCena, o, 0.).a, mesmo = (chao ? ido < .98 : abs(ido - id) < .5) ? 1. : 0.;
         c += textureLod(tImagem, o, 0.).rgb * mesmo;
         w += mesmo;
       }
