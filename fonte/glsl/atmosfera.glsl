@@ -3,8 +3,10 @@ const float R0 = 6360., R1 = 6460.;
 uniform vec4 uAr;      // extinção mie no chão (1/km), altura de escala mie, albedo mie, g
 uniform vec4 uAstro;   // direção do astro principal, w = força das nuvens sobre a luz direta no ar baixo
 uniform vec4 uAstroCor;
-const vec3 RAY = vec3(5.802e-3, 13.558e-3, 33.1e-3);
-const vec3 OZO = vec3(.65e-3, 1.881e-3, .085e-3);
+// os números de sempre (680, 550 e 440 nm) deixam o ozônio passar vermelho demais e o crepúsculo vira magenta de boate.
+// estes saíram de um ajuste contra 48 comprimentos de onda já convertidos pra sRGB: ferramentas/ceu/ajuste.py. ceu.js usa os mesmos
+const vec3 RAY = vec3(7.076e-3, 14.272e-3, 32.714e-3);
+const vec3 OZO = vec3(2.602e-3, 1.759e-3, .066e-3);
 #define PI_A 3.14159265
 void meio(float h, out vec3 dispR, out float dispM, out vec3 ext) {
   float dr = exp(-h / 8.), dm = exp(-h / uAr.y), doz = max(0., 1. - abs(h - 25.) / 15.);

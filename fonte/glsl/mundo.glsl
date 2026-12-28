@@ -17,7 +17,17 @@ vec4 detalhe(vec2 uv, float camada) { vec4 d = texture(tDetalhe, vec3(uv, camada
 // mesma coisa sem a mancha grande da foto: ladrilho com nuvem repetida entrega o jogo na hora
 vec4 graudo(vec2 uv, float camada) { vec4 d = detalhe(uv, camada); d.r /= max(textureLod(tDetalhe, vec3(uv, camada), 5.6).r * 2., .3); return d; }
 // só a brita: tira da foto tudo que é maior que um dedo. mancha de palmo no asfalto parece barro seco
-vec4 miolo(vec2 uv, float camada) { vec4 d = texture(tDetalhe, vec3(uv, camada), VIES), b = texture(tDetalhe, vec3(uv, camada), VIES + 2.6); return vec4(d.r / max(b.r, .12), clamp(.5 + d.g - b.g, 0., 1.), (d.ba - b.ba) * 2.); }
+// o borrão nunca desce do mip 3.4: colado no chão os dois caíam no mesmo mip e a brita sumia bem na hora de aparecer
+vec4 miolo(vec2 uv, float camada, float mip) {
+  vec4 d = textureLod(tDetalhe, vec3(uv, camada), mip), b = textureLod(tDetalhe, vec3(uv, camada), max(mip + 2.6, 3.4));
+  return vec4(d.r / max(b.r, .12), clamp(.5 + d.g - b.g, 0., 1.), (d.ba - b.ba) * 2.);
+}
+vec4 miolo(vec2 uv, float camada) {
+  vec2 x = dFdx(uv), y = dFdy(uv);
+  float p = dot(x, x), q = dot(y, y), mip = 9. + VIES + .5 * log2(max(min(p, q), max(p, q) * .016) + 1e-14);
+  vec4 d = texture(tDetalhe, vec3(uv, camada), VIES), b = textureLod(tDetalhe, vec3(uv, camada), max(mip + 2.6, 3.4));
+  return vec4(d.r / max(b.r, .12), clamp(.5 + d.g - b.g, 0., 1.), (d.ba - b.ba) * 2.);
+}
 // distância até a emenda entre cacos. asfalto cansado parte assim, tipo couro de jacaré
 float racha(vec2 p) {
   vec2 c = floor(p), f = p - c;

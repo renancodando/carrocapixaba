@@ -16,12 +16,17 @@ out vec2 vUV;
 flat out vec4 vQ; // camada, vista, giro, tom
 flat out vec3 vMiolo;
 flat out vec3 vCopa; // raio, meia altura, densidade
+#ifdef PASSE_SOMBRA
+out float vSobe;
+flat out vec4 vCorte;
+#endif
 void main() {
   vec3 pe = vec3(aX / 60., aY * .0625, aZ / 60.) + uBloco;
   int e = int(aQual.y + .5);
   float esc = aQual.x / 100., d = length(pe.xz), giro = aQual.z / 255. * 6.2831853;
   vec2 q = vec2(gl_VertexID & 1, gl_VertexID >> 1), porte = vec2(1. + .15 * sin(aQual.w / 255. * 41.), 1. + .13 * sin(aQual.w / 255. * 73. + 1.)), tam = uTam[e] * porte * esc;
 #ifdef PASSE_SOMBRA
+  // sol a pino não faz sombra de lado: o quadro encara o sol e o fragmento acha na foto que altura da árvore é aquela
   vec2 f = normalize(uSol.xz + 1e-4);
   bool some = d < uLimite.x - uLimite.y || d > uLimite.z;
 #else
@@ -29,7 +34,16 @@ void main() {
   bool some = d < uLimite.x - uLimite.y || d > uLimite.z || fract(aQual.w * .618) > (e == 5 ? 1. - smoothstep(uLimite.z * .14, uLimite.z * .34, d) : uLimite.w + (1. - smoothstep(uLimite.z * .4, uLimite.z, d)));
 #endif
   vec2 l = vec2(f.y, -f.x);
+#ifdef PASSE_SOMBRA
+  vec3 cima = cross(uSol.xyz, vec3(l.x, 0, l.y));
+  vec2 bola = uCopas[e] * porte * esc;
+  float yc = uMiolos[e].y * porte.y * esc, m = length(vec2(bola.y * cima.y, bola.x * uSol.y)), chao = yc * cima.y - m;
+  vSobe = mix(min(chao, 0.), chao + 2. * m, q.y);
+  vCorte = vec4(chao, 2. * m, max(yc - bola.y, 0.) / tam.y, min(yc + bola.y, tam.y) / tam.y);
+  vec3 p = pe + vec3(l.x, 0, l.y) * (q.x * 2. - 1.) * tam.x + cima * vSobe + uSol.xyz * yc * uSol.y;
+#else
   vec3 p = pe + vec3(l.x, 0, l.y) * (q.x * 2. - 1.) * tam.x + vec3(0, q.y * tam.y, 0);
+#endif
   p.xz += uVento.xy * q.y * uVento.z * .011 * (.6 + .4 * sin(uTempo * 1.1 + dot(pe.xz + uAtlas.xy, vec2(.13, .17))));
   vP = curvar(p);
   vPe = pe;
@@ -39,8 +53,8 @@ void main() {
   vMiolo.xz = mat2(cg, -sg, sg, cg) * vMiolo.xz;
   vMiolo += pe;
   vCopa = vec3(uCopas[e] * porte * esc, uMiolos[e].w / esc);
-  // qual das 8 vistas: a árvore girada de "giro" vista por um olho no azimute f
-  float az = atan(f.x, f.y) - giro, k = az / 6.2831853 * 8.;
+  // qual das 8 vistas: a árvore girada de "giro" vista por um olho no azimute f. com o sinal trocado a árvore se espelhava na troca
+  float az = giro - atan(f.x, f.y), k = az / 6.2831853 * 8.;
 #ifndef PASSE_SOMBRA
   k += acaso(vec2(aX, aZ) + mod(uQuadroN, 16.)) - .5;
 #endif
@@ -55,9 +69,17 @@ in vec2 vUV;
 flat in vec4 vQ;
 flat in vec3 vMiolo;
 flat in vec3 vCopa;
+#ifdef PASSE_SOMBRA
+in float vSobe;
+flat in vec4 vCorte;
+#endif
 vec3 celula() { return vec3((vec2(mod(vQ.y, 4.), floor(vQ.y / 4.)) + vec2(clamp(vUV.x, .01, .99), clamp(vUV.y, .005, .995))) * vec2(.25, .5), vQ.x); }
 #ifdef PASSE_SOMBRA
-void main() { if (texture(tCartaz, celula()).a < .4) discard; }
+void main() {
+  vec3 q = celula();
+  q.y = (floor(vQ.y / 4.) + clamp(vSobe < vCorte.x ? vSobe / max(vCorte.x, .01) * vCorte.z : mix(vCorte.z, vCorte.w, (vSobe - vCorte.x) / vCorte.y), .005, .995)) * .5;
+  if (texture(tCartaz, q).a < .4) discard;
+}
 #else
 #incluir mundo
 #incluir folhagem
@@ -77,9 +99,14 @@ void main() {
   vec3 c = t.rgb * t.rgb / max(t.a * t.a, .2), banho = nt.xyz / max(t.a, .2) * 2. - 1., olha = normalize(vP);
   float ao = nt.w / max(t.a, .3), cg = cos(vQ.z), sg = sin(vQ.z);
   banho.xz = mat2(cg, -sg, sg, cg) * banho.xz;
-  c *= mix(vec3(1), vec3(1.25, 1.02, .72), fract(vQ.w * 7.3) * .5) * (.78 + .5 * fract(vQ.w * 3.1));
   // folha tem pouco azul, casca é cinza. sem separar, o tronco acendia amarelo contra o sol
-  float viva = smoothstep(.05, .4, (c.g - c.b * 1.3) / max(c.g, 1e-3));
+  float viva = smoothstep(.05, .4, (c.g - c.b * 1.3) / max(c.g, 1e-3)), poste = textureLod(tLuz, atlas(vPe.xz), 0.).r;
+  if (viva < .4) {
+    vec3 nt = normalize(banho + vec3(0, .01, 0));
+    cor = vec4(neblina(iluminar(c, nt, vP, .9, .04, Luzes(sombraMapa(vP, nt) * sombraNuvem(vP), ao * .8, poste * .6)), vP), 0.);
+    return;
+  }
+  c *= mix(vec3(1), vec3(1.25, 1.02, .72), fract(vQ.w * 7.3) * .5) * (.78 + .5 * fract(vQ.w * 3.1));
   if (uTintas[e].a > 0. && vQ.w > .84) c = mix(c, uFlores[e].rgb, uTintas[e].a * smoothstep(.2, .5, ao) * step(.4, vUV.y));
   // o quadrado é chato, mas a copa não: acha onde o olho bate nela e conta a sombra a partir dali
   vec3 o = vP - vMiolo;
@@ -91,7 +118,7 @@ void main() {
   // de longe não dá pra guardar o lado de cada folha: sorteia por tufo e a média bate com a de perto
   vec3 redonda = normalize(banho + vec3(0, .02, 0)), n = normalize(mix(redonda, acaso3(floor(q.xy * vec2(300., 150.)) + q.z) * 2. - 1., .7 * viva));
   ao = ceuDentro(ao, banho.y);
-  vec3 r = folhagem(c, n, redonda, vP, sol, ao, textureLod(tLuz, atlas(vPe.xz), 0.).r * .5 * ao, viva);
+  vec3 r = folhagem(c, n, redonda, vP, sol, ao, poste * .5 * ao, viva);
   cor = vec4(neblina(r, vP), 0.);
 }
 #endif

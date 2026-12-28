@@ -78,7 +78,7 @@ void main() {
   vec3 n = normalize(vN), r = vR;
   float q = sorte(1.) * 3., pele = 0.;
   vec3 cabelo = sorte(2.) < .1 ? vec3(.3, .18, .075) : mix(vec3(.012, .009, .008), vec3(.06, .032, .018), sorte(3.));
-  Material m = Material(vec3(.5), n, .78, .04, vOc, 0.);
+  Material m = Material(vec3(.5), n, .96, .016, vOc, 0.); // algodão não brilha. com .78 a camisa preta virava saco de lixo
   if (t == 0) {
     vec3 c = mix(PELE[int(q)], PELE[min(int(q) + 1, 3)], fract(q));
     if (r.y > 1.5 && r.z > .03) {
@@ -101,7 +101,7 @@ void main() {
     if (e > .78) m.cor = mix(m.cor, pano(9.), smoothstep(.52, .57, ruidoV(r.xy * 23. + r.z * 17.)));
     if (abs(r.y - .985) < .012) m.cor *= .6;
   } else if (t == 3) { m.cor = cabelo * (.75 + .5 * ruidoV(vec2(r.x * 260. + r.z * 120., r.y * 34.))); m.rug = .46; m.f0 = .05; }
-  else if (t == 4) { m.cor = sorte(10.) < .5 ? vec3(.55) : pano(10.) * .7; m.rug = .6; }
+  else if (t == 4) { m.cor = sorte(10.) < .5 ? vec3(.55) : pano(10.) * .7; m.rug = .6; m.f0 = .04; }
   else if (t == 5) m.cor = pano(11.);
   else if (t == 6) m.cor = mix(pano(12.), pano(13.), step(.5, fract(r.z * (3. + 3. * floor(sorte(14.) * 3.)) + .25)));
   else m.cor = sorte(15.) < .5 ? vec3(.016) : pano(16.) * .6;

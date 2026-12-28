@@ -26,6 +26,7 @@ void main() {
   float mexe = aMexe.x / 255.;
   vQ = vec3(aMexe.y, iGira.y, 1.);
 #ifdef ASSAR
+  if (aMexe.y < .5) vBanho = vec4(n, 0.); // no tronco o cartaz guarda pra que lado a casca olha
   float c0 = cos(uAssar.z), s0 = sin(uAssar.z);
   p.xz = mat2(c0, -s0, s0, c0) * p.xz;
   n.xz = mat2(c0, -s0, s0, c0) * n.xz;

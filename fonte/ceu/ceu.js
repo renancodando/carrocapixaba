@@ -3,7 +3,7 @@ import { gl, programa, criarTextura, criarAlvo, usarAlvo, telaCheia, amarrar, ge
 import { aproximar, limitar, misturar, ponto, saturar, suavizar } from '../base/matematica.js';
 
 // unidade de luz do jogo: 1 = 10 mil lux. Sol fora da atmosfera dá uns 133 mil
-const SOL_FORA = [13.3, 12.9, 12.3];
+const SOL_FORA = [14.26, 12.59, 12.5];
 const R0 = 6360, R1 = 6460;
 const lum = (c) => c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722;
 
@@ -13,9 +13,9 @@ function transmitancia(elSen, h, ar) {
   for (let i = 1; i <= 40; i++) {
     const t = fim * (i / 40) ** 2, m = (t + ant) / 2, dt = t - ant, y = Math.max(Math.sqrt(r * r + m * m + 2 * r * elSen * m) - R0, 0);
     const dr = Math.exp(-y / 8), dm = ar[0] * Math.exp(-y / ar[1]) + 3.6e-3 * Math.exp(-y / 1.2), oz = Math.max(0, 1 - Math.abs(y - 25) / 15);
-    od[0] += dt * (5.802e-3 * dr + dm + 0.65e-3 * oz);
-    od[1] += dt * (13.558e-3 * dr + dm + 1.881e-3 * oz);
-    od[2] += dt * (33.1e-3 * dr + dm + 0.085e-3 * oz);
+    od[0] += dt * (7.076e-3 * dr + dm + 2.602e-3 * oz);
+    od[1] += dt * (14.272e-3 * dr + dm + 1.759e-3 * oz);
+    od[2] += dt * (32.714e-3 * dr + dm + 0.066e-3 * oz);
     ant = t;
   }
   return od.map((v) => Math.exp(-v));

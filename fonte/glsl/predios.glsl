@@ -246,16 +246,18 @@ void main() {
       m.rug = mix(m.rug, .04, vidro);
       nd = mix(nd, (hp - .5) * .022, vidro);
       // luz de casa acesa: cada um com sua lâmpada
-      float hl = acaso(cel * 1.37 + s * .021 + floor(uJanela.z)), liga = loja > .5 ? step(hl, uJanela.y) : step(hl, uJanela.x) * step(float(k), 14.5);
+      // atrás de pele de vidro é escritório: um dono pega três panos, a película segura a luz e depois das sete quase ninguém ficou
+      float pele = k == 13 ? 1. : 0., hl = acaso((pele > .5 ? vec2(floor(cel.x / 3.) + 7., cel.y) : cel) * 1.37 + s * .021 + floor(uJanela.z)), liga = loja > .5 ? step(hl, uJanela.y) : step(hl, uJanela.x * (1. - .62 * pele)) * step(float(k), 14.5);
       vec3 tom = hj.x < .45 ? vec3(1., .69, .4) : hj.x < .8 ? vec3(1., .86, .68) : vec3(.8, .92, 1.);
-      float cortina = cort * abre, acesa = liga * uEmissao * (loja > .5 ? 78. : 30. * (.3 + hj.y));
+      float cortina = cort * abre, acesa = liga * uEmissao * (loja > .5 ? 78. : 30. * (.3 + hj.y)) * (1. - pele * (.5 + .3 * smoothstep(.75, .15, f.y)));
       vec3 sala = vec3(1);
-      if (perto > 0. && k != 13) {
+      if (pele > .5) tom = vec3(.93, .97, 1.);
+      if (perto > 0. && (pele < .5 || acesa > 0.)) {
         float fundo;
         vec3 r = vec3(dot(v, tan), v.y, dot(v, -n));
         sala = comodo(normalize(r), vec3(f * vec2(lc, pe), .02), vec3(lc, pe - .15, 3.2 + 2. * hj.x), acaso2(cel + s * .19), loja > .5, fundo);
         // de dia o cômodo só tem a claridade que entra pela própria janela
-        emite = sala * (harmonico(n) * m.oc * .2 + uSolCor.rgb * max(dot(n, uSol.xyz), 0.) * .035) * exp(-fundo * .42) * (1. - cortina) * vidro * perto;
+        emite = sala * (harmonico(n) * m.oc * .2 + uSolCor.rgb * max(dot(n, uSol.xyz), 0.) * .035) * exp(-fundo * .42) * (1. - cortina) * vidro * perto * (1. - pele);
         m.cor *= mix(1., cortina + (1. - cortina) * .25, perto * vidro);
         sala = mix(vec3(1), sala * 2.1 * (.75 + .5 / (1. + fundo * fundo * .12)), perto);
       }

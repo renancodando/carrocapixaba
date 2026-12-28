@@ -100,6 +100,14 @@ void main() {
     vec4 e = miolo(mat2(.8, .6, -.6, .8) * xz * .43, 1.);
     e.zw = mat2(.8, -.6, .6, .8) * e.zw;
     d = mix(d, e, velho * bl);
+    // câmera baixa: a foto estica e a pedrinha derrete. entra um segundo grão, quatro vezes mais miúdo
+    float mip = 9. + log2(max(length(dFdx(xz)), length(dFdy(xz))) * 2.1 + 1e-7), mio = smoothstep(2.6, .6, mip);
+    if (mio > 0.) {
+      vec4 g = miolo(mat2(.6, .8, -.8, .6) * xz * 2.1, 0., max(mip - .4, 0.));
+      g.zw = mat2(.6, -.8, .8, .6) * g.zw;
+      d.x *= mix(1., g.x, mio * .75);
+      d.zw += g.zw * mio * .5;
+    }
 #endif
     float base = mix(.066, .118, velho) * (.92 + .16 * ruidoV(xz * .09)), liso = 0., piche = 0.;
     vec3 a = mix(vec3(.97, 1., 1.03), vec3(1.04, 1., .93), velho) * base;
