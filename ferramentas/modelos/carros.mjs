@@ -8,6 +8,7 @@ import { MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
 import { lerGltf } from './gltf.mjs';
 import { empacotar } from '../pacote.mjs';
 import { sorteador } from '../../fonte/base/matematica.js';
+import { vestirTraseira } from './traseira.mjs';
 
 const [, , pasta, ...so] = process.argv, PY = process.env.PYTHON ?? 'python3', RAIZ = new URL('../../', import.meta.url).pathname;
 const C = { pintura: 0, pintura2: 1, vidro: 2, preto: 3, metal: 4, farol: 5, lanterna: 6, seta: 7, re: 8, interior: 9, brilho: 10, pneu: 11, placa: 12, disco: 13, roda: 14, giroV: 15, giroA: 16, letreiro: 17 };
@@ -34,7 +35,7 @@ const perto = (t, x, y, r) => Math.hypot(Math.abs(t.x) - x, t.y * t.alt - y) < r
 /* frente: pra onde o carro aponta no arquivo original. placas: altura (ou [x, altura]) da [dianteira, traseira]; o encaixe na lataria é por raio */
 const CARROS = {
   agha: { arq: 'khronos_conceito', frente: '+z', compr: 4.36, larg: 2.12, roda: (t) => /Wheel(Front|Rear)[LR]\//.test(`${t.nome}/`) && !/BrakePad/.test(t.nome), tris: 30000,
-    classe: porMat({ 0: C.preto, 1: C.vidro, 2: (t) => (/Interior/.test(t.nome) ? C.interior : C.preto), 5: (t) => (/Interior/.test(t.no) ? C.interior : C.metal), 9: null, 10: C.pintura2, 11: C.pintura, 12: C.seta, 13: C.lanterna, 14: C.farol, 15: C.metal, 16: C.brilho, 17: C.disco, 18: C.pneu, 19: C.pneu, 20: C.metal, 21: C.roda }, C.interior), placas: [0.36, 0.33] },
+    classe: porMat({ 0: C.preto, 1: C.vidro, 2: (t) => (/Interior/.test(t.nome) ? C.interior : C.preto), 5: (t) => (/Interior/.test(t.no) ? C.interior : C.metal), 9: null, 10: C.pintura2, 11: C.pintura, 12: C.seta, 13: C.lanterna, 14: C.farol, 15: C.metal, 16: C.brilho, 17: C.disco, 18: C.pneu, 19: C.pneu, 20: C.metal, 21: C.roda }, C.interior), placas: [0.36, 0.33], traseira: true },
   moreno: { arq: '70fbe62656ec4bd0b136c4a52ee39904', frente: '-x', compr: 4.28, roda: (t) => /wheel00\d/.test(t.no), tris: 26000,
     classe: porMat({ 0: (t) => (t.z < 0.2 ? (t.lado > 0.6 && t.y < 0.62 ? C.lanterna : C.vidro) : /Cyber/.test(t.no) ? null : C.brilho), 1: (t) => (t.z > 0.5 ? C.seta : C.lanterna), 2: C.farol, 3: (t) => (t.roda ? C.pneu : C.preto), 4: null, 5: C.pintura, 6: (t) => (/hub/.test(t.no) ? C.brilho : t.z > 0.5 ? null : C.lanterna), 7: C.vidro, 8: C.roda, 9: C.disco, 10: C.disco, 11: C.roda, 12: C.brilho, 13: null }, C.preto), placas: [0.42, 0.6] },
   mare: { forro: false, arq: '2322139894c545b6838000f08d853662', frente: '+z', compr: 4.12, roda: (t) => /Pneu_/.test(t.no), tris: 26000,
@@ -498,9 +499,11 @@ for (const id of ids) {
   const aoR = rapido ? new Float32Array(roda.cl.length).fill(1) : oclusao(roda, [solido(roda, 2500)], rnd, 20, 0.35, verR.lado);
   const esq = id === 'busao' ? 2 : 1, oC = (minimo, tira) => ({ ver: verC, minimo, tira }), oR = { ver: verR, minimo: 0.5 };
   const calcar = (nr, lados, cheio) => { const p = lados && tornear(roda, lados, cheio); return [{ ...reduzir(roda, nr, p ? { ...oR, tira: [C.pneu] } : oR), ao: aoR }, ...(p ? [p] : [])]; };
-  const solto = (nc, min, ...r) => [serializar([{ ...reduzir(corpo, nc, oC(min)), ao: aoC }], esq), serializar(calcar(...r))];
-  const junto = (nc, min, ...r) => { const l = calcar(...r); return serializar([{ ...reduzir(corpo, nc, oC(min, [C.interior])), ao: aoC }, ...rodas.flatMap((w, k) => l.map((p) => ({ ...p, d: w.c, s: k % 2 ? -1 : 1, k: w.r / rodas[0].r })))], esq); };
-  const [c0, r0] = cfg.transito ? solto(cfg.tris, 0.2, 900, 40, 2) : solto(cfg.tris, 0.2, 2600), [c1, r1] = solto(7400, 1, 500, 28, 2), c2 = junto(2300, 3, 70, 18, 1), c3 = junto(620, 8, 14, 10, 0), malhas = { c0, r0, c1, r1, c2, c3 };
+  // entra depois da oclusão: colada na lata, ela mesma se fazia sombra
+  const veste = (grau) => { if (!cfg.traseira) return []; const m = new Malha(); vestirTraseira(m, C, casca, grau); return [{ m, idx: m.idx, ao: new Float32Array(m.cl.length).fill(0.92) }]; };
+  const solto = (nc, min, grau, ...r) => [serializar([{ ...reduzir(corpo, nc, oC(min)), ao: aoC }, ...veste(grau)], esq), serializar(calcar(...r))];
+  const junto = (nc, min, ...r) => { const l = calcar(...r); return serializar([{ ...reduzir(corpo, nc, oC(min, [C.interior])), ao: aoC }, ...(nc > 1000 ? veste(2) : []), ...rodas.flatMap((w, k) => l.map((p) => ({ ...p, d: w.c, s: k % 2 ? -1 : 1, k: w.r / rodas[0].r })))], esq); };
+  const [c0, r0] = cfg.transito ? solto(cfg.tris, 0.2, 0, 900, 40, 2) : solto(cfg.tris, 0.2, 0, 2600), [c1, r1] = solto(7400, 1, 1, 500, 28, 2), c2 = junto(2300, 3, 70, 18, 1), c3 = junto(620, 8, 14, 10, 0), malhas = { c0, r0, c1, r1, c2, c3 };
   const meta = { compr: cfg.compr, larg: +(meiaL * 2).toFixed(3), alt: +alt.toFixed(3), esc: esq, rodas: rodas.map((r) => r.c.map((v) => +v.toFixed(3))), raio: rodas.map((r) => +r.r.toFixed(3)), largRoda: +rodas[0].l.toFixed(3), malhas: Object.fromEntries(Object.entries(malhas).map(([n, m]) => [n, m.cab])) };
   // onde nasce o facho de cada lado
   const luz = (cl, s1) => { const s = [0, 0, 0, 0]; for (let k = 0; k < corpo.idx.length; k += 3) { const i = corpo.idx[k]; if (corpo.cl[i] !== cl || corpo.pos[i * 3] < 0 || corpo.pos[i * 3 + 2] * s1 < cfg.compr * 0.3) continue; for (let e = 0; e < 3; e++) s[e] += corpo.pos[i * 3 + e]; s[3]++; } return s[3] ? s.slice(0, 3).map((v) => +(v / s[3]).toFixed(3)) : null; };
