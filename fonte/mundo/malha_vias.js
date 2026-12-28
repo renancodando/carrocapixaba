@@ -529,7 +529,7 @@ export function malhaVias(vs, det, cz, gs, H, chaoBaixo, todas = vs, oz = 0) {
   }
   const malha = m.fechar(), f32 = new Float32Array(malha.v), u8 = new Uint8Array(malha.v), CORTE = [0, 0, 1, 2, 1, 1, 1, 0, 0, 0, 3, 3];
   const cru = malha.i;
-  Object.assign(malha, porQuadra(cru, (k, p) => { p[0] = f32[k * 8]; p[1] = f32[k * 8 + 2]; }, (t) => CORTE[u8[cru[t * 3] * 32 + 24]], 4));
+  Object.assign(malha, porQuadra(cru, (k, p) => { p[0] = f32[k * 8]; p[1] = f32[k * 8 + 2]; }, (t) => { const o = cru[t * 3] * 32 + 24, c = CORTE[u8[o]]; return !c && u8[o + 2] & 64 ? 4 : c; }, 5)); // 4 = tabuleiro de ponte, que se vê de longe
   return { malha, cru, col: Uint32Array.from(col), muros: Float32Array.from(muros), pilares: Float32Array.from(pilares) };
 }
 // RNCWEB

@@ -22,7 +22,8 @@ export default class Carros {
       corpo: programa('carro', leve), heroi: programa('carro', heroi), vidro: programa('carro', { ...leve, VIDRO: true }), vidroH: programa('carro', { ...heroi, VIDRO: true }),
       sombra: programa('carro', { PASSE_SOMBRA: true }), sombraH: programa('carro', { PASSE_SOMBRA: true, HEROI: true }), sob: programa('decalque'), facho: programa('decalque', { FACHO: true }), lume: programa('lume', { CARRO: true }),
     };
-    this.garagem = new Garagem();
+    this.garagem = new Garagem('', nivel.sombraLeve);
+    this.perto = nivel.sombraLeve ? 20 : 30; // tela pequena não paga maçaneta a 18 m
     this.arredores = new Arredores(mundo);
     this.chapas = new Chapas(nivel);
     this.moveis = [];
@@ -104,12 +105,12 @@ export default class Carros {
     const zoom = Math.tan(cam.fov / 2) / 0.55, D = (d * zoom) / this.k, bota = (m, rodas) => { for (const w of rodas) m.pilha.por(w.p[0] - P[0], w.p[1] - P[1], w.p[2] - P[2], w.e ?? 1, w.q, c.tinta.roda, w.luz ?? PARADA, c.mais); };
     if (c.heroi) {
       const h = (this.hm ??= {});
-      if (h.id !== c.m || (g.c0 && !h.cheio)) largar(h.c), largar(h.r), Object.assign(h, { id: c.m, cheio: !!g.c0, c: dividir(g.c0 ?? g.c1), r: dividir(g.r0 ?? g.r1) });
+      if (h.id !== c.m || (g.c0 && !h.cheio)) largar(h.c), largar(h.r), Object.assign(h, { id: c.m, cheio: !!g.c0, c: dividir(g.c0 ?? g.c1), r: dividir((!this.garagem.leve && g.r0) || g.r1) });
       h.c.pilha.n = h.r.pilha.n = 0;
       if (!c.oculto) { h.c.pilha.por(x, y, z, 1, c.q, c.tinta.corpo, c.luz, c.mais); bota(h.r, c.rodas); g.s1.pilha.por(x, y, z, 1, c.q, c.tinta.corpo, c.luz, c.mais); g.s3.pilha.por(x, y, z, 1, c.q, c.tinta.corpo, c.luz, c.mais); bota(g.sr, c.rodas); }
       this.usa.add(g);
     } else {
-      const lod = g.c0 && D < 13 && this.k > 1 ? 0 : D < 30 ? 1 : D < 85 ? 2 : 3;
+      const lod = g.c0 && D < 13 && this.k > 1 ? 0 : D < this.perto ? 1 : D < 85 ? 2 : 3;
       let m = [g.c0, g.c1, g.c2, g.c3][lod];
       const cama = c.amassos?.length && lod < 2 ? this.leito[this.feridos.length] : null;
       if (cama) { // carro batido sai da fila das cópias: cada um tem o amassado dele

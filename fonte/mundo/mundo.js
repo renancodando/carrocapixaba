@@ -121,6 +121,9 @@ export class Mundo {
     b.fc = r.casa.faixas;
     b.cc = r.casa.caixas;
     b.ponte = r.rede.vias.some((v) => v.ponte);
+    // centro da cidade tem dez vezes mais rua por bloco que a roça, e tudo tapado por prédio: quanto mais denso, mais cedo corta
+    const orca = 24000 * this.nivel.longe ** 2, cedo = (f, c) => limitar(Math.sqrt((orca * 3) / Math.max(f[(c + 1) * 16] - f[c * 16], 1)), 0.42, 1);
+    b.cabe = [r.via.i.length ? cedo(r.via.faixas, 0) : 1, r.casa.i.length ? cedo(r.casa.faixas, 1) : 1];
     b.defensa = r.via.i.length > 0 && r.via.faixas[48] < r.via.faixas[64];
     for (const v of r.rede.vias) v.bloco = b;
     this.blocos.set(k, b);
@@ -228,10 +231,10 @@ export class Mundo {
     for (const b of this.blocos.values()) if (this.distancia(b, p) < raio * 2 + 180) lista.push(b);
     const s = this.p.predios_s.usar();
     for (const b of lista) {
-      const m = b.casa && this.quadras(b, b.cc, p, planos, 1e9, 1e9, c === 2 ? 0 : 1e9);
+      const m = b.casa && this.quadras(b, b.cc, p, planos, 1e9, 1e9, c > (this.nivel.sombraLeve ? 0 : 1) ? 0 : 1e9);
       if (m) { s.v3('uBloco', b.ox - p[0], -p[1], b.oz - p[2]); this.pedacos(b.casa, b.fc, m); }
     }
-    const pontes = lista.filter((b) => (c > 0 && b.ponte) || (c < 2 && b.defensa)).map((b) => ({ b, m: this.quadras(b, b.cv, p, planos, c > 0 && b.ponte ? 1e9 : 0, 0, 0, c < 2 ? 1e9 : 0) })).filter((q) => q.m);
+    const pontes = lista.filter((b) => (c > 0 && b.ponte) || (c < 2 && b.defensa)).map((b) => ({ b, m: this.quadras(b, b.cv, p, planos, 0, 0, 0, c < 2 ? 1e9 : 0, c > 0 && b.ponte ? 1e9 : 0) })).filter((q) => q.m);
     if (pontes.length) {
       const v = this.p.vias_s.usar();
       gl.disable(gl.CULL_FACE);
@@ -250,12 +253,12 @@ export class Mundo {
     this.amarrar();
     const v = this.p.vias.usar().tex('tPlacas', this.mat.placas);
     for (const { b } of this.perto) {
-      const m = b.via && this.quadras(b, b.cv, p, cam.planos, b.ponte ? 1e9 : 1700 * k, 620 * k, 170 * k, 480 * k);
+      const m = b.via && this.quadras(b, b.cv, p, cam.planos, 1700 * k * b.cabe[0], 620 * k, 170 * k, 480 * k, b.ponte ? 1e9 : 0);
       if (m) { v.v3('uBloco', b.ox - p[0], -p[1], b.oz - p[2]); this.pedacos(b.via, b.fv, m); }
     }
     const c = this.p.predios.usar().tex('tFachada', this.mat.fachada).tex('tFachadaN', this.mat.fachadaN).tex('tPlacas', this.mat.placas).v4('uJanela', this.janela[0], this.janela[1], this.janela[2], this.detalhe);
     for (const { b } of this.perto) {
-      const m = b.casa && this.quadras(b, b.cc, p, cam.planos, 1e9, 1700 * k, 300 * k);
+      const m = b.casa && this.quadras(b, b.cc, p, cam.planos, 1e9, 1700 * k * b.cabe[1], 300 * k);
       if (m) { c.v3('uBloco', b.ox - p[0], -p[1], b.oz - p[2]); this.pedacos(b.casa, b.fc, m); }
     }
     const t = this.p.terreno.usar();
@@ -277,7 +280,7 @@ export class Mundo {
     for (const b of this.blocos.values()) if (this.distancia(b, p) < L + 180) vis.push(b);
     this.amarrar();
     const v = this.p.vias.usar().tex('tPlacas', this.mat.placas);
-    for (const b of vis) { const m = b.via && this.quadras(b, b.cv, p, cam.planos, L, 90); if (m) { v.v3('uBloco', b.ox - p[0], -p[1], b.oz - p[2]); this.pedacos(b.via, b.fv, m); } }
+    for (const b of vis) { const m = b.via && this.quadras(b, b.cv, p, cam.planos, L, 90, 0, 0, L); if (m) { v.v3('uBloco', b.ox - p[0], -p[1], b.oz - p[2]); this.pedacos(b.via, b.fv, m); } }
     const c = this.p.predios.usar().tex('tFachada', this.mat.fachada).tex('tFachadaN', this.mat.fachadaN).tex('tPlacas', this.mat.placas).v4('uJanela', this.janela[0], this.janela[1], this.janela[2], this.detalhe);
     for (const b of vis) { const m = b.casa && this.quadras(b, b.cc, p, cam.planos, L, 90); if (m) { c.v3('uBloco', b.ox - p[0], -p[1], b.oz - p[2]); this.pedacos(b.casa, b.fc, m); } }
     const t = this.p.terreno.usar();
