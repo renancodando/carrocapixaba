@@ -108,9 +108,10 @@ export function plantar(b, vs, H, ocup, piso, baixo, malhaPostes, rua) {
     }
   }
 
-  /* praia: guarda-sol só onde tem cidade por perto */
+  /* praia: guarda-sol só onde tem cidade por perto. dentro da baía de Vitória a areia é lodo de mangue, ninguém estende canga ali */
+  const baia = (i, j) => { const E = b.bx * 1024 + i * 8, N = (b.by + 1) * 1024 - j * 8; return E > 350000 && E < 364100 && N > 7746000 && N < 7756500; };
   for (let j = 1; j < 127; j++) for (let i = 1; i < 127; i++) {
-    if (piso[j * 128 + i] !== 1) continue;
+    if (piso[j * 128 + i] !== 1 || baia(i, j)) continue;
     const y = baixo[j * 129 + i];
     if (y < 1.3 || y > 3.6 || rnd() > 0.24 || !perto(ocup, i * 4, j * 4, 36)) continue;
     const x = (i + rnd()) * 8, z = (j + rnd()) * 8;

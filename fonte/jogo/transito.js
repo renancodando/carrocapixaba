@@ -16,7 +16,7 @@ const HORA = [[0, 0.22], [4, 0.12], [6, 0.6], [7.5, 1], [9.5, 0.75], [12, 0.85],
 class Motorista {
   constructor(jogo, id, v, sentido, s) {
     const cor = CORES_RUA[Math.floor(Math.random() * CORES_RUA.length)], g = jogo.carros.garagem.pega(id);
-    Object.assign(this, { jogo, m: id, meta: g.meta, v, sentido, s, n: 0, vel: 0, calma: 0.82 + Math.random() * 0.32, curva: null, prox: null, giro: 0, rodado: 0, est: 0, freando: 0, pos: [0, 0, 0], q: [0, 0, 0, 1], luz: new Uint8Array(4), mais: Uint8Array.from([0, Math.random() * 90, 1 + Math.floor(Math.random() * (CHAPAS - 3)), 0]), sem: Math.random() * 9, preso: 0, arf: 0 });
+    Object.assign(this, { jogo, m: id, meta: g.meta, v, sentido, s, n: 0, vel: 0, calma: 0.82 + Math.random() * 0.32, curva: null, prox: null, giro: 0, rodado: 0, est: 0, desvio: 0, puxa: 0, cedeu: 0, recua: 0, freando: 0, pos: [0, 0, 0], q: [0, 0, 0, 1], luz: new Uint8Array(4), mais: Uint8Array.from([0, Math.random() * 90, 1 + Math.floor(Math.random() * (CHAPAS - 3)), 0]), sem: Math.random() * 9, preso: 0, arf: 0 });
     this.tinta = tintaDe(id === 'busao' ? [[232, 232, 226, 0], [28, 92, 168, 40], [226, 176, 30, 0]][Math.floor(Math.random() * 3)] : id === 'firma' ? CORES_RUA[0] : cor, id === 'besouro' ? CORES_RUA[0] : [30, 31, 33, 0]);
     this.n = Math.floor(Math.random() * jogo.rede.quantas(v));
     this.vel = this.limite() * 0.8;
@@ -28,7 +28,7 @@ class Motorista {
   fim() { return this.sentido > 0 ? this.v.t1 - this.s : this.s - this.v.t0; }
 
   /** Ponto no meio da faixa, a `mais` metros daqui pra frente dentro da via. */
-  naFaixa(v, sentido, s, n, o) { this.jogo.rede.ponto(v, limitar(s, 0, v.L), o); const f = this.jogo.rede.faixa(v, sentido, n) + (this.desvio ?? 0) * sentido; o.x -= o.dz * f; o.z += o.dx * f; o.dx *= sentido; o.dz *= sentido; return o; }
+  naFaixa(v, sentido, s, n, o) { this.jogo.rede.ponto(v, limitar(s, 0, v.L), o); const f = this.jogo.rede.faixa(v, sentido, n) + this.desvio * sentido; o.x -= o.dz * f; o.z += o.dx * f; o.dx *= sentido; o.dz *= sentido; return o; }
 
   /** Escolhe pra onde vai e desenha a curva entre as duas faixas. */
   planejar() {
@@ -63,9 +63,37 @@ class Motorista {
     return [d, vf];
   }
 
+  /** Racha, sirene ou buzinada chegando: quem tem juízo joga pra direita e deixa passar. */
+  ceder(dt) {
+    const v = this.v, F = [Math.sin(this.giro), Math.cos(this.giro)];
+    let vem = false;
+    for (const o of this.jogo.transito.pressa) {
+      const dx = o.p[0] - this.pos[0], dz = o.p[2] - this.pos[2], f = dx * F[0] + dz * F[1];
+      if (Math.abs(dx * F[1] - dz * F[0]) > 9 || Math.abs(f) > 130 || Math.abs(o.p[1] - this.pos[1]) > 4) continue;
+      const fecha = (this.vel - o.v[0] * F[0] - o.v[2] * F[1]) * Math.sign(f);
+      if (fecha > 3 && Math.abs(f) / fecha < 3.6) { vem = true; break; }
+    }
+    this.cedeu = vem ? 1.8 : Math.max(0, this.cedeu - dt);
+    const sobra = this.n || this.curva ? 0 : Math.max(0, v.meia - Math.abs(this.jogo.rede.faixa(v, this.sentido, 0)) - this.meta.larg / 2 + (v.urbana ? -0.12 : 0.8));
+    this.puxa = limitar((this.cedeu > 0 ? sobra : 0) - this.desvio, -0.9, 1.5) * saturar(this.vel / 5);
+    this.desvio += this.puxa * dt;
+    return this.cedeu > 0;
+  }
+
   andar(dt, todos, tempo) {
     if (!this.curva && !this.prox && this.fim() < 45 + this.vel) this.planejar();
-    let alvo = this.limite(), [d, vf] = this.radar(todos);
+    let alvo = this.limite() * (this.ceder(dt) ? 0.6 : 1), [d, vf] = this.radar(todos);
+    // cara a cara com rival numa rua de uma faixa: alguém tem que dar ré, e não vai ser quem tá correndo
+    if (this.preso > 1.2 && this.jogo.transito.pressa.length && !this.curva) { this.recua = 2.6; this.preso = 0; }
+    if (this.recua > 0) {
+      this.recua -= dt;
+      this.vel += limitar(-2.8 - this.vel, -2.5 * dt, 2.5 * dt);
+      if ((this.sentido > 0 ? this.s - this.v.t0 : this.v.t1 - this.s) < 1) { this.vel = 0; this.recua = 0; }
+      this.s += this.vel * dt * this.sentido;
+      this.freando = 0;
+      if (this.recua <= 0) this.vel = 0;
+      return !this.v.morta;
+    }
     const para = (x) => { if (x < d) { d = Math.max(x, 0); vf = 0; } };
     if (this.curva) alvo = Math.min(alvo, Math.sqrt(2.6 * this.curva.raio));
     else {
@@ -95,7 +123,7 @@ class Motorista {
   colocar(dt) {
     const o = S2, m = this.jogo.mundo, h = this.meta, ant = this.giro;
     if (this.curva) { const c = this.curva, t = Math.min(c.t, 1), u = 1 - t, P = c.P, b = [u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t]; o.x = P[0] * b[0] + P[2] * b[1] + P[4] * b[2] + P[6] * b[3]; o.z = P[1] * b[0] + P[3] * b[1] + P[5] * b[2] + P[7] * b[3]; o.dx = 3 * u * u * (P[2] - P[0]) + 6 * u * t * (P[4] - P[2]) + 3 * t * t * (P[6] - P[4]); o.dz = 3 * u * u * (P[3] - P[1]) + 6 * u * t * (P[5] - P[3]) + 3 * t * t * (P[7] - P[5]); o.y = this.pos[1]; if (Math.hypot(o.dx, o.dz) < 1e-3) { o.dx = Math.sin(ant); o.dz = Math.cos(ant); } } else this.naFaixa(this.v, this.sentido, this.s, this.n, o);
-    let g = Math.atan2(o.dx, o.dz);
+    let g = Math.atan2(o.dx, o.dz) - Math.atan2(this.puxa, Math.max(this.vel, 2.5));
     if (dt) { const q = ((g - ant + Math.PI * 3) % (Math.PI * 2)) - Math.PI, k = 1 - Math.exp(-dt * 9); g = ant + q * k; this.est += (limitar((q * k) / Math.max(this.vel * dt, 0.02) * (h.rodas[0][2] - h.rodas[2][2]), -0.55, 0.55) - this.est) * k; }
     this.giro = g;
     const fx = Math.sin(g), fz = Math.cos(g), za = h.rodas[0][2], zb = h.rodas[2][2], teto = (Number.isFinite(o.y) ? o.y : this.pos[1] || 1e4) + 2.2;
@@ -135,6 +163,7 @@ export class Transito {
     this.l = [];
     this.nos = new Map();
     this.densidade = 1;
+    this.pressa = [];
     this.t = 0;
     jogo.mundo.ouvintes.push(this);
   }
@@ -177,6 +206,9 @@ export class Transito {
     const F = rend.cam.frente, dx = r.x - P[0], dz = r.z - P[2], l = Math.hypot(dx, dz);
     if (!primeira && l < 175 && (dx * F[0] + dz * F[2]) / l > 0.35) return;
     if (primeira && l < 18) return;
+    // grid de largada é só de quem vai correr
+    const m = this.jogo.modo;
+    if (m?.percurso && !(m.tempo > 12) && Math.hypot(r.x - m.percurso.x[0], r.z - m.percurso.z[0]) < 330) return;
     for (const o of this.l) if (Math.hypot(o.pos[0] - r.x, o.pos[2] - r.z) < 16) return;
     let q = Math.random(), id = 'milzinho';
     for (const [m, p] of FROTA) { id = m; if ((q -= p) < 0) break; }
@@ -231,7 +263,8 @@ export class Transito {
       if (this.l.length < quer) for (let i = 0, n = this.l.length < quer * 0.4 ? 6 : 1; i < n; i++) this.nascer(this.primeiras > 0);
       this.primeiras = Math.max(0, (this.primeiras ?? 60) - 1);
     }
-    const todos = [jogador, ...outros, ...this.l];
+    const todos = [jogador, ...outros, ...this.l], buzina = this.jogo.comandos?.buzina && this.jogo.estado === 'dirigindo';
+    this.pressa = this.jogo.modo?.percurso ? [jogador, ...outros.filter((o) => o.piloto)] : buzina ? [jogador] : [];
     this.l = this.l.filter((c) => {
       const d = (c.olho = Math.hypot(c.pos[0] - P[0], c.pos[2] - P[2]));
       if (c.morto || d > 340 || c.preso > 25 || !mundo.em(c.pos[0], c.pos[2]) || !c.andar(dt, todos, tempo)) { this.soltarNo(c); c.morto = true; return false; }
