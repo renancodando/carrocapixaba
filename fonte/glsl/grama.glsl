@@ -46,7 +46,7 @@ void main() {
   if (t.a < mix(.4, .12 + .7 * grao(gl_FragCoord.xy + 5.588 * mod(uQuadroN, 8.)), .7)) discard;
   float h = vUV.w, folha = dot(t.rgb * t.rgb, vec3(.3, .55, .15)) * 4.2;
   vec2 uv = atlas(vP.xz);
-  vec3 c = relva(textureLod(tCor, uv, 0.).rgb, vP.xz + uAtlas.xy, vPiso) * .92;
+  vec3 c = relva(semLona(textureLod(tCor, uv, 0.).rgb, vPiso), vP.xz + uAtlas.xy, vPiso) * .92;
   c = mix(c * vec3(.94, 1.08, .86), dot(c, vec3(.4, .5, .1)) * vec3(1.6, 1.36, .74), smoothstep(-.02, .16, t.r - t.g)) * mix(.5, 1.12, folha) * mix(.7, 1.1, h) * (.86 + .28 * vUV.z);
   float sol = sombraMapa(vP, vec3(0, 1, 0)) * sombraNuvem(vP), atras = pow(max(dot(normalize(vP), uSol.xyz), 0.), 3.);
   vec3 r = iluminar(c, normalize(vN), vP, .72, .03, Luzes(sol * (.35 + .65 * smoothstep(0., .5, h)), .4 + .6 * h, textureLod(tLuz, uv, 0.).r * 1.7)) + c * vec3(1.2, 1.2, .5) / PI * uSolCor.rgb * sol * (.18 + .7 * atras) * h;

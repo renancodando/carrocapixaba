@@ -1,3 +1,7 @@
+// Lona, guarda-sol e telhado que a foto aérea pegou não são cor de chão: sem esse freio a areia saía rosa e a terra roxa. Barranco vermelho daqui quase não tem azul, é assim que ele escapa.
+vec3 semLona(vec3 c, int k) {
+  return min(c, c.g * (k == 1 ? vec3(1.34, 1., .86) : k == 5 ? vec3(mix(1.95, 1.28, smoothstep(.45, .72, c.b / max(c.g, 1e-3))), 1., .72) : k == 6 ? vec3(1.5, 1., 1.) : k == 7 || k == 10 ? vec3(1.24, 1., 1.02) : vec3(1.18, 1., .76)));
+}
 // Cor de gramado, pasto e capoeira. Chão e tufo bebem daqui, senão um flutua em cima do outro com cor de outro bairro.
 vec3 relva(vec3 macro, vec2 xz, int k) {
   vec3 c = macro * macro * .25 + macro * .62;

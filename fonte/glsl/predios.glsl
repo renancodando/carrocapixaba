@@ -50,6 +50,8 @@ int modulo(int t, vec2 cel, float nc, float andares, bool frente, int est, float
   bool terreo = cel.y < .5;
   if (t == 0) {
     if (est == 7) return h < .72 ? 16 : 0;
+    // est 1 = parede sem vizinho encostado. parede cega é coisa de divisa, solta no terreno virava caixote
+    if (est == 1) return terreo ? (h < .2 ? 9 : h < .58 ? 2 : h < .78 ? 3 : cel.x == floor(nc * .5) ? 2 : 0) : (h < .5 ? 1 : h < .72 ? 9 : cel.x == floor(nc * .5) ? 1 : 0);
     if (terreo) return frente ? (h < .28 ? 6 : h < .5 ? 5 : h < .7 ? 1 : h < .86 ? 2 : nc < 2.5 ? 5 : 0) : (h < .16 ? 9 : h < .36 ? 2 : h < .46 ? 3 : 0);
     return frente ? (h < .3 ? 3 : h < .8 ? 1 : 0) : (h < .3 ? 1 : h < .45 ? 9 : 0);
   }
@@ -61,7 +63,8 @@ int modulo(int t, vec2 cel, float nc, float andares, bool frente, int est, float
   }
   if (t == 2) {
     if (terreo && frente) { loja = 1.; return h < .5 ? 11 : h < .92 ? 12 : 0; }
-    if (terreo) return h < .2 ? 9 : 0;
+    if (terreo) return h < .2 ? 9 : est == 1 && h < .6 ? 2 : 0;
+    if (est == 1) return h < .62 ? 1 : h < .84 ? 9 : 0;
     return !frente ? (h < .3 ? 1 : h < .5 ? 9 : 0) : e < .3 ? 1 : e < .55 ? 4 : e < .7 ? 13 : 1;
   }
   if (t == 3) return terreo && frente && abs(cel.x + .5 - nc * .5) < 1. ? 12 : 14;

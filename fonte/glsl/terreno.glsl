@@ -82,6 +82,7 @@ void main() {
     if (pele.g > .04) lago = 0.;
     if (k == 0) k = pele.g > .04 ? 1 : 9;
   }
+  macro.rgb = semLona(macro.rgb, k);
   vec4 mt = MAT[min(k, 10)];
   Material m;
   m.oc = macro.a; m.f0 = .035; m.espelha = 0.;

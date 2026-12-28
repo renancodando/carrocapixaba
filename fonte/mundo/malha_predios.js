@@ -60,6 +60,13 @@ export function malhaPredios(b, pr, gs, H, rua, vs = [], solo = (x, z) => H.em(x
   const ordem = Array.from(pr.tipo, (_, i) => i);
   const folga = folgaDaRua(vs), praia = faixaDeAreia(vs, chao, rua);
   const vol = ordem.map((i) => pr.alt[i]);
+  // planta de todo mundo antes de levantar parede, pra saber qual lado tem vizinho encostado
+  const planta = new Uint8Array(512 * 512), lixo = new Float32Array(256 * 256);
+  for (const i of ordem) { const q = Array.from({ length: pr.n[i] }, (_, k) => pr.ini[i] + k); ocupar(planta, lixo, q.map((k) => pr.p[k * 2]), q.map((k) => pr.p[k * 2 + 1]), i + 1, 1); }
+  const livre = (ax, az, bx, bz, L) => {
+    for (const f of [0.2, 0.5, 0.8]) for (const d of [2.4, 4]) { const x = ax + (bx - ax) * f - ((bz - az) / L) * d, z = az + (bz - az) * f + ((bx - ax) / L) * d; if (x >= 0 && z >= 0 && x < 1024 && z < 1024 && planta[(z >> 1) * 512 + (x >> 1)]) return false; }
+    return true;
+  };
   ordem.sort((x, y) => vol[y] - vol[x]);
   for (const i of ordem) {
     const a = pr.ini[i], n = pr.n[i], p = pr.p, reto = !!(pr.tipo[i] & 8);
@@ -87,6 +94,7 @@ export function malhaPredios(b, pr, gs, H, rua, vs = [], solo = (x, z) => H.em(x
     }
     const quiosque = t !== 1 && ((area < 280 && chao(cx, cz) === 1) || (area < 900 && praia(cx, cz)));
     if (quiosque) h = Math.min(h, 3.1);
+    else if (t === 0 && area < 45) h = Math.min(h, 3.3); // 28 m² com dois andares era um cubo branco no meio do gramado
     const zero = Math.min(med + 0.15, hi + 0.1), base = lo - 0.7, alto = zero + h, bruto = rnd();
     const tijolo = t === 0 && bruto > 0.95 && !quiosque, cor = (quiosque ? CASAS[2] : t === 1 || (t === 2 && h > 9) ? TORRES[(rnd() * TORRES.length) | 0] : tijolo ? [164, 96, 66] : CASAS[(rnd() * CASAS.length) | 0]).map((c, _, l) => { const tom = (l.tom ??= 0.9 + rnd() * 0.12); return Math.min(255, Math.round(c * (tom + rnd() * 0.02))); });
     const andares = Math.max(1, Math.round(h / (t === 1 ? 3.05 : 3.0))), q = pr.cor[i], tel = [((q >> 11) & 31) * 8 + 4, ((q >> 5) & 63) * 4 + 2, (q & 31) * 8 + 4];
@@ -97,12 +105,10 @@ export function malhaPredios(b, pr, gs, H, rua, vs = [], solo = (x, z) => H.em(x
     const estilo = quiosque ? 7 : t === 1 ? [0, 0, 1, 1, 1, 2, 2, 3, 4, 5, 5, 6, 7][(rnd() * 13) | 0] : 0, ex = (tijolo ? 1 : 0) | (estilo << 2), pe = Math.min(Math.round(h * 2), 255) / 2 / andares;
     olheiro.predio?.(obb, zero, h + platibanda, cor);
     let ares = 14;
+    const frentes = frentesDaRua(xs, zs, rua, t === 0);
     for (let k = 0; k < n; k++) {
-      const j = (k + 1) % n, dx = xs[j] - xs[k], dz = zs[j] - zs[k], L = Math.hypot(dx, dz) || 1, mx = (xs[k] + xs[j]) / 2, mz = (zs[k] + zs[j]) / 2;
-      // fachada que olha pra rua ganha loja, portão e sacada. fundo de terreno não
-      let frente = 0;
-      for (const d of [4, 8, 12]) if (rua(mx - (dz / L) * d, mz + (dx / L) * d)) { frente = 2; break; }
-      parede(xs[k], zs[k], xs[j], zs[j], base, alto + platibanda, zero, s, t, cor, andares, h, ex | frente);
+      const j = (k + 1) % n, dx = xs[j] - xs[k], dz = zs[j] - zs[k], L = Math.hypot(dx, dz) || 1, frente = frentes[k];
+      parede(xs[k], zs[k], xs[j], zs[j], base, alto + platibanda, zero, s, t, cor, andares, h, ex | frente | (!frente && !quiosque && (t === 0 || t === 2) && L > 2.4 && livre(xs[k], zs[k], xs[j], zs[j], L) ? 4 : 0));
       paredes.push(xs[k], zs[k], xs[j], zs[j], base, alto);
       const nc = Math.max(1, Math.floor(L / 3.05 + 0.4)), lc = L / nc, ux = dx / L, uz = dz / L, em = (tipo, u, y, larg, prof, c) => poe(tipo, xs[k] + ux * u, y, zs[k] + uz * u, -uz, ux, larg, prof, c, s);
       if (t === 1 && L > 1.5) {
@@ -187,6 +193,19 @@ export function malhaPredios(b, pr, gs, H, rua, vs = [], solo = (x, z) => H.em(x
 }
 
 /** Menor retângulo que abraça a planta, girando pelas arestas. */
+/** Fachada que olha pra rua ganha loja, portão e sacada; fundo de terreno não. Mas casa nenhuma é um cubo cego: sem parede pra rua, a que olha pra rua mais perto vira a frente. */
+function frentesDaRua(xs, zs, rua, casa) {
+  const n = xs.length, olha = (k, l) => {
+    const j = (k + 1) % n, dx = xs[j] - xs[k], dz = zs[j] - zs[k], L = Math.hypot(dx, dz) || 1, mx = (xs[k] + xs[j]) / 2, mz = (zs[k] + zs[j]) / 2;
+    return [l.find((d) => rua(mx - (dz / L) * d, mz + (dx / L) * d)) ?? 0, L];
+  };
+  const f = xs.map((_, k) => (olha(k, [4, 8, 12])[0] ? 2 : 0));
+  if (!casa || f.some(Boolean)) return f;
+  let nota = 0, q = -1;
+  for (let k = 0; k < n; k++) { const [d, L] = olha(k, [18, 26, 36, 50]); if (L > 2.6 && L + (d ? 70 - d : 0) > nota) { nota = L + (d ? 70 - d : 0); q = k; } }
+  if (q >= 0) f[q] = 2;
+  return f;
+}
 /** Quanto o ponto tá pra dentro da planta. Negativo = já caiu da laje. */
 function folgaNaLaje(xs, zs, x, z) {
   let d = 1e9, dentro = false;
