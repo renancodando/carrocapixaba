@@ -32,24 +32,25 @@ export class Rede {
     return o;
   }
 
-  /** Rua mais perto. filtro(v) descarta trilha, terra... o que o chamador quiser. */
-  perto(x, z, { raio = 60, filtro, dx = 0, dz = 0 } = {}) {
+  /** Rua mais perto. filtro(v) descarta trilha, terra... o que o chamador quiser. `dentro` mede da guia: na avenida larga o eixo da ruazinha do lado fica mais perto que o dela. */
+  perto(x, z, { raio = 60, filtro, dx = 0, dz = 0, dentro = false } = {}) {
     let r = null, menor = raio;
-    const vistos = new Set();
-    for (const [ex, ez] of [[0, 0], [raio, raio], [raio, -raio], [-raio, raio], [-raio, -raio]]) {
+    // passou de meio bloco, só as quinas pulam o vizinho do lado
+    const vistos = new Set(), borda = raio > 500 ? [-raio, 0, raio] : [-raio, raio];
+    for (const ex of borda) for (const ez of borda) {
       const b = this.mundo.em(x + ex, z + ez);
       if (!b || vistos.has(b)) continue;
       vistos.add(b);
       for (const v of b.rede.vias) {
-        const c = v.cx;
-        if (!c || x < c[0] - menor || x > c[2] + menor || z < c[1] - menor || z > c[3] + menor || (filtro && !filtro(v))) continue;
+        const c = v.cx, m = dentro ? menor + v.meia : menor;
+        if (!c || x < c[0] - m || x > c[2] + m || z < c[1] - m || z > c[3] + m || (filtro && !filtro(v))) continue;
         const P = v.pts, lx = x - v.ox, lz = z - v.oz;
         for (let i = v.i0; i < v.i1 - 1; i++) {
           const a = i * 4, sx = P[a + 4] - P[a], sz = P[a + 5] - P[a + 1], L2 = sx * sx + sz * sz;
           if (!L2) continue;
           const t = Math.min(1, Math.max(0, ((lx - P[a]) * sx + (lz - P[a + 1]) * sz) / L2)), qx = P[a] + sx * t - lx, qz = P[a + 1] + sz * t - lz, l = Math.sqrt(L2);
-          const d = Math.hypot(qx, qz) + (dx || dz ? (1 - Math.abs((sx * dx + sz * dz) / l)) * 5 : 0);
-          if (d < menor) { menor = d; r = { v, s: P[a + 2] + t * (P[a + 6] - P[a + 2]), d: Math.hypot(qx, qz), x: x + qx, z: z + qz, dx: sx / l, dz: sz / l }; }
+          const e = Math.hypot(qx, qz), d = (dentro ? Math.max(0, e - v.meia) + e * 0.02 + (v.nome ? 0 : 0.8) : e) + (dx || dz ? (1 - Math.abs((sx * dx + sz * dz) / l)) * 5 : 0);
+          if (d < menor) { menor = d; r = { v, s: P[a + 2] + t * (P[a + 6] - P[a + 2]), d: e, x: x + qx, z: z + qz, dx: sx / l, dz: sz / l }; }
         }
       }
     }
@@ -78,7 +79,9 @@ export class Rede {
   /** Lugar no asfalto pra renascer, já virado pro lado certo. */
   renascer(x, z, giro, { recuo = 0 } = {}) {
     const dx = Math.sin(giro), dz = Math.cos(giro), bom = (v) => v.classe < 6 && v.L > 12;
-    const r = this.perto(x, z, { raio: 90, filtro: (v) => bom(v) && !TERRA.has(v.piso), dx, dz }) ?? this.perto(x, z, { raio: 260, filtro: bom, dx, dz });
+    const asfalto = this.perto(x, z, { raio: 90, filtro: (v) => bom(v) && !TERRA.has(v.piso), dx, dz }), qualquer = this.perto(x, z, { raio: asfalto ? 90 : 260, filtro: bom, dx, dz });
+    // asfalto tem preferência, mas quem tava na estrada de chão não quer acordar em outra rua
+    const r = (asfalto && qualquer.d + 22 > asfalto.d ? asfalto : qualquer) ?? this.perto(x, z, { raio: 900, filtro: bom, dx, dz });
     if (!r) return null;
     const lado = r.dx * dx + r.dz * dz >= 0 || r.v.mao ? 1 : -1, f = this.faixa(r.v, lado, 0), s = Math.min(Math.max(r.s - lado * recuo, 0), r.v.L), p = this.ponto(r.v, s);
     return { x: p.x - p.dz * f, z: p.z + p.dx * f, y: p.y, giro: Math.atan2(p.dx * lado, p.dz * lado), v: r.v, s, sentido: lado };

@@ -25,7 +25,11 @@ export class Exploracao {
     const { jogo } = this;
     this.conchas = await abrirConchas();
     jogo.transito.densidade = jogo.progresso.ajustes.transito;
-    if (lugar) await jogo.levar(lugar.x, lugar.z, lugar.giro ?? 0, andar);
+    if (lugar && !(await jogo.levar(lugar.x, lugar.z, lugar.giro ?? 0, andar))) {
+      // tocaram no mar ou no meio da mata: vai pra estrada mais perto do mapa
+      const e = this.atlas.encostar(lugar.x, lugar.z);
+      if (e) await jogo.levar(e.x, e.z, 0, andar);
+    }
     jogo.transito.reiniciar();
     this.enfeitar();
     andar(1);
@@ -92,7 +96,7 @@ export class Exploracao {
       const sx = Math.sin(S[i + 3]), sz = Math.cos(S[i + 3]), f = dx * sx + dz * sz, lat = Math.abs(dx * sz - dz * sx), chave = b.k * 100000 + i, ant = this.antesRadar?.get(chave);
       agora.set(chave, f);
       if (!(ant > 0 && f <= 0 && lat < 14 && c.v[0] * sx + c.v[2] * sz < -4)) continue;
-      const lim = jogo.rede.perto(c.p[0], c.p[2], { raio: 14 })?.v.vmax || 60, kmh = c.vel * 3.6, m = multaDe(kmh, lim);
+      const lim = jogo.rede.perto(c.p[0], c.p[2], { raio: 14, dentro: true })?.v.vmax || 60, kmh = c.vel * 3.6, m = multaDe(kmh, lim);
       if (!m) { jogo.avisar('radar', { kmh, limite: lim }); continue; }
       const d = jogo.progresso.d, valor = Math.min(d.dinheiro, Math.round(m.valor));
       d.multas = (d.multas ?? 0) + 1;

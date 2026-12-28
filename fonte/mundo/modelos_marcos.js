@@ -51,6 +51,37 @@ function convento(n) {
   return o;
 }
 
+/** Santuário de Anchieta, 1579: residência em U na esquerda, igreja de três naves no meio e a sineira na direita. Frente (+z) pro sudeste, planta do OSM. */
+function santuario(n) {
+  const o = new Obra(), L = n ? 0 : 0.14, vidro = { moldura: PEDRA, borda: L, cor: [44, 50, 52], div: n ? 1 : 2 }, jan = (x, y, z, nx, nz, l = 1.15, a = 1.6) => o.vao(x, y, z, nx, nz, l, a, vidro);
+  const porta = (x, z, l, a, b = 0.24) => o.vao(x, 0, z, 0, 1, l, a, { mat: M.madeira, cor: PORTA, moldura: PEDRA, borda: n ? 0 : b });
+  o.prisma([[-22.6, 21.7], [22.4, 21.7], [22.4, 12.2], [18.7, 12.2], [18.7, -21.8], [-0.5, -21.8], [-0.5, -13.9], [-6.4, -13.9], [-6.4, -4.1], [-10.3, -4.1], [-10.3, -5.9], [-20.9, -5.9], [-20.9, 10.9], [-22.6, 10.9]], -6, -0.02, M.pedra, [176, 170, 158], M.concreto);
+  // igreja: telhado de duas águas cobrindo as três naves, e a empena é a fachada inteira
+  o.caixa(-0.6, 0, -13.5, 18.3, 6.3, 21, M.cal, CAL, 'xXz').telhado(-0.6, -13.5, 18.3, 20.7, 6.3, 5.9, { parede: CAL, cor: TELHA });
+  o.poli([[-0.9, 0, 21.4], [18.6, 0, 21.4], [18.6, 7, 21.4], [8.85, 13.4, 21.4], [-0.9, 7, 21.4]], M.cal, CAL).poli([[18.6, 6, 20.8], [-0.9, 6, 20.8], [-0.9, 7, 20.8], [8.85, 13.4, 20.8], [18.6, 7, 20.8]], M.cal, CAL).caixa(-0.9, 0, 20.8, 18.6, 7, 21.4, M.cal, CAL, 'xX');
+  for (const [x0, x1] of [[-0.9, 8.85], [8.85, 18.6]]) { const y0 = x0 < 0 ? 7 : 13.4, y1 = x0 < 0 ? 13.4 : 7; o.poli([[x0, y0, 21.62], [x1, y1, 21.62], [x1, y1, 20.7], [x0, y0, 20.7]], M.cal, PEDRA); if (!n) o.poli([[x0, y0 - 0.42, 21.62], [x1, y1 - 0.42, 21.62], [x1, y1, 21.62], [x0, y0, 21.62]], M.cal, PEDRA); }
+  porta(8.85, 21.4, 2.3, 4.2, 0.32);
+  for (const x of [4.4, 13.3]) jan(x, 5.1, 21.4, 0, 1, 1.3, 2.1);
+  o.vao(8.85, 8.6, 21.4, 0, 1, 1.3, 1.3, { arco: true, cor: ESCURO, moldura: PEDRA, borda: L });
+  if (!n) { for (const x of [-0.9, 18.1]) o.caixa(x, 0, 21.4, x + 0.5, 6.6, 21.5, M.cal, PEDRA, 'xXZY'); o.caixa(-0.9, 6.55, 21.4, 18.6, 6.9, 21.58, M.cal, PEDRA, 'yYZ'); }
+  o.cruzeiro(8.85, 13.3, 21.1, 1.5, 0.07);
+  fileira(-12.5, 12, 6, (z) => jan(18.3, 3.2, z, 1, 0, 1, 1.7));
+  // sacristia e o puxado atrás
+  o.caixa(-0.1, 0, -21.4, 18.3, 4.6, -13.5, M.cal, CAL, 'xXz').telhado(-0.1, -21.4, 18.3, -13.2, 4.6, 2.4, { aguas: 4, cor: TELHA }).caixa(-5.9, 0, -13.5, -0.6, 4.2, -4.5, M.cal, CAL, 'xzZ').telhado(-5.9, -13.5, -0.6, -4.5, 4.2, 1.3, { aguas: 4, cor: TELHA });
+  fileira(1, 17, 4, (x) => jan(x, 1.4, -21.4, 0, -1, 1, 1.4));
+  // sineira com o quartinho da escada
+  o.caixa(18.3, 0, 12.6, 22, 5.4, 17, M.cal, CAL, 'Xz').telhado(18.3, 12.6, 22, 17, 5.4, 0.9, { aguas: 4, beiral: 0.3, cor: TELHA });
+  sineira(o, 20.2, 19.2, 4.4, 0, 12.8, 2.9, { n, bulbo: true });
+  jan(20.2, 4.6, 21.4, 0, 1, 0.8, 1.3); jan(22.4, 4.6, 19.2, 1, 0, 0.8, 1.3);
+  // residência: dois andares, janela em cima de janela
+  o.caixa(-22.2, 0, 11.3, -0.9, 6.9, 21.3, M.cal, CAL, 'xXzZ').em(-11.55, 0, 16.3, Math.PI / 2, (q) => q.telhado(-5, -10.65, 5, 10.65, 6.9, 2.9, { aguas: 4, beiral: 0.7, cor: TELHA }));
+  o.caixa(-20.5, 0, -5.5, -10.7, 6.7, 11.3, M.cal, CAL, 'xXz').telhado(-20.5, -5.5, -10.7, 13, 6.7, 2.7, { aguas: 4, beiral: 0.7, cor: TELHA });
+  fileira(-21.8, -1.4, 7, (x, k) => { jan(x, 4, 21.3, 0, 1); if (k === 1 || k === 5) porta(x, 21.3, 1.5, 2.7); else jan(x, 1.1, 21.3, 0, 1); if (k > 3) jan(x, 4, 11.3, 0, -1); });
+  fileira(-5, 20.6, 7, (z) => { const x = z > 11 ? -22.2 : -20.5; jan(x, 4, z, -1, 0); jan(x, 1.1, z, -1, 0); });
+  fileira(-5, 10.6, 4, (z) => { jan(-10.7, 4, z, 1, 0); jan(-10.7, 1.1, z, 1, 0); });
+  return o;
+}
+
 /** Igrejinha: base de 10×22 m, 6,5 de parede. A frente (+z) tem frontão recortado e a sineira espadaña. */
 function capela(n) {
   const o = new Obra(), op = { arco: true, moldura: PEDRA, borda: n ? 0 : 0.13, cor: [40, 46, 52] };
@@ -291,7 +322,7 @@ function escuna(n) {
 }
 
 export const MODELOS = {
-  convento, capela, matriz, catedral, farol_ferro: farolFerro, farol_torre: farolTorre, farol_trelica: farolTrelica, torre, caixa: caixaDagua, chamine, guindaste, tanque, silo,
+  convento, santuario, capela, matriz, catedral, farol_ferro: farolFerro, farol_torre: farolTorre, farol_trelica: farolTrelica, torre, caixa: caixaDagua, chamine, guindaste, tanque, silo,
   graneleiro: navio(0), petroleiro: navio(1), conteiner: navio(2), traineira: pesqueiro(false), atuneiro: pesqueiro(true), bote, lancha, veleiro, escuna,
 };
 // RNCWEB

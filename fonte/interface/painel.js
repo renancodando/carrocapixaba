@@ -93,7 +93,7 @@ export class Painel {
     this.toque.quadro();
     if ((this.tRua -= dt) <= 0) {
       this.tRua = 0.3;
-      const r = jogo.rede.perto(o[0], o[2], { raio: 14, filtro: (v) => v.classe < 6 });
+      const r = jogo.rede.perto(o[0], o[2], { raio: 14, filtro: (v) => v.classe < 6, dentro: true });
       if (r) { this.via = r.v; por(this.rua, r.v.nome ? encurtar(r.v.nome) : r.v.piso > 3 ? 'Estrada de terra' : 'Rua sem nome'); }
       ver(this.limite, !!r && !!r.v.vmax && r.v.classe < 6);
       if (r?.v.vmax) por(this.limite, r.v.vmax);

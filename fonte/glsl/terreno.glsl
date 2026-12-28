@@ -59,6 +59,28 @@ vec2 marola(vec2 p, float px) {
   }
   return s * mat2(v.y, v.x, -v.x, v.y);
 }
+// costão e morro de pedra: granito cinza, risco preto de água escorrida e mato agarrado onde a pedra dá uma folga.
+// a foto aérea sozinha não presta aqui: pegou o Aghá na sombra e o morro virava um cone de plástico azul
+vec3 pedra(vec3 foto, vec2 xz, float y, float px, inout vec3 n, out float mato) {
+  float lado = smoothstep(-.2, .2, abs(n.x) - abs(n.z)), pe = smoothstep(.96, .72, n.y), risco = 0., soma = 0.;
+  for (int k = 0; k < 3; k++) {
+    float f = k == 0 ? .085 : k == 1 ? .27 : .9, vale = smoothstep(.7, .2, px * f) * (k == 0 ? 1. : .7);
+    risco += vale * mix(ruidoV(vec2(xz.x, y * .09) * f + float(k) * 13.), ruidoV(vec2(xz.y, y * .09) * f + float(k) * 13. + 5.), lado);
+    soma += vale;
+  }
+  risco /= max(soma, .01);
+  vec2 q = xz * .031;
+  float a = ruidoV(q), b = ruidoV(q * 3.1 + 7.), c = ruidoV(xz * .41), fino = smoothstep(.8, .2, px * .41), verde = foto.g * 2. / max(foto.r + foto.b, .01) - 1.;
+  // ombro e barriga da pedra. a malha tem 8 m e alisava tudo
+  vec2 g = vec2(ruidoV(q + vec2(.12, 0)) - a, ruidoV(q + vec2(0, .12)) - a) * 2.4 + vec2(ruidoV(q * 3.1 + 7. + vec2(.2, 0)) - b, ruidoV(q * 3.1 + 7. + vec2(0, .2)) - b) * 1.3;
+  n = normalize(n - vec3(g.x, 0., g.y) * (.35 + .5 * pe));
+  mato = smoothstep(.0, .045, a * .4 + b * .32 + mix(.5, c, fino) * .2 + mix(.5, ruidoV(xz * 1.3), smoothstep(.6, .15, px)) * .08 + clamp(verde * .9, -.06, .2) - mix(.38, .6, pe));
+  vec3 r = mix(vec3(.118, .112, .105), vec3(.225, .205, .18), smoothstep(.25, .8, b * .6 + a * .4)) * (.76 + .48 * mix(.5, c, fino));
+  r *= mix(1., .3, smoothstep(.5, .6, risco) * (.3 + .7 * pe));
+  r = mix(r, vec3(.31, .285, .25), .45 * smoothstep(.36, .26, risco) * pe);
+  vec3 m = mix(vec3(.04, .054, .017), vec3(.098, .098, .04), smoothstep(.3, .85, ruidoV(xz * .11 + 9.) * .6 + c * .4)) * (.6 + .8 * mix(.5, ruidoV(xz * 1.3), smoothstep(.5, .1, px)));
+  return mix(r, m, mato) * mix(.82, 1.22, smoothstep(.01, .07, dot(foto, vec3(.3, .55, .15))));
+}
 void main() {
   float dist = length(vP);
   vec2 xz = vP.xz + uAtlas.xy, uv = xz * uAtlas.z;
@@ -92,6 +114,8 @@ void main() {
   float lum = dot(m.cor, vec3(.3, .55, .15)), tufo = ruidoV(xz * .12) * .6 + ruidoV(xz * .5) * .4;
   if (k == 7) m.cor = mix(m.cor, mix((lum * .55 + .085) * vec3(1.12, 1., .84), lum * vec3(.9, 1.1, .42), smoothstep(.52, .62, tufo)), .72);
   else if (k != 6 && k > 1) m.cor = relva(macro.rgb, xz, k);
+  float agarra = 0.;
+  if (k == 6) m.cor = pedra(macro.rgb, xz, alt, px, n, agarra);
   // pátio: a foto aérea conta se é cimento ou asfalto cansado
   float claro = 0., fofa = 0., solta = 0.;
   if (k == 10) {

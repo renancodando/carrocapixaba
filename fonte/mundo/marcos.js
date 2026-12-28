@@ -7,7 +7,7 @@ import { triangular } from './montador.js';
 
 // tamanho de verdade (m), quantas vezes o tamanho ele aguenta na tela e o balanço na onda (sobe, joga)
 const FICHA = {
-  convento: [30, 400], capela: [12, 260], matriz: [24, 260], catedral: [44, 260], farol_ferro: [14, 420], farol_torre: [20, 300], farol_trelica: [20, 240], torre: [45, 125], caixa: [19, 220], chamine: [85, 200], guindaste: [58, 200],
+  convento: [30, 400], santuario: [27, 260], capela: [12, 260], matriz: [24, 260], catedral: [44, 260], farol_ferro: [14, 420], farol_torre: [20, 300], farol_trelica: [20, 240], torre: [45, 125], caixa: [19, 220], chamine: [85, 200], guindaste: [58, 200],
   tanque: [1, 240], silo: [1, 260], graneleiro: [115, 150, 0.12, 0.002], petroleiro: [122, 150, 0.1, 0.002], conteiner: [132, 150, 0.1, 0.002], traineira: [5.6, 240, 0.9, 0.05], atuneiro: [8.4, 240, 0.85, 0.035], bote: [2.9, 240, 1, 0.09],
   lancha: [4.6, 240, 1, 0.07], veleiro: [9, 260, 0.9, 0.05], escuna: [13, 240, 0.7, 0.025],
 };

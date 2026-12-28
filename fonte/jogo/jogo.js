@@ -136,6 +136,7 @@ export class Jogo {
     this.camera.y = null;
     cam.posAnt = null;
     this.efeitos.limpar();
+    return !!r;
   }
 
   /** Capotou, caiu no mar, entalou na pedra: volta pra rua mais perto. */

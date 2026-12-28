@@ -133,6 +133,13 @@ def igrejas(predios, ruas):
             q.tira(pol.buffer(26))
             poe("convento", e, n, max(q.cota(e + dx, n + dy) for dx in range(-16, 17, 4) for dy in range(-24, 25, 4)) + .3, giro(-math.cos(math.radians(11.5)), -math.sin(math.radians(11.5))), 1, 1, 1, 1)
             continue
+        if pid == 460907347:
+            # conjunto jesuítico de Anchieta: a planta é um U com igreja e torre grudadas, não cabe em caixinha de capela
+            q.tira(pol.buffer(2))
+            cotas = [q.cota(*p) for p in pol.exterior.coords]
+            poe("santuario", 327865.9, 7698649.8, (min(cotas) + max(cotas)) / 2 + .15, giro(math.sqrt(.5), -math.sqrt(.5)), 1, 1, 1, 1)
+            print("santuário", round(min(cotas), 1), "a", round(max(cotas), 1))
+            continue
         if not (4 < b < 17 and 5 < a < 34) or pol.area < 70 or pol.area < .55 * 4 * a * b:
             continue
         h = q.tira(pol.buffer(1))
