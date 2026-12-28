@@ -5,6 +5,8 @@ import { Garagem, dividir, subirPilha } from './modelos.js';
 import { Chapas, CHAPAS } from './chapas.js';
 import { Arredores } from './arredores.js';
 
+/** Solta só o que é da cópia: vértice e índice são do modelo e continuam em uso. */
+const largar = (m) => { if (m) { gl.deleteVertexArray(m.vao); gl.deleteBuffer(m.inst); } };
 const VIRA = [0, 1, 0, 0], PARADA = new Uint8Array(4), ARO = { padrao: [178, 180, 184, 255] };
 /** quem estaciona na rua: [modelo, peso] */
 const PARADOS = [['milzinho', 0.24], ['firma', 0.04], ['mare', 0.12], ['besouro', 0.11], ['tucano', 0.2], ['sertao', 0.19], ['itaunas', 0.06], ['moreno', 0.04]];
@@ -27,6 +29,8 @@ export default class Carros {
     this.heroi = null;
     this.parados = new Map();
     this.k = { 420: 0.62, 700: 0.85, 1100: 1.25, 1600: 1.8 }[nivel.alcanceArv] ?? 1;
+    this.feridos = [];
+    this.leito = Array.from({ length: nivel.sombraLeve ? 2 : 4 }, () => ({}));
     this.amasso = new Float32Array(24);
     this.amassoD = new Float32Array(18);
     const g = (n, m) => { const v = [], i = []; for (let a = 0; a <= m; a++) for (let b = 0; b <= n; b++) v.push((b / n) * 2 - 1, a / m); for (let a = 0; a < m; a++) for (let b = 0; b < n; b++) { const q = a * (n + 1) + b; i.push(q, q + n + 1, q + 1, q + 1, q + n + 1, q + n + 2); } return [new Float32Array(v), new Uint16Array(i)]; };
@@ -100,12 +104,20 @@ export default class Carros {
     const zoom = Math.tan(cam.fov / 2) / 0.55, D = (d * zoom) / this.k, bota = (m, rodas) => { for (const w of rodas) m.pilha.por(w.p[0] - P[0], w.p[1] - P[1], w.p[2] - P[2], w.e ?? 1, w.q, c.tinta.roda, w.luz ?? PARADA, c.mais); };
     if (c.heroi) {
       const h = (this.hm ??= {});
-      if (h.id !== c.m || (g.c0 && !h.cheio)) Object.assign(h, { id: c.m, cheio: !!g.c0, c: dividir(g.c0 ?? g.c1), r: dividir(g.r0 ?? g.r1) });
+      if (h.id !== c.m || (g.c0 && !h.cheio)) largar(h.c), largar(h.r), Object.assign(h, { id: c.m, cheio: !!g.c0, c: dividir(g.c0 ?? g.c1), r: dividir(g.r0 ?? g.r1) });
       h.c.pilha.n = h.r.pilha.n = 0;
       if (!c.oculto) { h.c.pilha.por(x, y, z, 1, c.q, c.tinta.corpo, c.luz, c.mais); bota(h.r, c.rodas); g.s1.pilha.por(x, y, z, 1, c.q, c.tinta.corpo, c.luz, c.mais); g.s3.pilha.por(x, y, z, 1, c.q, c.tinta.corpo, c.luz, c.mais); bota(g.sr, c.rodas); }
       this.usa.add(g);
     } else {
-      const lod = g.c0 && D < 13 && this.k > 1 ? 0 : D < 30 ? 1 : D < 85 ? 2 : 3, m = [g.c0, g.c1, g.c2, g.c3][lod];
+      const lod = g.c0 && D < 13 && this.k > 1 ? 0 : D < 30 ? 1 : D < 85 ? 2 : 3;
+      let m = [g.c0, g.c1, g.c2, g.c3][lod];
+      const cama = c.amassos?.length && lod < 2 ? this.leito[this.feridos.length] : null;
+      if (cama) { // carro batido sai da fila das cópias: cada um tem o amassado dele
+        if (cama.de !== m) { largar(cama.m); cama.m = dividir(m); cama.de = m; }
+        m = cama.m;
+        m.pilha.n = 0;
+        this.feridos.push({ c, m });
+      }
       m.pilha.por(x, y, z, 1, c.q, c.tinta.corpo, c.luz, c.mais);
       if (lod < 2) bota(lod ? g.r1 : g.r0, c.rodas);
       // sombra não precisa de maçaneta: malha enxuta de perto, a mais simples de longe
@@ -130,6 +142,7 @@ export default class Carros {
     if (this.usa) for (const g of this.usa) for (const n of ['c0', 'r0', 'c1', 'r1', 'c2', 'c3', 's1', 'sr', 's2', 's3']) if (g[n]) g[n].pilha.n = 0;
     if (this.hm) this.hm.c.pilha.n = this.hm.r.pilha.n = 0;
     this.usa = new Set();
+    this.feridos.length = 0;
     this.sob.d.length = this.facho.d.length = this.lume.d.length = 0;
     for (const g of this.parados.values()) {
       if (this.mundo.distancia(g.b, cam.pos) > 100 * this.k) continue;
@@ -144,6 +157,7 @@ export default class Carros {
     for (const [x, y, z, k, g, l, c] of this.mundo.pes ?? []) this.sob.d.push(x - cam.pos[0], y - cam.pos[1], z - cam.pos[2], k, 0, Math.sin(g / 2), 0, Math.cos(g / 2), l, c);
     for (const g of this.usa) for (const n of ['c0', 'r0', 'c1', 'r1', 'c2', 'c3', 's1', 'sr', 's2', 's3']) if (g[n]) subirPilha(g[n]);
     if (this.heroi) { subirPilha(this.hm.c); subirPilha(this.hm.r); }
+    for (const f of this.feridos) subirPilha(f.m);
     for (const [m, n] of [[this.sob, 10], [this.facho, 9], [this.lume, 7]]) { m.qtd = m.d.length / n; if (!m.qtd) continue; gl.bindBuffer(gl.ARRAY_BUFFER, m.inst); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(m.d), gl.DYNAMIC_DRAW); }
     this.arredores.quadro(this.heroi?.pos ?? cam.pos, cam.pos, dt, 3400 * est.acesas * this.emissao());
   }
@@ -173,7 +187,17 @@ export default class Carros {
     if (e) p.tex('tEspelho', e.cubo).vs('uFotos', e.centros);
     return p.vs('uHorizonte', this.arredores.h, 2).tex('tChapa', this.chapas.tex);
   }
-  proHeroi(p) { const { meta: m } = this.garagem.pega(this.heroi.m); return this.comum(p).v2('uPlanta', m.larg / 2, m.compr / 2).vs('uLampadas', this.arredores.lamp).vs('uAmasso', this.amasso).vs('uAmassoD', this.amassoD, 3); }
+  /** Leva os amassados pro sombreador. Roda passa sem nada: ela mora em outro eixo. */
+  marcas(p, l = []) {
+    this.amasso.fill(0);
+    l.forEach((a, i) => { this.amasso.set([...a.p, a.fundo], i * 4); this.amassoD.set(a.n, i * 3); });
+    return p.vs('uAmasso', this.amasso).vs('uAmassoD', this.amassoD, 3);
+  }
+
+  proHeroi(p, c = this.heroi) {
+    const { meta: m } = this.garagem.pega(c.m);
+    return this.marcas(this.comum(p).v2('uPlanta', m.larg / 2, m.compr / 2).vs('uLampadas', this.arredores.lamp), c.amassos);
+  }
 
   opaco(cam) {
     if (!this.usa) return;
@@ -183,9 +207,10 @@ export default class Carros {
       const p = this.proHeroi(this.p.heroi.usar());
       p.f('uEsc', this.hm.c.esc);
       desenhar(this.hm.c, 0, this.hm.c.opaco, 1);
-      p.f('uEsc', 1).v2('uPlanta', 0, 0);
+      this.marcas(p.f('uEsc', 1).v2('uPlanta', 0, 0));
       desenhar(this.hm.r, 0, this.hm.r.n, this.hm.r.pilha.n);
     }
+    for (const { c, m } of this.feridos) { this.proHeroi(this.p.heroi.usar(), c).f('uEsc', m.esc); desenhar(m, 0, m.opaco, 1); }
     const p = this.comum(this.p.corpo.usar());
     for (const g of this.usa) for (const [n, tudo] of [['c0', 0], ['r0', 1], ['c1', 0], ['r1', 1], ['c2', 1], ['c3', 1]]) {
       const m = g[n];
@@ -203,6 +228,7 @@ export default class Carros {
     if (this.facho.qtd) { this.p.facho.usar(); desenhar(this.facho, 0, this.facho.n, this.facho.qtd); }
     const p = this.comum(this.p.vidro.usar());
     for (const g of this.usa) for (const n of ['c0', 'c1']) { const m = g[n]; if (m?.pilha.n) { p.f('uEsc', m.esc); desenhar(m, m.opaco, m.n - m.opaco, m.pilha.n); } }
+    for (const { c, m } of this.feridos) { this.proHeroi(this.p.vidroH.usar(), c).f('uEsc', m.esc); desenhar(m, m.opaco, m.n - m.opaco, 1); }
     if (this.heroi && this.hm.c.pilha.n) { this.proHeroi(this.p.vidroH.usar()).f('uEsc', this.hm.c.esc); desenhar(this.hm.c, this.hm.c.opaco, this.hm.c.n - this.hm.c.opaco, 1); }
     if (this.lume.qtd) {
       this.p.lume.usar().v3('uBloco', 0, 0, 0).v4('uForca', 0, cam.altPx / (2 * Math.tan(cam.fov / 2)), 8, 2600);

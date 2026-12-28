@@ -43,11 +43,12 @@ export class Boneco {
   amassar(e) {
     if (e.f < 1.6) return;
     const c = this.carro, q = qConj(c.q), o = c.origem(), l = qGirar(q, [e.p[0] - o[0], e.p[1] - o[1], e.p[2] - o[2]]), n = qGirar(q, e.n), fundo = Math.min(0.2, 0.018 * e.f);
+    if (l[2] > c.meta.compr * 0.3 && e.f > 7) this.vapor = Math.min(16, (this.vapor ?? 0) + e.f);
     const perto = this.amassos.find((a) => Math.hypot(a.p[0] - l[0], a.p[2] - l[2]) < 0.45);
     if (perto) { perto.fundo = Math.min(0.24, perto.fundo + fundo * 0.6); return; }
     if (this.amassos.length > 5) this.amassos.sort((a, b) => a.fundo - b.fundo).shift();
     this.amassos.push({ p: l, n, fundo });
   }
-  consertar() { this.amassos = []; this.sujo = 0; }
+  consertar() { this.amassos = []; this.sujo = this.vapor = 0; }
 }
 // RNCWEB

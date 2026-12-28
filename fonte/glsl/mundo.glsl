@@ -45,10 +45,18 @@ float areiaSolta(vec2 xz, float perto, float baixo) {
   float q = m - 1.02 + perto * .56;
   return smoothstep(0., .3, q) * .8 + smoothstep(-.3, .1, q) * .16; // montinho + aquele véu fininho que range no chinelo
 }
-#ifdef SSR
-uniform sampler2D tAnterior;
+#if defined(SSR) || defined(MACIO)
 uniform sampler2D tProfAnterior;
 float linear(float z) { return 2. * .22 * 90000. / (90000.22 - (z * 2. - 1.) * 89999.78); }
+// quantos metros de ar tem entre o ponto e o que tava atrás dele no quadro passado
+float folga(vec3 p) {
+  vec4 c = uVPant * vec4(p, 1.);
+  vec2 s = c.xy / c.w * .5 + .5;
+  return c.w < .2 || s.x < 0. || s.y < 0. || s.x > 1. || s.y > 1. ? 99. : linear(textureLod(tProfAnterior, s, 0.).r) - c.w;
+}
+#endif
+#ifdef SSR
+uniform sampler2D tAnterior;
 // reflexo de verdade no asfalto molhado, catando o quadro passado. piso = altura mínima do que vale refletir (água não reflete água)
 vec4 espelho(vec3 p, vec3 r, float piso) {
   float t = .25 + .02 * length(p) * (.5 + grao(gl_FragCoord.xy + 5.588 * mod(uQuadroN, 16.))), ant = 0., fora;

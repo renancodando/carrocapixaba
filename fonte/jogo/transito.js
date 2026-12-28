@@ -206,7 +206,7 @@ export class Transito {
     if (!r || Math.random() > PESO[r.v.classe] || Math.abs((mundo.em(r.x, r.z)?.min ?? 0) - P[1]) > 300) return;
     const F = rend.cam.frente, dx = r.x - P[0], dz = r.z - P[2], l = Math.hypot(dx, dz);
     if (!primeira && l < 175 && (dx * F[0] + dz * F[2]) / l > 0.35) return;
-    if (primeira && l < 18) return;
+    if (primeira && l < 34) return;
     // grid de largada é só de quem vai correr
     const m = this.jogo.modo;
     if (m?.percurso && !(m.tempo > 12) && Math.hypot(r.x - m.percurso.x[0], r.z - m.percurso.z[0]) < 330) return;

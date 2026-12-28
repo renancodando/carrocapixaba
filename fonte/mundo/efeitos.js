@@ -10,7 +10,7 @@ export default class Efeitos {
   constructor(mundo, nivel) {
     this.mundo = mundo;
     this.nivel = nivel;
-    this.p = { fumaca: programa('fumaca'), marca: programa('marca') };
+    this.p = { fumaca: programa('fumaca', { MACIO: true }), marca: programa('marca') };
     this.max = nivel.transito < 10 ? 150 : nivel.transito < 16 ? 260 : CABE;
     this.g = Array.from({ length: this.max }, () => ({ vida: 0 }));
     this.i = 0;
@@ -29,17 +29,42 @@ export default class Efeitos {
 
   limpar() { this.k = 0; this.cheio = 0; this.ancora = null; for (const g of this.g) g.vida = 0; this.pontas = new WeakMap(); }
 
-  /** tipo: 0 fumaça, 1 faísca, 2 gota */
+  /** tipo: 0 fumaça, 1 faísca, 2 gota, 3 caco */
   soltar(tipo, x, y, z, vx, vy, vz, vida, tam, cresce, alfa, cor) {
     const g = this.g[(this.i = (this.i + 1) % this.max)];
-    Object.assign(g, { tipo, x, y, z, vx, vy, vz, vida, total: vida, tam, cresce, alfa, cor, giro: Math.random() * 6.28, rod: (Math.random() - 0.5) * 1.6, sem: Math.random() });
+    Object.assign(g, { tipo, x, y, z, vx, vy, vz, vida, total: vida, tam, cresce, alfa, cor, giro: Math.random() * 6.28, rod: (Math.random() - 0.5) * (tipo === 3 ? 30 : 1.6), sem: Math.random(), piso: undefined });
+    return g;
   }
 
-  batida(e) {
+  batida(e, c) {
+    if (e.f > 2.4 && c?.boneco) this.cacos(e, c);
     const [x, y, z] = e.p, [nx, , nz] = e.n, raspa = e.raspa ?? 0, n = Math.min(26, Math.round(e.f * 2.4 + (raspa > 4 ? raspa * 0.22 : 0)));
     if (e.com === 'tronco' && e.f > 3) for (let i = 0; i < 10; i++) this.soltar(0, x, y + 0.4, z, (Math.random() - 0.5) * 3, Math.random() * 2, (Math.random() - 0.5) * 3, 1.1, 0.2, 1.4, 0.3, [0.4, 0.34, 0.22]);
     else for (let i = 0; i < n; i++) { const t = (Math.random() - 0.5) * 2, v = 1.5 + Math.random() * (3 + raspa * 0.35); this.soltar(1, x, y, z, nx * v * 0.5 - nz * t * v, 0.6 + Math.random() * 3.4, nz * v * 0.5 + nx * t * v, 0.25 + Math.random() * 0.5, 0.012, 0, 1, [1, 0.55 + Math.random() * 0.25, 0.2]); }
     if (e.f > 5) for (let i = 0; i < 5; i++) this.soltar(0, x, y + 0.2, z, nx + (Math.random() - 0.5) * 2, 0.8, nz + (Math.random() - 0.5) * 2, 1.2, 0.3, 1.2, 0.22, [0.55, 0.54, 0.52]);
+  }
+
+  /** Lente de farol, plástico de para-choque e lasca da tinta do próprio carro. Quica no chão e fica lá um tempo. */
+  cacos(e, c) {
+    const o = c.origem(), T = c.boneco.tinta.corpo, frente = (e.p[0] - o[0]) * c.Z[0] + (e.p[2] - o[2]) * c.Z[2], raiz = (v) => (v / 255) ** 2, tinta = [raiz(T[0]), raiz(T[1]), raiz(T[2])];
+    const lente = Math.abs(frente) > c.meta.compr * 0.34 ? (frente > 0 ? [[0.75, 0.78, 0.8], [0.7, 0.26, 0.03]] : [[0.5, 0.02, 0.02], [0.7, 0.26, 0.03]]) : [tinta];
+    for (let i = 0, n = Math.min(18, Math.round(e.f * 1.5)); i < n; i++) {
+      const s = Math.random(), cor = s < 0.4 ? lente[i % lente.length] : s < 0.72 ? tinta : [0.02, 0.02, 0.022], v = 0.6 + Math.random() * Math.min(5, e.f * 0.5);
+      this.soltar(3, e.p[0], e.p[1] + Math.random() * 0.2, e.p[2], c.v[0] * 0.5 + (Math.random() - 0.5) * v * 2, 0.8 + Math.random() * v * 0.7, c.v[2] * 0.5 + (Math.random() - 0.5) * v * 2, 5 + Math.random() * 6, 0.012 + Math.random() ** 2 * 0.034, 0, 1, cor).piso = o[1] + 0.012;
+    }
+  }
+
+  /** Radiador furado: vapor saindo da frente do capô. */
+  vapor(c, dt) {
+    const b = c.boneco;
+    if (!(b?.vapor > 0)) return;
+    b.vapor -= dt;
+    b.sopro = (b.sopro ?? 0) + dt * 11 * saturar(b.vapor / 4) * (this.max / CABE) ** 0.5;
+    while (b.sopro > 1) {
+      b.sopro--;
+      const o = c.origem(), k = c.meta.compr * 0.4, l = (Math.random() - 0.5) * 0.7, h = c.meta.alt * 0.5;
+      this.soltar(0, o[0] + c.Z[0] * k + c.X[0] * l + c.Y[0] * h, o[1] + c.Z[1] * k + c.Y[1] * h, o[2] + c.Z[2] * k + c.X[2] * l + c.Y[2] * h, c.v[0] * 0.8 + (Math.random() - 0.5) * 0.5, 1.1 + Math.random() * 0.8, c.v[2] * 0.8 + (Math.random() - 0.5) * 0.5, 1.1 + Math.random() * 0.9, 0.09, 1.1, 0.24, [0.86, 0.87, 0.88]);
+    }
   }
 
   /** Olha as rodas de um carro e decide o que levanta do chão. */
@@ -93,7 +118,7 @@ export default class Efeitos {
     const P = cam.pos, v = est.clima ?? { chuva: 0, vento: 0 }, d = this.d;
     this.molhado = this.agua ?? 0;
     this.risca = true;
-    for (const c of this.carros ?? []) { const l = Math.hypot(c.p[0] - P[0], c.p[2] - P[2]); if (l < 130) this.rodas(c, dt, this.molhado, (l < 40 ? 1 : 0.45) * (this.max / CABE) ** 0.6); }
+    for (const c of this.carros ?? []) { const l = Math.hypot(c.p[0] - P[0], c.p[2] - P[2]); if (l < 130) this.vapor(c, dt), this.rodas(c, dt, this.molhado, (l < 40 ? 1 : 0.45) * (this.max / CABE) ** 0.6); }
     const wx = this.vento?.[0] ?? 0, wz = this.vento?.[1] ?? 0;
     this.n = 0;
     const vivos = [];
@@ -104,13 +129,18 @@ export default class Efeitos {
       const k = Math.exp(-dt * (g.tipo ? 0.5 : 2.1));
       if (g.tipo) g.vy -= 9.8 * dt; else { g.vx = misturar(wx, g.vx, k); g.vz = misturar(wz, g.vz, k); g.vy *= Math.exp(-dt * 1.3); }
       g.x += g.vx * dt; g.y += g.vy * dt; g.z += g.vz * dt;
+      if (g.tipo === 3 && g.y < g.piso) { // caiu, quicou, sossegou
+        g.y = g.piso; g.vx *= 0.5; g.vz *= 0.5; g.rod *= 0.4;
+        g.vy = g.vy < -0.7 ? g.vy * -0.36 : 0;
+        if (!g.vy) g.vx = g.vz = g.rod = 0, g.alfa = 0.45;
+      }
       g.tam += g.cresce * dt * (g.vida / g.total);
       g.giro += g.rod * dt;
       vivos.push([(g.x - P[0]) ** 2 + (g.z - P[2]) ** 2, g]);
     }
     vivos.sort((a, b) => b[0] - a[0]);
     for (const [, g] of vivos) {
-      const t = g.vida / g.total, a = g.tipo ? g.alfa * Math.min(1, t * 2) : g.alfa * Math.min(1, (1 - t) * 9) * t ** 1.4, o = this.n++ * 15, vel = Math.hypot(g.vx, g.vy, g.vz);
+      const t = g.vida / g.total, a = g.tipo === 3 ? g.alfa * (g.vida > 0.05 ? 1 : 0) : g.tipo ? g.alfa * Math.min(1, t * 2) : g.alfa * Math.min(1, (1 - t) * 9) * t ** 1.4, o = this.n++ * 15, vel = Math.hypot(g.vx, g.vy, g.vz);
       d[o] = g.x - P[0]; d[o + 1] = g.y - P[1]; d[o + 2] = g.z - P[2]; d[o + 3] = g.tam;
       d[o + 4] = g.cor[0]; d[o + 5] = g.cor[1]; d[o + 6] = g.cor[2]; d[o + 7] = a;
       d[o + 8] = g.giro; d[o + 9] = g.tipo; d[o + 10] = limitar(vel * 0.7, 1, 12); d[o + 11] = g.sem;

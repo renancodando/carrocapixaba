@@ -11,8 +11,8 @@ layout(location = 9) in vec4 iLuz;    // farol, freio, seta esq., seta dir. (na 
 layout(location = 10) in vec4 iMais;  // ré, sujeira, placa, id
 uniform float uEsc;
 #ifdef HEROI
-uniform vec4 uAmasso[6];
-uniform vec3 uAmassoD[6];
+#incluir amassado
+flat out vec4 vGiro;
 #endif
 out vec3 vP;
 out vec3 vN;
@@ -29,15 +29,9 @@ vec3 gira(vec4 q, vec3 v) { return v + 2. * cross(q.xyz, cross(q.xyz, v) + q.w *
 void main() {
   vec3 p = aPos * (uEsc / 3200.) * iPos.w, n = aNor.xyz;
 #ifdef HEROI
-  // lataria amassa pra dentro onde bateu, com um amarrotado por cima
-  for (int i = 0; i < 6; i++) {
-    float f = uAmasso[i].w;
-    if (f < .001) continue;
-    vec3 d = p - uAmasso[i].xyz, c = floor(p * 11.);
-    float k = f * exp(-dot(d, d) * 5.5), h = fract(sin(dot(c, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
-    p += uAmassoD[i] * k * (.55 + .9 * h);
-    n = normalize(n + (d * 3. + (h - .5) * vec3(1, .6, -1)) * k * 2.4);
-  }
+  vec3 torto;
+  p += amassado(p, n, torto);
+  vGiro = iQ;
 #endif
   vL = p;
   vN = gira(iQ, n);
@@ -58,6 +52,9 @@ uniform sampler2D tChapa;
 uniform vec2 uHorizonte[16]; // tangente da altura do que tem em volta, quanto disso é prédio
 #ifdef HEROI
 uniform vec4 uLampadas[8];
+#incluir amassado
+flat in vec4 vGiro;
+vec3 gira(vec4 q, vec3 v) { return v + 2. * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
 uniform vec2 uPlanta; // meia largura e meio comprimento da lata. zero na roda, que mora em outro eixo
 #endif
 in vec3 vP;
@@ -178,7 +175,23 @@ vec3 envernizar(vec3 base, vec3 n, vec3 v, float oc, float rug, float forca) {
 }
 vec3 pintura(vec4 tinta, vec3 n, vec3 v, float oc, float suj) {
   vec3 c = tinta.rgb * tinta.rgb, nf = n;
-  float met = tinta.a, d = length(vP), nv = max(dot(n, v), .03);
+  float met = tinta.a, d = length(vP), nv = max(dot(n, v), .03), ralou = 0.;
+#ifdef HEROI
+  // bateu, ralou: risco fino e comprido no sentido do raspão, com o fundo claro aparecendo e a lata no miolo
+  vec3 rumo = vec3(0, 0, 1);
+  for (int i = 0; i < 6; i++) if (uAmasso[i].w > .001) {
+    vec3 q = vL - uAmasso[i].xyz;
+    float k = min(uAmasso[i].w * 8., 1.) * exp(-dot(q, q) * 7.) * smoothstep(.85, .45, abs(n.y)); // risco é de lado, capô só entorta
+    if (k > ralou) { ralou = k; rumo = vec3(-uAmassoD[i].z, 0, uAmassoD[i].x); }
+  }
+  if (ralou > .02) {
+    float x = dot(vL, rumo), y = vL.y + x * .05 + ruidoV(vec2(x * 1.7, 3.)) * .03, fino = smoothstep(.004, .0012, fwidth(y));
+    float fio = ruidoV(vec2(x * 1.9, y * 150.)) * .5 + mix(.5, ruidoV(vec2(x * 4.3 + 9., y * 620.)), fino) * .5;
+    ralou = smoothstep(.98 - ralou * .5, 1.06 - ralou * .42, fio + ruidoV(vec2(x, vL.y) * 5.) * .16);
+    c = mix(c, mix(vec3(.4, .39, .37), vec3(.09, .087, .083), smoothstep(.5, .78, ruidoV(vec2(x * 3.1, y * 310. + 40.)))), ralou * .85);
+    met *= 1. - ralou;
+  }
+#endif
   float lama = suj * smoothstep(.95, .1, vL.y + ruidoV(vL.xz * 9. + vL.y * 5.) * .5) * (.6 + .4 * ruidoV(vL.zy * 31.));
   if (met > .05) { // floco de alumínio: cada grãozinho aponta pra um lado
     // só aparece se couber no pixel. antes o prata de longe parecia geladeira velha descongelando
@@ -196,7 +209,7 @@ vec3 pintura(vec4 tinta, vec3 n, vec3 v, float oc, float suj) {
   float po = suj * .3;
 #endif
   b = mix(b, fosco(vec3(.3, .26, .21), n, oc), po * .5);
-  vec3 r = envernizar(b, nc, v, oc, .012 + lama * .4 + po * .12, 1. - lama * .85);
+  vec3 r = envernizar(b, nc, v, oc, .012 + lama * .4 + po * .12 + ralou * .45, 1. - max(lama * .85, ralou * .7));
   return mix(r, fosco(vec3(.21, .15, .095), n, oc), min(lama, .92));
 }
 // tudo aqui gira junto com a roda sem piscar: friso, sulco e poeira são só função do raio e da largura
@@ -211,6 +224,13 @@ vec3 borracha(vec3 n, vec3 v, float oc, float suj) {
 void main() {
   vec3 v = -normalize(vP), n = normalize(vN), luz = vec3(0);
   float nv0 = dot(n, v);
+#if defined(HEROI) && !defined(VIDRO)
+  // o reflexo dobra junto com a lata: é o vinco que o olho vê, não o buraco
+  vec3 torto;
+  amassado(vL, gira(vec4(-vGiro.xyz, vGiro.w), n), torto);
+  n = normalize(n - gira(vGiro, torto));
+  nv0 = dot(n, v);
+#endif
   if (nv0 < -.3) n = -n; else if (nv0 < .02) n = normalize(n + v * (.03 - nv0));
   float rm = vCor.a * 255., met = step(127.5, rm), rug = max((rm - met * 128.) / 127., .04), oc = vAo;
   vec3 alb = vCor.rgb * vCor.rgb, c;
