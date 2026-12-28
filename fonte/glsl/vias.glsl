@@ -69,6 +69,12 @@ float cratera(vec2 p, float raio) { return smoothstep(1., .72, length(p / vec2(r
 vec3 barro(vec2 xz, vec3 foto, bool areia) {
   return (areia ? vec3(.44, .36, .26) : mix(mix(vec3(.3, .17, .09), vec3(.35, .292, .212), smoothstep(9., 3., vP.y + uAltCam) * (.45 + .5 * ruidoV(xz * .021 + 5.))), foto * .7, .3)) * (.82 + .36 * ruidoV(xz * .13));
 }
+// quanto de capim tem a `b` metros da beira (negativo = já saiu da estrada). fita e acostamento usam a mesma conta, por isso não aparece emenda
+float mato(float b, vec2 xz, float perto) { return smoothstep(.75, -.05, b + ((ruidoV(xz * .55) - .5) * 1.3 + (ruidoV(xz * 2.9) - .5) * .7) * mix(.6, 1., perto)); }
+vec3 verdura(vec3 foto, vec2 xz, vec2 uv, float perto) {
+  int k = int(textureLod(tPiso, uv, 0.).r * 255. + .5);
+  return relva(foto, xz, k < 2 || k == 6 || k == 7 || k == 10 ? 8 : k) * .9 * mix(1., detalhe(xz * .5, 6.).x, perto);
+}
 vec4 placa(vec2 uv, vec4 r) { return textureGrad(tPlacas, r.xy + clamp(uv, 0., 1.) * r.zw, dFdx(uv) * r.zw, dFdy(uv) * r.zw); }
 void main() {
   int t = vT.x, piso = vT.y & 7, fl = vT.z, classe = vT.w & 7;
@@ -283,7 +289,13 @@ void main() {
       a = mix(a, a * (1.22 - .1 * d.x), tr);
       d.zw *= 1. - .7 * tr;
       d.y *= 1. - .5 * tr;
-      if (t == 0) a = mix(a, macro.rgb * .6, smoothstep(.62, .95, abs(u) / meia + ruidoV(xz * .8) * .3 - .15));
+      // a estrada acaba onde o mato deixa. linha reta aqui era faixa de campo de futebol
+      if (t == 0) {
+        float verde = mato(meia - abs(u), xz, perto), meio = classe > 3 && meia < 2.9 ? smoothstep(.34, .06, abs(u + torto)) * smoothstep(.42, .62, ruidoV(xz * vec2(.45)) * .6 + ruidoV(xz * 2.3) * .4) * .8 : 0.;
+        verde = max(verde, meio);
+        a = mix(a, verdura(foto, xz, uv, perto), verde);
+        d.zw *= 1. - .4 * verde;
+      }
     }
     if (t == 8 && piso < 3) a = mix(a, BRANCO, risca(abs(fract((u + meia) / .95) - .5) * .95, .235, max(fw.y, .012)) * risca(v, 1.7, .03) * step(abs(u), meia - .3) * .8);
     if (t == 9) a = mix(a, AMARELO, step(.5, fract((abs(u) + v * .9) / .9)) * step(abs(v), .9) * .8);
@@ -326,19 +338,18 @@ void main() {
     plano = .7;
   } else if (t == 4) {
     // cascalho e barro perto do asfalto, capim dali pra fora. no barranco é tudo mato, e a textura fica em pé junto com ele
-    int k = int(textureLod(tPiso, uv, 0.).r * 255. + .5);
     vec2 w = deitado < .7 ? vec2(v, vP.y + uAltCam) : xz;
     vec4 d = detalhe(w * .25, 4.), f = detalhe(w * .5, 6.);
-    float g = max(smoothstep(.15, .9, u / max(meia, .5) + (ruidoV(xz * .9) - .5) * .7 + float(fl & 1) * .7), smoothstep(.94, .84, deitado));
-    m.cor = mix(vec3(.2, .165, .125) * d.x, relva(foto, xz, k < 2 || k == 6 || k == 7 || k == 10 ? 8 : k) * .9 * mix(1., f.x, perto), g);
+    float g = max((fl & 1) != 0 ? mato(-u, xz, perto) : smoothstep(.15, .9, u / max(meia, .5) + (ruidoV(xz * .9) - .5) * .7), smoothstep(.94, .84, deitado));
+    m.cor = mix((fl & 1) != 0 ? barro(xz, macro.rgb, false) * mix(1., d.x, perto * .95) : vec3(.2, .165, .125) * d.x, verdura(foto, xz, uv, perto), g);
     m.n = torce(n, mix(d.zw, f.zw, g) * .8 * perto);
     areia = pele.g * .8 * g;
     m.rug = .93;
     baixo = d.y;
   } else if (t == 5) {
     vec4 d = detalhe(xz * .5, 6.), d2 = detalhe(mat2(.8, .6, -.6, .8) * xz * .19, 6.);
-    float seca = smoothstep(.35, .75, ruidoV(xz * .23) * .6 + ruidoV(xz * 1.1) * .4), pelada = smoothstep(.66, .74, ruidoV(xz * .6 + 20.) * .7 + ruidoV(xz * 4.) * .3 + pele.g * .16 - d.g * .1);
-    vec3 a = mix(vec3(.06, .098, .026), vec3(.17, .152, .066), seca * .8) * mix(1., d.x * d2.x, perto);
+    float seca = smoothstep(.35, .75, ruidoV(xz * .23) * .6 + ruidoV(xz * 1.1) * .4), longe = smoothstep(12., 60., dist), pelada = smoothstep(.66 - .1 * longe, .74 + .14 * longe, ruidoV(xz * .6 + 20.) * .7 + ruidoV(xz * 4.) * .3 + pele.g * .16 - d.g * .1);
+    vec3 a = mix(vec3(.071, .1, .031), vec3(.16, .148, .066), seca * mix(.8, .55, longe)) * mix(1., d.x * d2.x, perto);
     a = mix(a, vec3(.2, .155, .105) * mix(1., detalhe(xz * .25, 4.).x, perto), pelada);
     m.cor = a * (.8 + .4 * ruidoV(xz * .3));
     m.n = torce(n, (d.zw + d2.zw * .6) * perto * (1.3 - pelada * .7));

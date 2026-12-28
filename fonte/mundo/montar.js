@@ -7,11 +7,14 @@ import { malhaPredios, alturaVizinha } from './malha_predios.js';
 import { plantar, postes, mapaLuz, mapaAreia, mascaraRua } from './plantio.js';
 import { gradeVias, gradeParedes } from './colisao.js';
 import { jeitoDaRua, buracosDe } from './buraco.js';
+import { mapaBeira } from './beira.js';
 
 const lazer = (b, nome, f) => (b[nome] ??= f(b)); // calcula na primeira vez que alguém pede
 
 export const LIMITE = 0.1;
-const REBAIXO = 0.24, NADA = { tipo: [] }, ALTO = [0, 0, 0, 1, 1, 0, 0, 0, 1, 1, 0]; // ALTO = piso com capim que passa da canela
+const REBAIXO = 0.24, NADA = { tipo: [] };
+/** Piso da célula de 8 m contada do canto do bloco, podendo cair no vizinho. */
+const classeEm = (em) => (i, j) => em(i < 0 ? -1 : i > 127 ? 1 : 0, j < 0 ? 1 : j > 127 ? -1 : 0)?.s.piso[(j & 127) * 128 + (i & 127)] ?? 0;
 
 // um buffer só pra todas as ruas: transferir mil arrayzinhos do worker custa mais que montar a malha
 function empacotarRede(nomes, vs) {
@@ -98,7 +101,7 @@ function escavar(z, H, em) {
 /** Altura do dossel por nó. De longe o chão da mata sobe até aqui e a árvore só fura por cima; perto de rua e de casa fica no chão. */
 function dossel(em, perto, ocup) {
   const m = new Float32Array(NOS), casa = (x, z) => x >= 0 && z >= 0 && x < 1024 && z < 1024 && ocup[(z >> 1) * 512 + (x >> 1)];
-  const classe = (i, j) => em(i < 0 ? -1 : i > 127 ? 1 : 0, j < 0 ? 1 : j > 127 ? -1 : 0)?.s.piso[(j & 127) * 128 + (i & 127)] ?? 0;
+  const classe = classeEm(em);
   for (let j = 0; j < 129; j++) for (let i = 0; i < 129; i++) {
     const k = j * 129 + i;
     if (perto[k]) continue;
@@ -150,7 +153,7 @@ export async function montar(bx, by, pegar, pintar) {
   for (let k = 0; k < NOS; k++) if (perto[k]) { z[k] -= REBAIXO; peso[k] = 3; }
   escavar(z, H, em);
 
-  const vs = lazer(b, 'vias', vias), verDet = (n) => lazer(n, 'det', (q) => detalhes(q, lazer(q, 'vias', vias))), gs = guias(b.s), pr = lazer(b, 'pr', (q) => predios(q.s));
+  const vs = lazer(b, 'vias', vias), verDet = (n) => lazer(n, 'det', (q) => detalhes(q, lazer(q, 'vias', vias))), gs = lazer(b, 'gs', (q) => guias(q.s)), pr = lazer(b, 'pr', (q) => predios(q.s));
   const baixo = (x, zz) => { const u = Math.min(Math.max(x / 8, 0), 127.999), v = Math.min(Math.max(zz / 8, 0), 127.999), i = u | 0, j = v | 0, f = u - i, h = v - j, o = j * 129 + i; return (z[o] * (1 - f) + z[o + 1] * f) * (1 - h) + (z[o + 129] * (1 - f) + z[o + 130] * f) * h; };
   const { sobra, detS } = invasoras(em, verDet), todas = vs.concat(sobra), R = comCabeceiras(H, todas);
   todas.forEach(jeitoDaRua);
@@ -169,8 +172,13 @@ export async function montar(bx, by, pegar, pintar) {
     lampadas = lampadas.concat(lazer(n, 'luzes', (q) => postes(q, lazer(q, 'vias', vias), null).l).map((p) => ({ ...p, lx: p.lx + dx * 1024, lz: p.lz - dy * 1024 })).filter((p) => p.lx > -40 && p.lx < 1064 && p.lz > -40 && p.lz < 1064));
   }
   const po = postes(b, vs, R), luz = mapaLuz(topo, L, FOLGA, po.l.concat(lampadas));
-  const areia = mapaAreia(em), pele = new Uint8Array(131072);
-  for (let k = 0; k < 65536; k++) { pele[k * 2] = luz.poste[k]; pele[k * 2 + 1] = areia[k]; }
+  const areia = mapaAreia(em), pele = new Uint8Array(262144), vizinhos = [];
+  for (let k = 0; k < 65536; k++) { pele[k * 4] = luz.poste[k]; pele[k * 4 + 1] = areia[k]; }
+  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+    const n = em(dx, dy);
+    if (n) vizinhos.push({ ox: dx * 1024, oz: -dy * 1024, vias: lazer(n, 'vias', vias), cruz: lazer(n, 'cruz', (q) => cruzamentos(q.s)), guias: lazer(n, 'gs', (q) => guias(q.s)) });
+  }
+  mapaBeira(pele, vizinhos, classeEm(em));
   const plant = plantar(b, vs, R, casa.ocup, b.s.piso, z, po.l, rua);
   // fio de luz com barriga: guarda só as pontas, a curva é do shader
   const fios = new Float32Array((po.fios.length / 2) * 6);
@@ -178,9 +186,9 @@ export async function montar(bx, by, pegar, pintar) {
 
   let min = 1e9, max = -1e9;
   for (const v of b.alt) { if (v < min) min = v; if (v > max) max = v; }
-  // beira de estrada é roçada. sem isso o capim do brejo, que passa do joelho, brotava no meio do asfalto
+  // entre a rua e a mata sempre tem uma faixa de capim: folha seca de floresta não chega no asfalto
   const piso = b.s.piso.slice();
-  for (let k = 0; k < 16384; k++) if (ALTO[piso[k]]) { const x = (k & 127) * 8, z = (k >> 7) * 8; if (rua(x + 2, z + 2) || rua(x + 6, z + 2) || rua(x + 2, z + 6) || rua(x + 6, z + 6)) piso[k] = 2; }
+  for (let k = 0; k < 16384; k++) if (piso[k] === 3 || piso[k] === 4) { const x = (k & 127) * 8, z = (k >> 7) * 8; if (rua(x + 2, z + 2) || rua(x + 6, z + 2) || rua(x + 2, z + 6) || rua(x + 6, z + 6)) piso[k] = 8; }
   const cor = await pintar(b.s.cor, luz.ceu);
   const chao = gradeVias([[via.malha.v, via.cru, via.col], ...(extra ? [[extra.malha.v, extra.cru, extra.col]] : [])]), muro = Float32Array.from([...casa.paredes, ...via.muros, ...(extra?.muros ?? [])]);
   return {

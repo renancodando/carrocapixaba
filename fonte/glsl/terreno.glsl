@@ -92,7 +92,7 @@ void main() {
   float fino = smoothstep(90., 30., dist);
   if (fino > 0.) torto += fino * (vec2(ruidoV(xz * 6.3), ruidoV(xz * 6.3 + 17.)) * .17 + vec2(ruidoV(xz * 19.), ruidoV(xz * 19. + 5.)) * .1 - .135);
   int k = int(textureLod(tPiso, uv + (torto * 9. + (grao(gl_FragCoord.xy + 5.588 * mod(uQuadroN, 8.)) - .5) * mix(1.6, .25, fino)) * uAtlas.z, 0.).r * 255. + .5);
-  vec2 pele = textureLod(tLuz, uv, 0.).rg;
+  vec4 pele = textureLod(tLuz, uv, 0.);
   float px = max(length(dFdx(xz)), length(dFdy(xz))), lago = 0.;
   if (alt > uAtlas.w) {
     // rio, açude e lagoa. a margem sai da média dos quatro vizinhos, senão vira escada de 8 m
@@ -114,6 +114,14 @@ void main() {
   float lum = dot(m.cor, vec3(.3, .55, .15)), tufo = ruidoV(xz * .12) * .6 + ruidoV(xz * .5) * .4;
   if (k == 7) m.cor = mix(m.cor, mix((lum * .55 + .085) * vec3(1.12, 1., .84), lum * vec3(.9, 1.1, .42), smoothstep(.52, .62, tufo)), .72);
   else if (k != 6 && k > 1) m.cor = relva(macro.rgb, xz, k);
+  if (k == 8 || k == 2 || k == 3) {
+    // pasto de morro: boi anda em curva de nível e deixa degrau de terra batida. mancha seca no ombro, verde no fundo da grota
+    float rampa = smoothstep(.985, .93, n.y) * smoothstep(.62, .78, n.y), sobe = alt * .85 + (ruidoV(xz * .031) - .5) * 3.4 + (ruidoV(xz * .13) - .5) * 1.1 + (ruidoV(xz * .61) - .5) * .22, passo = fwidth(alt) * .85;
+    float f = fract(sobe), gado = smoothstep(.0, .1, f) * smoothstep(.36, .2, f) * smoothstep(.42, .62, ruidoV(xz * .083 + 3.) * .7 + ruidoV(xz * .37 + 11.) * .3) * smoothstep(.45, .12, passo) * rampa;
+    float chapa = ruidoV(xz * .017 + 50.) * .6 + ruidoV(xz * .051 + 8.) * .4;
+    m.cor *= mix(vec3(1), mix(vec3(.8, .86, .74), vec3(1.22, 1.1, .86), smoothstep(.3, .7, chapa)), .8 * smoothstep(12., 70., dist));
+    m.cor = mix(m.cor, mix(vec3(.165, .118, .07), m.cor * 1.25, .35), gado * .75);
+  }
   float agarra = 0.;
   if (k == 6) m.cor = pedra(macro.rgb, xz, alt, px, n, agarra);
   // pátio: a foto aérea conta se é cimento ou asfalto cansado
@@ -176,9 +184,9 @@ void main() {
 #ifdef CAPIM
   // embaixo do capim é escuro. chão claro ali deixava cada touceira parecendo recorte de cartolina
   if (k > 1 && k < 10 && dist < CAPIM) {
-    float h = capim(k, xz, pele.g) * smoothstep(1., .5, dist / (CAPIM * (k == 2 ? .62 : 1.)));
-    m.cor *= 1. - .6 * smoothstep(.0, .26, h);
-    m.oc *= 1. - .35 * smoothstep(.0, .3, h);
+    float h = capim(pele, k, xz) * smoothstep(1., .5, dist / (CAPIM * (k == 2 ? .3 : 1.))), junto = smoothstep(.45, .1, dist / CAPIM);
+    m.cor = mix(m.cor, m.cor * vec3(.62, .5, .42) + vec3(.012, .009, .004), smoothstep(.0, .26, h) * mix(.35, .8, junto));
+    m.oc *= 1. - .3 * smoothstep(.0, .3, h) * junto;
   }
 #endif
   // onde a árvore de verdade já parou de ser desenhada, o chão vira copa

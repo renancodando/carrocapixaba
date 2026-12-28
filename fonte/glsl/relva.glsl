@@ -18,11 +18,13 @@ vec2 restinga(vec2 xz, float areia, float soma) {
 }
 float gosta(int k) { return k == 2 ? .2 : k == 3 || k == 9 || k == 4 ? .1 : .04; }
 // altura do capim em metros. o tufo nasce por ela e o chão escurece por ela, senão a carta aparece cortada no claro
-// gramado de calçadão é baixo e fechado, capim de beira de estrada passa do joelho
-float capim(int k, vec2 xz, float areia) {
-  float m = k == 2 ? .085 : k == 3 ? .34 : k == 4 ? .3 : k == 8 ? .42 : k == 9 ? .62 : 0.;
-  if (m <= 0.) return 0.;
-  if (areia > .03) { vec2 q = restinga(xz, areia, gosta(k)); m *= mix(1., q.y, q.x); }
-  return m * smoothstep(.14, .42, ruidoV(xz * .35));
+// pele: poste, areia, distância até a rua e altura do capim, do jeito que o beira.js empacota
+float beira(vec4 pele, vec2 xz) { return pele.b * 16. - 4. + (ruidoV(xz * 1.1) - .5) * 1.2; }
+float capim(vec4 pele, int k, vec2 xz) {
+  float m = pele.a * 1.2, b = beira(pele, xz);
+  if (m < .02 || b < 0.) return 0.;
+  if (pele.g > .03) { vec2 q = restinga(xz, pele.g, gosta(k)); m *= mix(1., q.y, q.x); }
+  // na beira o pneu pisa e a roçadeira passa, dali pra dentro é por conta dele
+  return min(m, .1 + .15 * b) * smoothstep(0., .7, b) * smoothstep(.14, .42, ruidoV(xz * .35));
 }
 // RNCWEB

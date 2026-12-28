@@ -3,9 +3,11 @@ import { gl, programa, criarMalha, criarTextura, preencher, gerarMips, desenhar 
 import { sorteador, caixaVisivel } from '../base/matematica.js';
 
 const PEDACOS = 8, VARIAS = 4;
-/** Lado da grade e passo (m) por nível. O terreno pergunta até onde vai o capim pra escurecer o chão embaixo dele. */
-const medida = (nivel) => ({ 420: [0, 1], 700: [96, 0.42], 1100: [128, 0.38], 1600: [176, 0.36] })[nivel.alcanceArv] ?? [96, 0.42];
-export const alcanceCapim = (nivel) => { const [lado, passo] = medida(nivel); return lado * passo * 0.5; };
+/** Anéis de cada nível: lado da grade, passo (m), quanto a touceira engorda. Perto é tufo por tufo, longe é touceira larga e espalhada: sem o segundo anel o pasto virava campo de golfe aos 20 m. */
+const ANEIS = { 420: [[56, 0.92, 1.5]], 700: [[96, 0.42, 1], [88, 1.25, 1.9]], 1100: [[128, 0.38, 1], [120, 1.2, 1.9]], 1600: [[176, 0.36, 1], [160, 1.2, 1.9]] };
+const aneis = (nivel) => ANEIS[nivel.alcanceArv] ?? ANEIS[700];
+/** O terreno pergunta até onde vai o capim pra escurecer o chão embaixo dele. */
+export const alcanceCapim = (nivel) => { const [lado, passo] = aneis(nivel).at(-1); return lado * passo * 0.5; };
 
 /** Quatro touceiras pintadas no canvas. Lâmina por lâmina em triângulo parecia babosa e custava dez vezes mais. */
 function pintarTufos() {
@@ -23,8 +25,7 @@ function pintarTufos() {
 
 export default class Grama {
   constructor(mundo, nivel) {
-    [this.lado, this.passo] = medida(nivel);
-    if (!this.lado) return;
+    this.aneis = aneis(nivel).map(([lado, passo, gorda], k, l) => ({ lado, passo, gorda, inicio: k ? l[k - 1][0] * l[k - 1][1] * 0.5 : 0 }));
     this.mundo = mundo;
     this.p = programa('grama', { SOMBRA_LEVE: true, PEDACOS: PEDACOS * PEDACOS });
     this.tex = criarTextura({ larg: 256 * VARIAS, alt: 128, niveis: 5, aniso: 2 });
@@ -38,18 +39,22 @@ export default class Grama {
   }
 
   opaco(cam) {
-    if (!this.lado) return;
-    const t = this.lado / PEDACOS, m = t * this.passo, s = {}, chao = (this.mundo.chao(cam.pos[0], cam.pos[2], cam.pos[1] + 1, s) ? s.y : 0) - cam.pos[1];
+    const s = {}, chao = (this.mundo.chao(cam.pos[0], cam.pos[2], cam.pos[1] + 1, s) ? s.y : 0) - cam.pos[1];
     if (chao < -40) return;
-    let n = 0;
-    for (let j = 0; j < PEDACOS; j++) for (let i = 0; i < PEDACOS; i++) {
-      if (!caixaVisivel(cam.planos, (i + 0.5 - PEDACOS / 2) * m, chao, (j + 0.5 - PEDACOS / 2) * m, m * 0.5 + 1, 7, m * 0.5 + 1)) continue;
-      this.vistos[n++] = i * t; this.vistos[n++] = j * t;
-    }
-    if (!n) return;
     gl.disable(gl.CULL_FACE);
-    this.p.usar().v4('uGrade', this.lado, this.passo, this.lado * this.passo * 0.5, t).vs('uPedacos', this.vistos, 2).tex('tTufo', this.tex);
-    desenhar(this.malha, 0, this.n, t * t * (n / 2));
+    this.p.usar().tex('tTufo', this.tex);
+    for (const { lado, passo, gorda, inicio } of this.aneis) {
+      const t = lado / PEDACOS, m = t * passo;
+      let n = 0;
+      for (let j = 0; j < PEDACOS; j++) for (let i = 0; i < PEDACOS; i++) {
+        const x = (i + 0.5 - PEDACOS / 2) * m, z = (j + 0.5 - PEDACOS / 2) * m;
+        if (Math.hypot(Math.abs(x) + m / 2, Math.abs(z) + m / 2) < inicio * 0.5 || !caixaVisivel(cam.planos, x, chao, z, m * 0.5 + 1, 7, m * 0.5 + 1)) continue;
+        this.vistos[n++] = i * t; this.vistos[n++] = j * t;
+      }
+      if (!n) continue;
+      this.p.v4('uGrade', lado, passo, lado * passo * 0.5, t).v2('uAnel', inicio, gorda).vs('uPedacos', this.vistos, 2);
+      desenhar(this.malha, 0, this.n, t * t * (n / 2));
+    }
     gl.enable(gl.CULL_FACE);
   }
 }
