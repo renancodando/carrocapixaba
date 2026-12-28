@@ -21,10 +21,32 @@ function pacote() {
   };
 }
 
+/** Sombreador vai pro ar sem comentário e sem enfeite. O celular não ri das piadas e o pacote emagrece. */
+function enxugar() {
+  const seco = (l) => l.replace(/\/\/.*$/, '').trim(), apertar = (l) => l.replace(/\s+/g, ' ').replace(/ ?([=*/<>?:;,(){}[\]&|]) ?/g, '$1');
+  return {
+    name: 'enxugar',
+    apply: 'build',
+    enforce: 'pre',
+    load(id) {
+      if (!id.endsWith('.glsl?raw')) return null;
+      const saida = [];
+      let junto = '';
+      const despejar = () => { if (junto) saida.push(apertar(junto)); junto = ''; };
+      // diretiva e separador moram sozinhos na linha, o resto pode andar grudado
+      for (const l of readFileSync(id.slice(0, -4), 'utf8').split('\n')) {
+        if (/^\s*(#|\/\/@)/.test(l)) { despejar(); saida.push(l.trimStart().startsWith('//@') ? l.trim() : seco(l)); } else if (seco(l)) junto += `${seco(l)} `;
+      }
+      despejar();
+      return `export default ${JSON.stringify(saida.join('\n'))}`;
+    },
+  };
+}
+
 export default defineConfig(({ command }) => ({
   publicDir: 'publico',
   base: './',
-  plugins: command === 'build' ? [pacote()] : [],
+  plugins: command === 'build' ? [enxugar(), pacote()] : [],
   build: {
     target: 'es2022',
     assetsInlineLimit: 0,
