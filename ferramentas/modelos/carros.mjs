@@ -68,7 +68,7 @@ const CARROS = {
       if (t.m === 1) return C.pintura2;
       return t.met > 0.35 && lum(t.c) > 0.25 ? C.metal : t.z < 0.62 && t.z > 0.36 && !t.fora ? C.interior : t.rug < 0.35 ? C.brilho : C.preto;
     }, placas: [0.33, 0.5] },
-  itaunas: { arq: '67beae18c3d24be68f9c8f0ec382d8e3', frente: '-x', compr: 5.05, roda: (t) => /Wheel_/.test(t.no), tris: 26000,
+  itaunas: { arq: '67beae18c3d24be68f9c8f0ec382d8e3', frente: '-x', compr: 5.05, roda: (t) => /Wheel_/.test(t.no), tris: 26000, cacamba: [0.74, 0.72, 1.28, -2.36, -0.47],
     classe: porMat({ 0: (t) => (vermelho(t.c) ? C.lanterna : lum(t.c) > 0.42 ? C.metal : C.preto), 1: (t) => (t.raio > 0.56 ? C.pneu : C.roda), 2: (t) => (vermelho(t.c) ? C.lanterna : laranja(t.c) ? C.seta : t.z > 0.36 ? C.farol : C.re), 3: C.pintura, 4: C.vidro, 5: null, 6: null }, C.interior), placas: [0.5, [-0.32, 0.925]] },
   canela: { forro: false, arq: '194ab4697e7a46be8ffb5103f877cd59', frente: '-x', compr: 4.72, tris: 26000, roda: (t) => /Tire\.00/.test(t.nome),
     classe: porMat({ 0: null, 1: C.pintura, 2: C.pintura, 3: C.vidro, 4: (t) => (t.roda ? C.pneu : t.fora ? C.preto : C.interior), 5: (t) => (t.roda ? C.roda : C.metal), 6: C.pintura2, 7: C.pintura2, 8: null, 9: C.metal, 11: C.seta, 12: (t) => (t.z > 0.5 ? C.farol : C.re), 14: C.lanterna }, C.interior), placas: [0.47, 0.77] },
@@ -433,7 +433,8 @@ for (const id of ids) {
       conta[cl] = (conta[cl] ?? 0) + 1;
       const alvo = ehR ? roda : corpo;
       let met = cl === C.metal || cl === C.disco || cl === C.roda ? 1 : 0, rug = cl === C.metal ? Math.min(inf.rug, 0.35) : cl === C.pneu ? 0.9 : cl === C.brilho ? 0.15 : cl === C.disco ? 0.35 : cl === C.roda ? 0.32 : inf.rug;
-      const cc = cl === C.preto || cl === C.pneu ? cor.map((v) => Math.min(Math.max(v, 0.012), 0.09)) : cl === C.metal ? cor.map((v) => Math.max(v, 0.45)) : cl === C.disco ? [0.42, 0.42, 0.43] : cl === C.interior ? cor.map((v) => Math.min(Math.max(v, 0.012), 0.45)) : cl === C.brilho && lum(cor) < 0.01 ? [0.01, 0.01, 0.011] : cl === C.roda && vivo(cor) > 0.4 ? [0.55, 0.55, 0.56] : cor;
+      // a foto da textura dava um cinza pra cada triângulo e o plástico preto saía facetado
+      const cc = cl === C.preto && lum(cor) < 0.045 ? [0.0135, 0.0135, 0.014] : cl === C.preto || cl === C.pneu ? cor.map((v) => Math.min(Math.max(v, 0.012), 0.09)) : cl === C.metal ? cor.map((v) => Math.max(v, 0.45)) : cl === C.disco ? [0.42, 0.42, 0.43] : cl === C.interior ? cor.map((v) => Math.min(Math.max(v, 0.012), 0.45)) : cl === C.brilho && lum(cor) < 0.01 ? [0.01, 0.01, 0.011] : cl === C.roda && vivo(cor) > 0.4 ? [0.55, 0.55, 0.56] : cor;
       const ori = ehR ? R.c : [0, 0, 0];
       const vs = [0, 1, 2].map((k) => { const o = p.idx[t + k] * 3, N = [p.nor[o], p.nor[o + 1], p.nor[o + 2]]; return alvo.vert([0, 1, 2].map((e) => p.pos[o + e] - ori[e]), N, cl, cl <= 2 || FORA.includes(cl) ? [1, 1, 1] : cc, rug, met); });
       if (vs[0] !== vs[1] && vs[1] !== vs[2] && vs[0] !== vs[2]) alvo.idx.push(...vs);
@@ -492,6 +493,8 @@ for (const id of ids) {
   const verC = visiveis(corpo), verR = visiveis(roda, 260), solido = (m, n, op) => { const r = reduzir(m, n, op); return { pos: r.m.pos, idx: [...r.idx] }; };
   const solidos = [solido(corpo, 9000, { tira: [C.vidro] }), ...rodas.map((r, k) => ({ ...espelha(solido(roda, 700), k % 2 ? -1 : 1), d: r.c }))];
   const aoC = rapido ? new Float32Array(corpo.cl.length).fill(1) : oclusao(corpo, solidos, rnd, 40, 1.1, verC.lado);
+  // sombra por quina em parede grande e lisa vira leque de triângulo. dentro da caçamba ela sai da altura, que não depende de onde o modelista cortou a malha
+  if (cfg.cacamba) { const [lx, y0, y1, z0, z1] = cfg.cacamba, p = corpo.pos; for (let i = 0; i < corpo.cl.length; i++) { const y = p[i * 3 + 1], z = p[i * 3 + 2]; if (corpo.cl[i] !== C.pintura && Math.abs(p[i * 3]) < lx && y > y0 && y < y1 && z > z0 && z < z1) aoC[i] = 0.5 + (0.45 * (y - y0)) / (y1 - y0); } }
   const aoR = rapido ? new Float32Array(roda.cl.length).fill(1) : oclusao(roda, [solido(roda, 2500)], rnd, 20, 0.35, verR.lado);
   const esq = id === 'busao' ? 2 : 1, oC = (minimo, tira) => ({ ver: verC, minimo, tira }), oR = { ver: verR, minimo: 0.5 };
   const calcar = (nr, lados, cheio) => { const p = lados && tornear(roda, lados, cheio); return [{ ...reduzir(roda, nr, p ? { ...oR, tira: [C.pneu] } : oR), ao: aoR }, ...(p ? [p] : [])]; };

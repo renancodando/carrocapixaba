@@ -20,11 +20,14 @@ out vec4 cor;
 // curva do Gran Turismo (Uchimura): pé firme, meio reto, ombro macio. o AgX daqui deixava tudo com cara de dia nublado
 vec3 revelar(vec3 x) {
   const float m = .22, s0 = .22 + .78 * .4, c2 = 1. / (1. - s0);
-  float topo = max(x.r, max(x.g, x.b));
+  float topo = max(x.r, max(x.g, x.b)), meio = x.r + x.g + x.b - topo - min(x.r, min(x.g, x.b));
+  // lanterna acesa de noite continua vermelha no olho. na curva por canal ela virava um buraco branco na traseira do carro
+  float rubra = smoothstep(.3, .12, meio / max(topo, 1e-4)) * smoothstep(1., 2.5, topo);
+  vec3 brasa = mix(x / max(topo, 1e-4), vec3(1), .15 * smoothstep(4., 300., topo));
   x = mix(x, vec3(topo), .7 * smoothstep(1.6, 12., topo)); // luz muito forte estoura pro branco, não pra cor pura
   vec3 w0 = 1. - smoothstep(0., m, x), w2 = step(s0, x);
   vec3 y = m * pow(max(x, 1e-6) / m, vec3(1.2)) * w0 + x * (1. - w0 - w2) + (1. - (1. - s0) * exp(-c2 * (x - s0))) * w2;
-  y = clamp(y, 0., 1.);
+  y = mix(clamp(y, 0., 1.), brasa, rubra);
   return mix(y * 12.92, 1.055 * pow(y, vec3(1. / 2.4)) - .055, step(.0031308, y));
 }
 #ifdef LENTE
@@ -75,6 +78,7 @@ void main() {
   }
 #endif
   vec3 c = textureLod(tImagem, uv, 0.).rgb;
+  float nitido = uTx.z;
 #ifdef BORRAO
   // borrão de movimento por pixel. sem ele, 180 km/h parece 60
   if (uLente.y > 0.) {
@@ -87,6 +91,8 @@ void main() {
     vec2 v = (uv - (a.xy / a.w * .5 + .5)) * uLente.y;
     float l = length(v / tx);
     v *= min(l, 46.) / max(l, 1e-3) * (chao ? 1. - .7 * id : 1.);
+    // afiar o que já saiu borrado é comparar com vizinho sem borrão: dava uma trama xadrez na roupa de quem passava e céu com cara de pintura a óleo
+    nitido *= smoothstep(1.5, .4, l);
     if (l > 1.5 && a.w > 0.) {
       float g = grao(gl_FragCoord.xy + uQuadroN * 5.588) - .5, w = 1.;
       for (int i = 0; i < BORRAO; i++) {
@@ -99,10 +105,10 @@ void main() {
     }
   }
 #endif
-  if (uTx.z > 0. && agua < .1) {
+  if (nitido > 0. && agua < .1) {
     vec3 a = textureLod(tImagem, uv + vec2(tx.x, 0), 0.).rgb, b = textureLod(tImagem, uv - vec2(tx.x, 0), 0.).rgb, d = textureLod(tImagem, uv + vec2(0, tx.y), 0.).rgb, e = textureLod(tImagem, uv - vec2(0, tx.y), 0.).rgb;
     vec3 mn = min(c, min(min(a, b), min(d, e))), mx = max(c, max(max(a, b), max(d, e)));
-    c = clamp(c + (c * 4. - a - b - d - e) * uTx.z, mn, mx);
+    c = clamp(c + (c * 4. - a - b - d - e) * nitido, mn, mx);
   }
   c = mix(c, textureLod(tBrilho, uv, 0.).rgb * uSomaBrilho, max(uTx.w, agua * .72));
 #ifdef CHUVA
