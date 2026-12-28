@@ -170,8 +170,18 @@ export class Minimapa {
       for (let i = v.i0; i < v.i1; i++) { const x = P[i * 4] + b.ox, z = P[i * 4 + 1] + b.oz; if (i === v.i0) t.moveTo(x, z); else t.lineTo(x, z); }
     }
     const s = b.s?.piso ?? b.piso, k = q.solo.getContext('2d');
-    q.solo.width = q.solo.height = 128;
-    if (s) { const im = k.createImageData(128, 128), D = im.data; for (let i = 0; i < 16384; i++) { const c = s[i] === 0 ? [22, 64, 92] : s[i] === 1 ? [143, 128, 88] : s[i] === 6 ? [84, 88, 90] : [58, 64, 67]; D[i * 4] = c[0]; D[i * 4 + 1] = c[1]; D[i * 4 + 2] = c[2]; D[i * 4 + 3] = 255; } k.putImageData(im, 0, 0); }
+    const N = 256, H = b.alt, mar = [22, 64, 92], raso = [44, 104, 120], areia = [143, 128, 88], pedra = [84, 88, 90], terra = [58, 64, 67];
+    q.solo.width = q.solo.height = N;
+    if (s) {
+      const im = k.createImageData(N, N), D = im.data;
+      for (let j = 0, o = 0; j < N; j++) for (let i = 0; i < N; i++, o += 4) {
+        // fundo do mar tb é areia: quem diz se tem água em cima é a altura, interpolada pra margem não sair em escadinha
+        const u = i / 2, v = j / 2, a = u | 0, e = v | 0, f = u - a, g = v - e, n = e * 129 + a, h = H ? (H[n] * (1 - f) + H[n + 1] * f) * (1 - g) + (H[n + 129] * (1 - f) + H[n + 130] * f) * g : 9, t = s[e * 128 + a];
+        const c = h < -1.6 || (t === 0 && h < 0.6) ? mar : h < 0.25 ? raso : t === 1 ? areia : t === 6 ? pedra : terra;
+        D[o] = c[0]; D[o + 1] = c[1]; D[o + 2] = c[2]; D[o + 3] = 255;
+      }
+      k.putImageData(im, 0, 0);
+    }
     if (this.partes.size > 30) this.partes.delete(this.partes.keys().next().value);
     this.partes.set(b, q);
     return q;
