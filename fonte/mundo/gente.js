@@ -33,7 +33,7 @@ class Pessoa {
   }
 
   /** Escolhe os ângulos do que a pessoa tá fazendo e persegue eles sem dar tranco. */
-  mexer(dt, chuva) {
+  mexer(dt) {
     const q = this.quer, a = this.ang, t = (this.t += dt), j = this.jeito, corre = this.vel > 2.1, saia = this.tipo === 3 ? 5 : 0;
     let fecha = 0.12, tombo = 0, apoio = null, pulo = 0;
     q.fill(0);
@@ -86,7 +86,6 @@ class Pessoa {
     const alt = apoio ?? -Math.min(sola(a[CE], a[JE], a[TE])[0], sola(a[CD], a[JD], a[TD])[0]);
     this.alt += (alt + pulo - this.alt) * (this.novo ? 1 : 1 - Math.exp(-dt * 24));
     this.novo = false;
-    void chuva;
   }
 }
 
@@ -120,7 +119,7 @@ export default class Gente {
   }
 
   saiu(b) { for (const [k, g] of this.praia) if (g.bloco === b.k) this.praia.delete(k); this.l = this.l.filter((p) => !p.via || p.via.oz !== b.oz || p.via.ox !== b.ox); }
-  limpar() { this.l = []; this.praia.clear(); this.primeira = 40; }
+  limpar() { this.l = []; this.praia.clear(); this.primeira = 40; this.palco = undefined; }
 
   /* ---------- de onde sai essa gente ---------- */
   lotacao(hora) { for (let i = 1; i < HORAS.length; i++) if (hora <= HORAS[i][0]) return misturar(HORAS[i - 1][1], HORAS[i][1], (hora - HORAS[i - 1][0]) / (HORAS[i][0] - HORAS[i - 1][0])); return 0.1; }
@@ -194,12 +193,9 @@ export default class Gente {
   }
 
   /** Torcida na largada e na chegada. Campeonato de bairro sem plateia não existe. */
-  plateia(perc) {
-    this.l = this.l.filter((p) => p.faz !== 'torce');
-    this.palco = perc;
-    if (!perc) return;
+  plateia(perc, s0) {
     const s = {}, L = perc.L;
-    for (const s0 of perc.fechado ? [0] : [0, L]) for (let k = 0, n = Math.round(this.meta * 0.75); k < n; k++) {
+    for (let k = 0, n = Math.round(this.meta * 0.75); k < n; k++) {
       const d = s0 + (s0 ? -34 : -14) + Math.random() * 48, onde = perc.fechado ? (d + L) % L : limitar(d, 0.5, L - 0.5), lado = k % 2 ? 1 : -1, { x, z, dx, dz } = perc.em(onde, lado * (perc.em(onde, 0).meia + 1 + Math.random() ** 1.6 * 2.4));
       if (!this.mundo.chao(x, z, 1e4, s) || s.tipo < 2 || perc.dentro(x, z, 0.6)) continue;
       if (this.l.some((o) => Math.hypot(o.x - x, o.z - z) < 0.6)) continue;
@@ -276,7 +272,17 @@ export default class Gente {
     this.rede = rede;
     if (!this.modelos) return;
     const P = cam.pos, R = this.alcance, chove = chuva > 0.4, cheio = this.lotacao(hora) * (chove ? 0.45 : 1);
-    if (percurso !== this.palco) this.plateia(percurso);
+    if (percurso !== this.palco) {
+      this.l = this.l.filter((p) => p.faz !== 'torce');
+      this.palco = percurso;
+      this.chegou = !percurso || percurso.fechado;
+      if (percurso) this.plateia(percurso, 0);
+    }
+    if (percurso && !this.chegou) {
+      // o pessoal da chegada só existe qdo o chão de lá já carregou
+      const f = percurso.em(percurso.L - 1, 0);
+      if (Math.hypot(f.x - P[0], f.z - P[2]) < 380 && this.mundo.em(f.x, f.z)) { this.chegou = true; this.plateia(percurso, percurso.L); }
+    }
     /* beira d'água */
     let naBeira = 0, torcida = 0;
     for (const p of this.l) { if (p.faz === 'beira') naBeira++; else if (p.faz === 'torce') torcida++; }
@@ -317,7 +323,7 @@ export default class Gente {
       const jx = J[0] - p.x, jz = J[2] - p.z, jd = Math.hypot(jx, jz);
       p.mira = (rapido || p.faz === 'torce') && jd < 42 ? anguloCurto(Math.atan2(jx, jz) - p.g) : (p.d < 60 && p.faz === 'para' && !p.papo ? Math.sin(p.t * 0.23 + p.jeito * 30) * 0.7 : undefined);
       p.guarda = chove && p.faz !== 'agua' && p.jeito > 0.25 && !p.medo;
-      p.mexer(dt, chuva);
+      p.mexer(dt);
     }
   }
 

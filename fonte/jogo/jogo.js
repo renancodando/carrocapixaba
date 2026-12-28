@@ -130,6 +130,7 @@ export class Jogo {
     this.mundo.vel = null;
     this.outros.length = 0;
     this.transito.limpar();
+    this.gente.limpar();
     await this.mundo.encher(cam, this.nivel.raio > 2 ? 900 : 700, andar);
     const r = this.rede.renascer(x, z, giro);
     this.pousar(this.jogador, r?.x ?? x, r?.z ?? z, r?.giro ?? giro, 0, r && !Number.isNaN(r.y) ? r.y + 2 : 1e4);

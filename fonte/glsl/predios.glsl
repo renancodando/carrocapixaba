@@ -200,6 +200,17 @@ void main() {
       suja += smoothstep(.7, 1., idade) * .3 * smoothstep(.55, .85, ruidoV(vUV * vec2(.45, .16) + s));
       parede *= (.95 + .1 * ruidoV(vUV * .21 + s)) * (1. - suja * vec3(.72, .78, .9) * (.3 + .7 * idade));
       if (t == 1) parede *= 1. - .22 * smoothstep(.035, .015, abs(fract(vUV.y / pe + .5) - .5) * pe) * smoothstep(90., 40., dist);
+      if (t == 3) {
+        // chapa de galpão: folha de 1 m que nunca é do mesmo lote, parafuso chorando ferrugem e o pé apodrecendo primeiro
+        vec2 fo = vec2(vUV.x / .99, vUV.y / 3.6 + acaso1(s * .017) * .5), pf = vec2(vUV.x / .4, vUV.y / 1.75), ip = floor(pf), fp = fract(pf);
+        float fw1 = fwidth(vUV.x) + .004, some = smoothstep(.3, .06, fw1), largado = smoothstep(.45, 1., idade), cai = 1. - fp.y, sorte = acaso(ip + s * .7);
+        parede *= .94 + .1 * acaso(floor(fo) + s) - .3 * some * smoothstep(.012 + fw1, .004, abs(fract(fo.x) - .5) * -.99 + .495) - .22 * some * smoothstep(.02 + fw1, .0, fract(fo.y) * 3.6);
+        float choro = step(.7, sorte) * smoothstep(.02 + .035 * cai + fw1, 0., abs(fp.x - .5) * .4) * exp(-cai * (1.4 + 7. * acaso(ip + 9.))) * some;
+        float pe1 = smoothstep(1.3, .05, vUV.y + 1.1 * (ruidoV(vec2(vUV.x * 1.7, s)) - .35)), mancha = smoothstep(.62, .86, ruidoV(vUV * vec2(.33, .13) + s * .31));
+        float fer = largado * clamp(choro * .9 + (pe1 * .75 + mancha * .55) * smoothstep(.25, .8, ruidoV(vUV * vec2(5., 1.1) + s) * .65 + ruidoV(vUV * vec2(17., 4.)) * .35), 0., 1.);
+        parede = mix(parede, vec3(.2, .085, .04) * (.75 + .5 * ruidoV(vUV * 11.)), fer * .82);
+        m.rug = mix(.5, .92, fer);
+      }
     }
     vec3 e = mix(a.rgb, a.rgb * parede, a.a);
     // faixa de cor na sacada dos prédios altos, moda que nunca passa

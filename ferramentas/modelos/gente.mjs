@@ -126,7 +126,7 @@ function pesos(c, g, x, y, z) {
 }
 
 function assar(nome, q) {
-  const c = montar(q), { pos, tri } = malha(c), donos = [], V = pos.length / 3;
+  const c = montar(q), { pos, tri } = malha(c), donos = [];
   // cada triângulo tem uma roupa só: vértice da divisa vira dois
   const dono = (x, y, z) => { let m = 1e3, r = 0; c.l.forEach((g, i) => { const d = doGrupo(g, Math.abs(x), y, z); if (d < m) { m = d; r = i; } }); return r; };
   const mapa = new Map(), v = [], de = [], idx = [];
@@ -143,7 +143,6 @@ function assar(nome, q) {
     oc[i] = Math.max(0.12, 1 - s * 0.62);
     pe.push(pesos(c, g, x, y, z));
   }
-  void V;
   // descansa o braço: modelado aberto pra axila não colar, guardado reto pra baixo
   for (let i = 0; i < N; i++) {
     const w = pe[i][0] ? pe[i][2] : 0;

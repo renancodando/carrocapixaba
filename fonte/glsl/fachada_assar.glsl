@@ -92,7 +92,6 @@ Px modulo(int k, vec2 p) {
     float r = fract(p.x / .2), s = smoothstep(.1, .3, r) * smoothstep(.9, .7, r);
     o.c = vec3(.8 + .2 * s) * (.9 + .1 * ruidoV(vec2(p.x * 3., p.y * .7)));
     o.h = .4 + .2 * s;
-    o.c = mix(o.c, vec3(.42, .24, .14), smoothstep(.62, .9, ruidoV(vec2(p.x * 6., p.y * .8 + 4.))) * .5);
   } else if (k == 15) {
     vec2 q = p - vec2(1.5, 1.9);
     float a = q.y > 0. ? length(q) - .42 : max(abs(q.x) - .42, -q.y - 1.3);
