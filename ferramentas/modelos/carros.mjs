@@ -9,9 +9,10 @@ import { lerGltf } from './gltf.mjs';
 import { empacotar } from '../pacote.mjs';
 import { sorteador } from '../../fonte/base/matematica.js';
 import { vestirTraseira } from './traseira.mjs';
+import { montarCabine, temCabine } from './cabine.mjs';
 
 const [, , pasta, ...so] = process.argv, PY = process.env.PYTHON ?? 'python3', RAIZ = new URL('../../', import.meta.url).pathname;
-const C = { pintura: 0, pintura2: 1, vidro: 2, preto: 3, metal: 4, farol: 5, lanterna: 6, seta: 7, re: 8, interior: 9, brilho: 10, pneu: 11, placa: 12, disco: 13, roda: 14, giroV: 15, giroA: 16, letreiro: 17 };
+const C = { pintura: 0, pintura2: 1, vidro: 2, preto: 3, metal: 4, farol: 5, lanterna: 6, seta: 7, re: 8, interior: 9, brilho: 10, pneu: 11, placa: 12, disco: 13, roda: 14, giroV: 15, giroA: 16, letreiro: 17, volante: 18, espelho: 19, relogio: 20, limpaA: 21, limpaB: 22 };
 const lum = (c) => c[0] * 0.3 + c[1] * 0.55 + c[2] * 0.15, vivo = (c) => (Math.max(...c) - Math.min(...c)) / (Math.max(...c) + 0.01);
 const vermelho = (c) => c[0] > 0.12 && c[1] < c[0] * 0.22, laranja = (c) => c[0] > 0.2 && c[1] > c[0] * 0.12 && c[1] < c[0] * 0.62 && c[2] < c[1] * 0.6;
 const porMat = (m, resto) => (t) => { const v = m[t.m]; return v === undefined ? resto : typeof v === 'function' ? v(t) : v; };
@@ -47,6 +48,7 @@ const CARROS = {
       if (t.m !== 0 && t.z < 0.12 && perto(t, 0.568, 0.675, 0.095)) return C.lanterna;
       if (t.z > 0.9 && t.x3 < 1.84 && t.m !== 0 && perto(t, 0.542, 0.719, 0.09)) return null;
       if (t.z < 0.2 && t.m !== 0 && Math.abs(t.x) < 0.08 && t.y > 0.55 && t.y < 0.66) return null;
+      if (t.m === 2 && t.y > 0.62 && c[2] > c[0] * 1.25 && c[2] > 0.3) return null; // chapa pintada de céu atrás do para-brisa. tapava a cabine inteira
       if (vermelho(c)) return t.z > 0.5 ? C.seta : C.lanterna;
       if (t.m === 1 && t.y > 0.55 && c[0] > 0.25 && c[2] > c[0] * 1.4) return C.vidro;
       if (t.m === 0 && t.lado > 0.74 && lum(c) > 0.3) return C.pintura2; // saia e blusa, igual da época
@@ -80,6 +82,7 @@ const CARROS = {
       if (vermelho(t.c) || (t.m === 1 && t.z < 0.3 && !laranja(t.c))) return C.lanterna;
       if (laranja(t.c)) return C.seta;
       if (t.m === 1) return C.farol;
+      if (t.lado > 0.855 && t.x3 > 0.4 && t.x3 < 0.62 && t.y > 0.6 && t.y < 0.74) return C.preto; // a cara do espelho veio cor de lata
       return lum(t.c) > 0.3 && !(t.y < 0.36 && (t.z > 0.9 || t.z < 0.08)) ? C.pintura : C.preto;
     }, placas: [0.4, 0.62] },
   // Uno com escada em cima é o carro mais rápido do Brasil, isso é ciência
@@ -253,11 +256,13 @@ function visiveis(m, N = 420, tapado = false) {
  * Enxuga sem rasgar: joga fora o que não aparece, protege a fronteira entre pintura, vidro e lanterna e deixa o simplificador mexer no resto.
  * Devolve a malha com posição e normal já ajustadas.
  */
-function reduzir(m, alvo, { tira = [], ver = null, minimo = 0.5 } = {}) {
+function reduzir(m, alvo, { tira = [], ver = null, minimo = 0.5, lente = null } = {}) {
   const idx = [];
   for (let t = 0; t < m.idx.length; t += 3) if (!tira.includes(m.cl[m.idx[t]]) && (!ver || ver[t / 3] >= minimo)) idx.push(m.idx[t], m.idx[t + 1], m.idx[t + 2]);
-  const n = m.cl.length, pos = Float32Array.from(m.pos), CL = 18, at = new Float32Array(n * (3 + CL)), I = Uint32Array.from(idx);
+  const n = m.cl.length, pos = Float32Array.from(m.pos), CL = 24, at = new Float32Array(n * (3 + CL)), I = Uint32Array.from(idx);
   if (idx.length / 3 <= alvo) return alisar(m, I);
+  const dobrar = (fn) => { for (let i = 0; i < pos.length; i += 3) pos.set(fn([pos[i], pos[i + 1], pos[i + 2]]), i); };
+  if (lente) dobrar(lente[0]);
   for (let i = 0; i < n; i++) { for (let e = 0; e < 3; e++) at[i * (3 + CL) + e] = m.nor[i * 3 + e]; at[i * (3 + CL) + 3 + m.cl[i]] = 1; }
   // vértice onde duas classes se encontram segura a linha. sem isso o vidro escorria pra porta
   const irmao = MeshoptSimplifier.generatePositionRemap(pos, 3), classe = new Map(), trava = new Uint8Array(n);
@@ -270,6 +275,7 @@ function reduzir(m, alvo, { tira = [], ver = null, minimo = 0.5 } = {}) {
     [fim] = MeshoptSimplifier.simplifyWithUpdate(q, pos, 3, at, 3 + CL, pesos, tr, quer, erro, op);
     if (fim <= quer * 1.12) break;
   }
+  if (lente) dobrar(lente[1]);
   const nor = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) { const o = i * (3 + CL), l = Math.hypot(at[o], at[o + 1], at[o + 2]) || 1; for (let e = 0; e < 3; e++) nor[i * 3 + e] = at[o + e] / l; }
   return alisar({ ...m, pos, nor }, q.subarray(0, fim));
@@ -490,6 +496,14 @@ for (const id of ids) {
     for (let a = 0; a <= 4; a++) for (let g = 0; g < 24; g++) { const f = a / 4, w = (g / 24) * Math.PI * 2, dx = Math.cos(w) * f * r, dy = Math.sin(w) * f * r, prof = 0.035 * (1 - f * f), n = [dx * 0.7 / r, 0, 0].map((v, e) => v * 0.9 + N[e] + (up[e] * dy * 0.63) / r), l = Math.hypot(...n); anel.push(corpo.vert([s * x + dx, y + up[1] * dy + N[1] * prof, zc + r * Math.sin(inc) + up[2] * dy + N[2] * prof], n.map((v) => v / l), C.farol, [1, 1, 1], 0.1, 0)); }
     for (let a = 0; a < 4; a++) for (let g = 0; g < 24; g++) { const i = a * 24 + g, j = a * 24 + ((g + 1) % 24); if (a) corpo.idx.push(anel[i], anel[i + 24], anel[j]); corpo.idx.push(anel[j], anel[i + 24], anel[j + 24]); }
   }
+  const dest = path.join(RAIZ, 'publico/modelos/carros'), embalar = (arq, it) => { const f = path.join(tmp, 'x.bin'); empacotar(f, it); fs.writeFileSync(path.join(dest, arq), zlib.gzipSync(fs.readFileSync(f), { level: 9 })); return fs.statSync(path.join(dest, arq)).size >> 10; };
+  fs.mkdirSync(dest, { recursive: true });
+  if (temCabine(id)) {
+    const k = montarCabine({ id, C, Malha, corpo, alt, lado: visiveis(corpo).lado, oclusao, reduzir, serializar, rapido, rnd });
+    const kb = ['d0', 'd1'].map((n) => embalar(`${id}_dentro${n === 'd1' ? '_leve' : ''}.bin`, { meta: Buffer.from(JSON.stringify(k.meta)), [`${n}v`]: k.malhas[n].v, [`${n}i`]: k.malhas[n].i }));
+    console.log(id.padEnd(9), 'cabine', k.tris.join('+'), '→', k.malhas.d0.cab[1] / 3, k.malhas.d1.cab[1] / 3, `tris ${kb.join('/')} KB`, JSON.stringify({ volante: k.meta.volante, vidro: k.meta.vidro }), `${((performance.now() - t0) / 1000).toFixed(0)} s`);
+  }
+  if (process.env.SO === 'cabine') continue;
   const espelha = (m, s) => (s > 0 ? m : { pos: m.pos.map((v, k) => (k % 3 === 1 ? v : -v)), idx: m.idx });
   const verC = visiveis(corpo), verR = visiveis(roda, 260), solido = (m, n, op) => { const r = reduzir(m, n, op); return { pos: r.m.pos, idx: [...r.idx] }; };
   const solidos = [solido(corpo, 9000, { tira: [C.vidro] }), ...rodas.map((r, k) => ({ ...espelha(solido(roda, 700), k % 2 ? -1 : 1), d: r.c }))];
@@ -508,10 +522,8 @@ for (const id of ids) {
   // onde nasce o facho de cada lado
   const luz = (cl, s1) => { const s = [0, 0, 0, 0]; for (let k = 0; k < corpo.idx.length; k += 3) { const i = corpo.idx[k]; if (corpo.cl[i] !== cl || corpo.pos[i * 3] < 0 || corpo.pos[i * 3 + 2] * s1 < cfg.compr * 0.3) continue; for (let e = 0; e < 3; e++) s[e] += corpo.pos[i * 3 + e]; s[3]++; } return s[3] ? s.slice(0, 3).map((v) => +(v / s[3]).toFixed(3)) : null; };
   Object.assign(meta, { farol: luz(C.farol, 1), lanterna: luz(C.lanterna, -1) });
-  const dest = path.join(RAIZ, 'publico/modelos/carros');
-  fs.mkdirSync(dest, { recursive: true });
   // nível 0 só baixa qdo o carro é do jogador (ou rival colado); o resto vai no pacote da rua
-  const grava = (arq, it) => { const f = path.join(tmp, 'x.bin'); empacotar(f, { meta: Buffer.from(JSON.stringify(meta)), ...it }); fs.writeFileSync(path.join(dest, arq), zlib.gzipSync(fs.readFileSync(f), { level: 9 })); return fs.statSync(path.join(dest, arq)).size >> 10; };
+  const grava = (arq, it) => embalar(arq, { meta: Buffer.from(JSON.stringify(meta)), ...it });
   const pega = (ns) => Object.fromEntries(ns.flatMap((n) => [[`${n}v`, malhas[n].v], [`${n}i`, malhas[n].i]]));
   const k0 = grava(`${id}.bin`, pega(['c0', 'r0'])), k1 = grava(`${id}_rua.bin`, pega(['c1', 'r1', 'c2', 'c3']));
   console.log(id.padEnd(9), `${cfg.compr}×${(meiaL * 2).toFixed(2)}×${alt.toFixed(2)}`, 'rodas', rodas.map((r) => `${r.c.map((v) => v.toFixed(2))}|r${r.r.toFixed(3)}`).join(' '), 'tris', Object.values(malhas).map((m) => (m.cab[1] / 3) | 0).join(' '), `${k0}/${k1} KB`, 'farol', meta.farol, 'lant', meta.lanterna, 'classes', JSON.stringify(conta), `virados ${((aoC.virados ?? 0) * 100).toFixed(0)}%`, `${((performance.now() - t0) / 1000).toFixed(1)}s`);

@@ -28,6 +28,7 @@ export class Boneco {
       this.sujo += (SOLOS[w.solo][5] > 0.3 && c.vel > 3 && w.toca ? 0.012 * SOLOS[w.solo][5] : 0) * dt;
     }
     this.sujo = limitar(this.sujo - chuva * 0.01 * dt, 0, 1);
+    this.chuva = chuva;
     const L = this.luz, pisca = tempo % 0.72 < 0.4 ? 255 : 0, quer = Math.max(acesas > 0.08 ? 1 : 0, chuva > 0.25 ? 1 : 0, this.farolLigado ? 1 : 0) * (c.ligado ? 1 : 0);
     this.farol += (quer - this.farol) * Math.min(1, dt * 9);
     L[0] = 255 * this.farol * (this.alto ? 1 : 0.8);

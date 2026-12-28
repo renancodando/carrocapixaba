@@ -89,5 +89,14 @@ export class Garagem {
     return this.umaVez(id, () => this.baixar(id, id, ['c0', 'r0']));
   }
 
+  /** A cabine só baixa qdo alguém senta no banco. */
+  async sentar(id) {
+    await this.rua(id);
+    return this.umaVez(`${id}_dentro`, async () => {
+      const pac = await abrirPacote(`${this.base}modelos/carros/${id}_dentro${this.leve ? '_leve' : ''}.bin`), meta = JSON.parse(new TextDecoder().decode(pac.meta.bytes));
+      return (this.m.get(id).dentro = { meta, m: montar(pac, this.leve ? 'd1' : 'd0', meta) });
+    });
+  }
+
   pega(id) { return this.m.get(id); }
 }

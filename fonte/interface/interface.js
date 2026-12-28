@@ -1,5 +1,5 @@
 // O garçom: leva recado do jogo pra tela e da tela pro jogo. Empilha tela, cuida do botão voltar e não deixa nada aberto sem dono. RNCWEB
-import { el, ver, reais, cronometro } from './dom.js';
+import { el, ver, reais, cronometro, relogio } from './dom.js';
 import { Painel } from './painel.js';
 import { Atlas } from './mapa.js';
 import * as TELAS from './telas.js';
@@ -25,9 +25,16 @@ export class Interface {
     this.painel = new Painel(jogo, this.atlas);
     this.raiz.prepend(this.painel.raiz);
     this.raiz.append(this.painel.avisos);
+    jogo.carros.contar = () => this.telinha();
     this.ouvir();
     this.abrirSo('menu');
     this.ab.fechar();
+  }
+
+  /** O que aparece na multimídia do carro: hora, tempo e rádio de verdade, nada de tela pintada. */
+  telinha() {
+    const { jogo, som } = this, { amb } = jogo, v = amb.clima.v, fora = v.chuva > 12 ? 'Temporal' : v.chuva > 0.3 ? 'Chuva' : v.visib < 1500 ? 'Neblina' : v.baixa > 0.8 ? 'Nublado' : v.baixa + v.media * 0.5 > 0.35 ? 'Nuvens' : amb.est.noite > 0.5 ? 'Céu limpo' : 'Sol';
+    return { relogio: relogio(amb.hora ?? 12), temp: v.temp, ceu: fora, radio: som?.tocando()?.[0], lugar: this.painel.bairro.textContent, km: jogo.progresso.d.km };
   }
 
   ouvir() {
@@ -45,7 +52,7 @@ export class Interface {
     em('lugar', (q) => { painel.aviso(q.lugar.nome, 'marrom', { sub: `Lugar ${q.achados} de ${q.total}, + ${reais(q.premio)}`, icone: 'alvo', ms: 4600 }); som?.tocar('lugar'); });
     em('concha', (q) => { painel.aviso(q.tudo ? 'Todas as conchas!' : `Concha ${q.achadas} de ${q.total}`, 'rosa', { sub: `+ ${reais(q.premio)}`, icone: 'concha' }); som?.tocar('concha'); });
     em('radar', (r) => { if (!r.multa) return; painel.piscar(); painel.aviso(`${Math.round(r.kmh)} km/h numa de ${r.limite}`, 'multa', { sub: `Multa ${r.multa.tipo}: ${reais(r.valor)}`, ms: 4600 }); som?.tocar('radar'); });
-    em('evento', (e) => { if (e.t === 'furou' && e.carro === jogo.jogador) painel.aviso('Pneu furado', 'amarelo', { sub: jogo.comandos.fonte === 'toque' ? 'Toca em voltar pra trocar' : 'Aperta R pra trocar', ms: 5200 }); });
+    em('evento', (e) => { if (e.t === 'furou' && e.carro === jogo.jogador) painel.aviso(['Pneu furado', 'Dois pneus furados', 'Três pneus furados', 'Os quatro pneus furados'][jogo.jogador.rodas.filter((w) => w.furado).length - 1] ?? 'Pneu furado', 'amarelo', { chave: 'pneu', sub: jogo.comandos.fonte === 'toque' ? 'Toca em voltar pra trocar' : 'Aperta R pra trocar', ms: 5200 }); });
     em('chegou', (d) => { painel.aviso(`Chegou: ${d.nome}`, 'azul', { icone: 'alvo' }); som?.tocar('lugar'); });
     em('rota', (r) => painel.mm?.tracar(r));
     em('voltou', () => som?.tocar('volta'));

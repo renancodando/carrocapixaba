@@ -1,13 +1,14 @@
 // Desenha tudo que tem roda: jogador, rival, trânsito e carro parado no meio-fio.
 import { gl, programa, criarMalha, desenhar } from '../motor/gl.js';
-import { deitar, limitar, matrizDeQP, qMult, qGirar } from '../base/matematica.js';
+import { deitar, limitar, matrizDeQP, qMult, qGirar, saturar } from '../base/matematica.js';
 import { Garagem, dividir, subirPilha } from './modelos.js';
 import { Chapas, CHAPAS } from './chapas.js';
 import { Arredores } from './arredores.js';
+import { Cabine } from './cabine.js';
 
 /** Solta só o que é da cópia: vértice e índice são do modelo e continuam em uso. */
 const largar = (m) => { if (m) { gl.deleteVertexArray(m.vao); gl.deleteBuffer(m.inst); } };
-const VIRA = [0, 1, 0, 0], PARADA = new Uint8Array(4), ARO = { padrao: [178, 180, 184, 255] };
+const VIRA = [0, 1, 0, 0], PARADA = new Uint8Array(4), semId = new Uint8Array(4), ARO = { padrao: [178, 180, 184, 255] };
 /** quem estaciona na rua: [modelo, peso] */
 const PARADOS = [['milzinho', 0.24], ['firma', 0.04], ['mare', 0.12], ['besouro', 0.11], ['tucano', 0.2], ['sertao', 0.19], ['itaunas', 0.06], ['moreno', 0.04]];
 /** cor de carro brasileiro: branco, prata, preto, cinza, vermelho... e um azul perdido. rgb em sRGB + metalicidade */
@@ -45,6 +46,12 @@ export default class Carros {
   async carregar(base = '') {
     this.garagem.base = base;
     await Promise.all(PARADOS.map(([id]) => this.garagem.rua(id)));
+  }
+
+  /** Sentou no banco: monta a cabine na primeira vez e baixa o miolo do carro. Enquanto não chega, a câmera fica no capô. */
+  sentar(id) {
+    this.cabine ??= new Cabine(this.nivel, { SOMBRA_LEVE: this.nivel.sombraLeve, ESPELHO: !!this.nivel.espelho }, () => this.contar?.() ?? {});
+    return this.garagem.sentar(id);
   }
 
   entrou(b) { if (b.carros.length) this.parados.set(b.k, { b, l: null }); }
@@ -107,7 +114,10 @@ export default class Carros {
       const h = (this.hm ??= {});
       if (h.id !== c.m || (g.c0 && !h.cheio)) largar(h.c), largar(h.r), Object.assign(h, { id: c.m, cheio: !!g.c0, c: dividir(g.c0 ?? g.c1), r: dividir((!this.garagem.leve && g.r0) || g.r1) });
       h.c.pilha.n = h.r.pilha.n = 0;
-      if (!c.oculto) { h.c.pilha.por(x, y, z, 1, c.q, c.tinta.corpo, c.luz, c.mais); bota(h.r, c.rodas); g.s1.pilha.por(x, y, z, 1, c.q, c.tinta.corpo, c.luz, c.mais); g.s3.pilha.por(x, y, z, 1, c.q, c.tinta.corpo, c.luz, c.mais); bota(g.sr, c.rodas); }
+      const eu = (m) => m.pilha.por(x, y, z, 1, c.q, c.tinta.corpo, c.luz, c.mais);
+      this.banco = c.dentro ?? null;
+      if (this.banco) { this.banco.m.pilha.n = 0; eu(this.banco.m); } else if (!c.oculto) { eu(h.c); bota(h.r, c.rodas); }
+      eu(g.s1); eu(g.s3); bota(g.sr, c.rodas);
       this.usa.add(g);
     } else {
       const lod = g.c0 && D < 13 && this.k > 1 ? 0 : D < this.perto ? 1 : D < 85 ? 2 : 3;
@@ -133,13 +143,14 @@ export default class Carros {
     if (lf > 0.4 && !c.heroi && d < 170 * this.k && this.est.acesas > 0.05) { const n = qGirar(c.q, [0, 0, g.meta.compr / 2]); this.facho.d.push(x + n[0], y + n[1], z + n[2], Math.atan2(F[0], F[2]), ...(c.pista ?? [0, 0, 0, 0]), 34 * lf * this.est.acesas); }
     if (d > 22 && (lf > 0 || lb > 0)) {
       const s = -(F[0] * x + F[1] * y + F[2] * z) / d, frente = s > 0, meta = g.meta, L = (frente ? meta.farol : meta.lanterna) ?? [meta.larg * 0.36, 0.7, frente ? meta.compr / 2 : -meta.compr / 2];
-      const cd = frente ? lf * lf * 900 * Math.max(s, 0) ** 1.5 + lf * 14000 * Math.max(s, 0) ** 18 : (lf > 0 ? 9 : 0) + lb * 90 * -s;
+      const cd = frente ? this.candela(lf, s) : (lf > 0 ? 9 : 0) + lb * 90 * -s;
       for (const q of [1, -1]) { const w = qGirar(c.q, [L[0] * q, L[1], L[2] + (frente ? 0.1 : -0.1)]); this.lume.d.push(x + w[0], y + w[1], z + w[2], 1, frente ? 0.93 : 0.05, frente ? 0.82 : 0.03, cd); }
     }
   }
 
   quadro(cam, dt, est) {
     this.est = est;
+    this.banco = null;
     if (this.usa) for (const g of this.usa) for (const n of ['c0', 'r0', 'c1', 'r1', 'c2', 'c3', 's1', 'sr', 's2', 's3']) if (g[n]) g[n].pilha.n = 0;
     if (this.hm) this.hm.c.pilha.n = this.hm.r.pilha.n = 0;
     this.usa = new Set();
@@ -158,6 +169,7 @@ export default class Carros {
     for (const [x, y, z, k, g, l, c] of this.mundo.pes ?? []) this.sob.d.push(x - cam.pos[0], y - cam.pos[1], z - cam.pos[2], k, 0, Math.sin(g / 2), 0, Math.cos(g / 2), l, c);
     for (const g of this.usa) for (const n of ['c0', 'r0', 'c1', 'r1', 'c2', 'c3', 's1', 'sr', 's2', 's3']) if (g[n]) subirPilha(g[n]);
     if (this.heroi) { subirPilha(this.hm.c); subirPilha(this.hm.r); }
+    if (this.banco) { subirPilha(this.banco.m); this.cabine.quadro(dt, this.heroi, this.banco.meta, { chuva: this.heroi.chuva, noite: est.noite }); }
     for (const f of this.feridos) subirPilha(f.m);
     for (const [m, n] of [[this.sob, 10], [this.facho, 9], [this.lume, 7]]) { m.qtd = m.d.length / n; if (!m.qtd) continue; gl.bindBuffer(gl.ARRAY_BUFFER, m.inst); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(m.d), gl.DYNAMIC_DRAW); }
     this.arredores.quadro(this.heroi?.pos ?? cam.pos, cam.pos, dt, 3400 * est.acesas * this.emissao());
@@ -179,7 +191,7 @@ export default class Carros {
     if (c > 1 || !this.usa) return;
     gl.disable(gl.CULL_FACE);
     const p = this.p.sombra.usar(), um = (m, n = m.n) => { if (m?.pilha.n) { p.f('uEsc', m.esc); desenhar(m, 0, n, m.pilha.n); } };
-    for (const g of this.usa) if (c) um(g.s3); else { um(g.s1); um(g.sr); um(g.s2); }
+    for (const g of this.usa) if (c) um(g.s3); else { um(g.s1, this.banco ? g.s1.opaco : undefined); um(g.sr); um(g.s2); } // de dentro, vidro deixa o sol entrar
     gl.enable(gl.CULL_FACE);
   }
 
@@ -200,6 +212,22 @@ export default class Carros {
     return this.marcas(this.comum(p).v2('uPlanta', m.larg / 2, m.compr / 2).vs('uLampadas', this.arredores.lamp), c.amassos);
   }
 
+  /** Em que altura da tela caem o pé e o topo do para-brisa. */
+  faixa(cam) {
+    const { q, pos } = this.heroi, { olho, vidro: { o, y, alt } } = this.banco.meta, m = cam.vpLisa;
+    return [0.03, alt - 0.03].map((k) => {
+      const d = qGirar(q, [olho[0], o[1] + y[1] * k, o[2] + y[2] * k]).map((v, e) => v + pos[e] - cam.pos[e]);
+      return 0.5 + (0.5 * (m[1] * d[0] + m[5] * d[1] + m[9] * d[2] + m[13])) / Math.max(m[3] * d[0] + m[7] * d[1] + m[11] * d[2] + m[15], 0.05);
+    });
+  }
+
+  antes(limpar = false) {
+    if (!this.usa || !this.banco) return;
+    gl.disable(gl.CULL_FACE);
+    this.cabine.vulto(this.proHeroi(this.cabine.p.vulto.usar()), this.banco.m, this.banco.meta, limpar);
+    if (!limpar) gl.enable(gl.CULL_FACE);
+  }
+
   opaco(cam) {
     if (!this.usa) return;
     this.registrar(cam);
@@ -210,6 +238,10 @@ export default class Carros {
       desenhar(this.hm.c, 0, this.hm.c.opaco, 1);
       this.marcas(p.f('uEsc', 1).v2('uPlanta', 0, 0));
       desenhar(this.hm.r, 0, this.hm.r.n, this.hm.r.pilha.n);
+    }
+    if (this.banco) {
+      this.antes(true);
+      this.cabine.opaco(this.proHeroi(this.cabine.p.carro.usar()), this.banco.m, this.banco.meta, this.rend.retro);
     }
     for (const { c, m } of this.feridos) { this.proHeroi(this.p.heroi.usar(), c).f('uEsc', m.esc); desenhar(m, 0, m.opaco, 1); }
     const p = this.comum(this.p.corpo.usar());
@@ -222,6 +254,44 @@ export default class Carros {
     gl.enable(gl.CULL_FACE);
   }
 
+  /** Quem vem atrás aparece no retrovisor. A foto tem uns 500 pontos de largura, malha de longe resolve. */
+  /** Quanto o farol acende no olho de quem vê. De dia o msm farol é só um ponto claro, e antes ele pintava o carro inteiro de branco. */
+  candela(lf, s) { const v = Math.max(s, 0); return (lf * lf * 900 * v ** 1.5 + lf * 14000 * v ** 18) * (0.05 + 0.95 * saturar(this.est?.acesas ?? 0)); }
+
+  refletir(cam, L, retro) {
+    if (!retro) return;
+    const P = cam.pos, o = cam.olho, F = cam.frente, usa = new Set(), luz = [], por = (c, alc) => {
+      const g = this.garagem.pega(c.m), x = c.pos[0] - P[0], y = c.pos[1] - P[1], z = c.pos[2] - P[2], dx = x - o[0], dy = y - o[1], dz = z - o[2], f = dx * F[0] + dy * F[1] + dz * F[2];
+      if (!g || f < 1 || f > alc || dx * dx + dz * dz > (f * 1.3 + 4) ** 2) return;
+      const m = f < 28 ? (g.v2 ??= dividir(g.c2)) : (g.v3 ??= dividir(g.c3)), lf = c.luz[0] / 255;
+      if (!usa.has(m)) { usa.add(m); m.pilha.n = 0; }
+      // o número do carro mora no alfa e o espelho lê alfa como céu: quem vinha atrás virava fantasma branco
+      semId.set(c.mais); semId[3] = 0;
+      m.pilha.por(x, y, z, 1, c.q, c.tinta.corpo, c.luz, semId);
+      if (c.parado || lf <= 0 || f < 5) return;
+      const Z = qGirar(c.q, [0, 0, 1]), cd = this.candela(lf, -(Z[0] * dx + Z[1] * dy + Z[2] * dz) / Math.hypot(dx, dy, dz)) * 0.5 * saturar((f - 4) / 18);
+      for (const q of [1, -1]) { const w = qGirar(c.q, [(g.meta.farol?.[0] ?? 0.6) * q, g.meta.farol?.[1] ?? 0.7, g.meta.compr / 2 + 0.1]); luz.push(x + w[0], y + w[1], z + w[2], 1, 0.93, 0.82, cd); }
+    };
+    for (const c of this.moveis) por(c, L * 0.6);
+    for (const g of this.parados.values()) for (const c of g.l ?? []) if (!c.sumiu && c.azar < (this.lotacao ?? 0.75)) por(c, 80);
+    if (!usa.size) return;
+    gl.disable(gl.CULL_FACE);
+    const p = this.comum(this.p.corpo.usar());
+    for (const m of usa) { subirPilha(m); p.f('uEsc', m.esc); desenhar(m, 0, m.n, m.pilha.n); }
+    gl.enable(gl.CULL_FACE);
+    if (!luz.length) return;
+    this.lumeR ??= (() => { const b = gl.createBuffer(); return Object.assign(criarMalha([{ buffer: b, passo: 28, campos: [[0, 3, gl.FLOAT, 0], [1, 4, gl.FLOAT, 12]] }], null, gl.POINTS), { inst: b }); })();
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.lumeR.inst);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(luz), gl.DYNAMIC_DRAW);
+    gl.enable(gl.BLEND);
+    gl.depthMask(false);
+    gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE);
+    this.p.lume.usar().v3('uBloco', 0, 0, 0).v4('uForca', 0, cam.altPx / (2 * Math.tan(cam.fov / 2)), 2, 2600);
+    desenhar(this.lumeR, 0, luz.length / 7);
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
+  }
+
   transparente(cam) {
     if (!this.usa) return;
     gl.disable(gl.CULL_FACE);
@@ -231,6 +301,7 @@ export default class Carros {
     for (const g of this.usa) for (const n of ['c0', 'c1']) { const m = g[n]; if (m?.pilha.n) { p.f('uEsc', m.esc); desenhar(m, m.opaco, m.n - m.opaco, m.pilha.n); } }
     for (const { c, m } of this.feridos) { this.proHeroi(this.p.vidroH.usar(), c).f('uEsc', m.esc); desenhar(m, m.opaco, m.n - m.opaco, 1); }
     if (this.heroi && this.hm.c.pilha.n) { this.proHeroi(this.p.vidroH.usar()).f('uEsc', this.hm.c.esc); desenhar(this.hm.c, this.hm.c.opaco, this.hm.c.n - this.hm.c.opaco, 1); }
+    if (this.banco) this.cabine.vidro(this.banco.m, this.banco.meta, 1, this.faixa(cam));
     if (this.lume.qtd) {
       this.p.lume.usar().v3('uBloco', 0, 0, 0).v4('uForca', 0, cam.altPx / (2 * Math.tan(cam.fov / 2)), 8, 2600);
       gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE);

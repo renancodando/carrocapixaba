@@ -14,7 +14,7 @@ uniform mat4 uObj[6];
 uniform vec3 uBranco;  // balanço de branco: nublado fica neutro, fim de tarde continua dourado
 uniform vec4 uPingo;   // cor do pingo, quantidade
 uniform mat3 uQueda;   // pra onde a chuva vai vista daqui (3ª coluna) e dois lados
-uniform vec4 uRisco;   // quanto já andou, tamanho do risco, tamanho do pixel a 1 m
+uniform vec4 uRisco;   // quanto já andou, tamanho do risco, tamanho do pixel a 1 m, até onde o teto protege
 in vec2 vUV;
 out vec4 cor;
 // curva do Gran Turismo (Uchimura): pé firme, meio reto, ombro macio. o AgX daqui deixava tudo com cara de dia nublado
@@ -51,7 +51,7 @@ float cortina(vec3 d, float fundo, out float farol) {
   farol = 0.;
   for (int k = 0; k < CHUVA; k++) {
     float fk = float(k), R = .9 * exp2(fk * 1.15), D = R / ro;
-    if (D > fundo) continue;
+    if (D > fundo || D < uRisco.w) continue;
     float colunas = floor(R * 6.2831853 / (.045 + .006 * R)), c = ang * colunas, id = floor(c), px = D * uRisco.z;
     vec3 h = acaso3(vec2(id, fk * 7.3 + 1.));
     float passo = 1.1 + R * .13 + h.y, y = (ao * D - uRisco.x * (.85 + .3 * h.z)) / passo + h.x * 9., q = floor(y), f = (y - q) * passo;

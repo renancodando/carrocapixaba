@@ -1,14 +1,14 @@
 // Câmera com peso: atrasa na arrancada, abre na velocidade, treme na pancada. Câmera grudada no carro deixa 200 km/h parecendo 60.
 import { aproximar, aproximarAngulo, limitar, misturar, normalizar, qGirar, saturar } from '../base/matematica.js';
 
-export const VISTAS = ['perto', 'longe', 'capo', 'parachoque'];
+export const VISTAS = ['perto', 'longe', 'dentro', 'capo', 'parachoque'];
 const S = {};
 
 export class CameraJogo {
-  constructor(cam, mundo) {
+  constructor(cam, mundo, vista) {
     this.cam = cam;
     this.mundo = mundo;
-    this.vista = 'perto';
+    this.vista = VISTAS.includes(vista) ? vista : 'perto';
     this.giro = 0;
     this.subida = 0.2;
     this.dist = 6;
@@ -37,7 +37,7 @@ export class CameraJogo {
 
   /** pose = { pos, q, compr, alt } já interpolada; c = carro da física. */
   seguir(pose, c, dt, { atras = false, olhar = [0, 0] } = {}) {
-    const { cam } = this, F = qGirar(pose.q, [0, 0, 1]), U = qGirar(pose.q, [0, 1, 0]), v = c.vel, dentro = this.vista === 'capo' || this.vista === 'parachoque';
+    const { cam } = this, F = qGirar(pose.q, [0, 0, 1]), U = qGirar(pose.q, [0, 1, 0]), v = c.vel, banco = this.vista === 'dentro' ? pose.banco : null, dentro = this.vista !== 'perto' && this.vista !== 'longe';
     const aspecto = (cam.aspecto ?? 1.7), pe = aspecto < 1 ? 1 : 0;
     if (Math.abs(olhar[0]) + Math.abs(olhar[1]) > 0.02) { this.livre = [aproximar(this.livre[0], olhar[0] * 2.4, 9, dt), aproximar(this.livre[1], olhar[1] * 0.5, 9, dt)]; this.solta = 0.15; }
     this.solta = Math.max(0, (this.solta ?? 0) - dt);
@@ -46,8 +46,19 @@ export class CameraJogo {
     for (const w of c.rodas) if (w.toca) sujo += Math.abs(w.velc) * 0.0016;
     this.tremor(dt, v, Math.min(sujo, 0.004) * (dentro ? 1 : 0.35) + saturar((v - 45) / 60) * 0.0009);
     const [tx, ty, tz] = this.ondas;
+    if (banco) {
+      const h = banco.cabine.cabeca(dt, pose, c, banco.olho), g = this.livre[0] + h.vira + (atras ? Math.PI : 0), s = Math.sin(g), k = Math.cos(g), X = qGirar(pose.q, [1, 0, 0]);
+      cam.pos = h.pos;
+      // pescoço segura parte do balanço: o painel balança, o horizonte nem tanto
+      cam.frente = normalizar([F[0] * k + X[0] * s + tx * 0.7, (F[1] * k + X[1] * s) * 0.72 - this.livre[1] - 0.075 + ty * 0.7, F[2] * k + X[2] * s + tz * 0.7]);
+      cam.cima = normalizar([U[0] * 0.7 + X[0] * h.tomba * 0.4, U[1] * 0.7 + 0.3, U[2] * 0.7 + X[2] * h.tomba * 0.4]);
+      cam.fov = aproximar(cam.fov, limitar(2 * Math.atan(1.02 / aspecto), 0.94, 1.36) + 0.1 * saturar(v / 90), 6, dt);
+      this.giro = Math.atan2(F[0], F[2]);
+      this.y = null;
+      return;
+    }
     if (dentro) {
-      const o = this.vista === 'capo' ? [0, pose.alt * 0.86, pose.compr * 0.1] : [0, 0.62, pose.compr * 0.47], p = qGirar(pose.q, o);
+      const o = this.vista !== 'parachoque' ? [0, pose.alt * 0.86, pose.compr * 0.1] : [0, 0.62, pose.compr * 0.47], p = qGirar(pose.q, o);
       cam.pos = [pose.pos[0] + p[0], pose.pos[1] + p[1], pose.pos[2] + p[2]];
       const g = this.livre[0] + (atras ? Math.PI : 0), s = Math.sin(g), k = Math.cos(g), X = qGirar(pose.q, [1, 0, 0]);
       cam.frente = normalizar([F[0] * k + X[0] * s + tx, F[1] * k + X[1] * s - this.livre[1] - 0.045 + ty, F[2] * k + X[2] * s + tz]);

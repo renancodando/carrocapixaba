@@ -1,12 +1,14 @@
 // Mesa de som. O ronco vem da oficina (thread de áudio), o resto é amostra feita em casa; aqui só se decide volume, lado e distância.
 import { amostra } from './amostras.js';
-import { Radio } from './radio.js';
+import { ESTACOES, Radio } from './radio.js';
 import { fichaDe } from '../carros/catalogo.js';
 import { SOLOS } from '../fisica/pneu.js';
 import { limitar, misturar, saturar } from '../base/matematica.js';
 
 const PISO = { bloquete: 'pedra', paralelepipedo: 'pedra', terra: 'cascalho', areia: 'cascalho', grama: 'cascalho', mato: 'cascalho', brejo: 'cascalho', rocha: 'pedra' };
 const BUZINA = { besouro: [392, 466], itaunas: [185, 233, 277], busao: [165, 208, 247], canela: [330, 415], agha: [440, 554], colibri: [466, 587] };
+/** Quanto a cabine segura o barulho da rua. Carro velho é uma lata com banco, carro de corrida tirou o forro pra emagrecer. */
+const ISOLA = { besouro: 0.5, mare: 0.58, itaunas: 0.62, firma: 0.46, canela: 0.6, moreno: 1, agha: 0.5, colibri: 0.72 };
 const SOM_DE = { busao: 'diesel', viatura: 'v6', sertao: 'diesel' };
 const O = {};
 
@@ -27,15 +29,20 @@ export class Som {
     Object.assign(teto.threshold, { value: -13 }); teto.ratio.value = 5; teto.attack.value = 0.004; teto.release.value = 0.18; teto.connect(c.destination);
     this.geral = no(0, teto);
     this.pista = no(1, this.geral); // tudo que é do mundo. Pausou, essa aqui fecha e a interface continua falando
-    this.motor = no(1, this.pista);
-    this.efeito = no(1, this.pista);
+    // lataria e vidro entre a rua e o ouvido. de fora ela é transparente, sentado no banco come agudo e devolve grave
+    const filtro = (type, hz) => { const f = c.createBiquadFilter(); f.type = type; f.frequency.value = hz; return f; };
+    this.casca = { agudo: filtro('highshelf', 1050), grave: filtro('peaking', 92), corta: filtro('lowpass', 20000) };
+    this.casca.agudo.connect(this.casca.grave); this.casca.grave.connect(this.casca.corta); this.casca.corta.connect(this.pista);
+    this.motor = no(1, this.casca.agudo);
+    this.efeito = no(1, this.casca.agudo);
+    this.dentro = no(0, this.pista);
     this.tela = no(0.55, this.geral);
     this.radinho = no(0, this.pista);
     if (this.jogo.nomeNivel !== 'leve') { // eco da rua: cidade alta devolve o ronco
       const e = c.createConvolver(), n = Math.floor(c.sampleRate * 0.9), b = c.createBuffer(2, n, c.sampleRate);
       for (let k = 0; k < 2; k++) { const d = b.getChannelData(k); let a = 0; for (let i = 0; i < n; i++) { const t = i / c.sampleRate; a += ((Math.random() * 2 - 1) - a) * 0.3; d[i] = t < 0.018 ? 0 : a * Math.exp(-t * 6.2) * (Math.random() > 0.9 ? 2.4 : 0.6); } }
       e.buffer = b;
-      this.eco = no(0, e); this.motor.connect(this.eco); this.efeito.connect(this.eco); e.connect(this.pista);
+      this.eco = no(0, e); this.motor.connect(this.eco); this.efeito.connect(this.eco); e.connect(this.casca.agudo);
     }
     this.volumes();
     this.radio_ = new Radio(c, this.radinho, this.jogo.progresso.d.radio ?? 0);
@@ -62,13 +69,13 @@ export class Som {
   }
 
   /** Laço contínuo com volume, tom e filtro. Só nasce quando precisa. */
-  laco(nome, vol, tom = 1, corte = 20000, pan = 0) {
+  laco(nome, vol, tom = 1, corte = 20000, pan = 0, saida = this.efeito) {
     let l = this.lacos[nome];
     if (!l) {
       if (vol < 0.004) return;
       const c = this.ctx, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), p = c.createStereoPanner();
       s.buffer = amostra(c, nome.split(':')[0]); s.loop = true; f.type = 'lowpass'; g.gain.value = 0;
-      s.connect(f); f.connect(g); g.connect(p); p.connect(this.efeito); s.start(0, Math.random() * s.buffer.duration);
+      s.connect(f); f.connect(g); g.connect(p); p.connect(saida); s.start(0, Math.random() * s.buffer.duration);
       l = this.lacos[nome] = { s, f, g, p };
     }
     const t = this.ctx.currentTime;
@@ -87,6 +94,7 @@ export class Som {
   tocar(nome) { this.bate(nome, nome === 'toque' ? 0.4 : 0.8, { saida: this.tela }); }
   calar() { this.mudo = true; }
   /** Gira o botão do rádio e devolve [nome, o que toca] ou null se desligou. */
+  tocando() { return this.radio_?.n >= 0 ? ESTACOES[this.radio_.n] : null; }
   radio() { if (!this.ctx) return null; const e = this.radio_.trocar(); this.jogo.progresso.d.radio = this.radio_.n; this.jogo.progresso.salvar(); return e; }
 
   /** Onde isso soa: volume pela distância e lado pela câmera. */
@@ -120,6 +128,7 @@ export class Som {
     const eu = jogo.jogador, est = jogo.estado, anda = est === 'dirigindo', menu = est === 'menu', aberto = (anda || menu) && !this.mudo && !jogo.coberto;
     if (this.aberto !== aberto) { this.aberto = aberto; this.pista.gain.setTargetAtTime(aberto ? 1 : 0, c.currentTime, aberto ? 0.25 : 0.06); }
     if (!aberto || !eu) return;
+    this.#banco(eu);
     this.#roncos(eu, menu);
     this.#piso(eu, dt, menu);
     this.#mundo(eu, dt);
@@ -129,12 +138,25 @@ export class Som {
     this.eco?.gain.setTargetAtTime(0.05 + 0.3 * saturar(jogo.amb.est?.cidade ?? 0), c.currentTime, 0.5);
   }
 
+  /** Som de quem tá no banco: rua abafada, chuva no teto de lata e a palheta trabalhando. */
+  #banco(eu) {
+    const { jogo } = this, on = !!eu.boneco.dentro, k = ISOLA[jogo.id] ?? 0.7, t = this.ctx.currentTime, { agudo, grave, corta } = this.casca, cab = jogo.carros.cabine, chuva = jogo.amb.clima.v.chuva;
+    if (this.sentado !== on || this.qual !== jogo.id) {
+      Object.assign(this, { sentado: on, qual: jogo.id });
+      agudo.gain.setTargetAtTime(on ? -17 * k : 0, t, 0.09); grave.gain.setTargetAtTime(on ? 2.5 + 3 * k : 0, t, 0.09); corta.frequency.setTargetAtTime(on ? misturar(9500, 3400, k) : 20000, t, 0.09); this.dentro.gain.setTargetAtTime(on ? 1 : 0, t, 0.09);
+    }
+    this.laco('chuva:teto', on ? saturar(chuva / 14) ** 0.7 * (1.15 - 0.55 * k) : 0, 0.52, 2300, 0, this.dentro);
+    const vai = on && cab?.ciclo && cab.t < cab.passada ? (cab.t < cab.passada / 2 ? 1 : 2) : 0;
+    if (vai && vai !== this.passou) this.bate('palheta', 0.2 + 0.1 * (1 - k), { tom: (0.62 / cab.passada) * (vai === 1 ? 1 : 1.07), pan: vai === 1 ? -0.15 : 0.15, saida: this.dentro });
+    this.passou = vai;
+  }
+
   #roncos(eu, menu) {
     const { jogo, of, msg: m, vozes } = this;
     if (!of) return;
     const P = jogo.rend.cam.pos, som = fichaDe(jogo.id).som ?? 'quatro';
     if (this.montado !== som) { this.montado = som; of.port.postMessage({ monta: [0, som] }); }
-    m[0] = jogo.camera.vista === 'capo' ? 0.45 : 0;
+    m[0] = this.sentado ? 0.3 : jogo.camera.vista === 'capo' ? 0.45 : 0;
     const carga = eu.ligado ? (eu.cortado > 0 ? 0 : eu.gas * (eu.trocando > 0 && !eu.f.cambio.casada ? 0.1 : 1)) : 0;
     m[1] = eu.ligado ? eu.rpm : 0; m[2] = carga; m[3] = eu.sopro; m[4] = eu.ligado ? (menu ? 0.16 : 0.72 + 0.28 * carga) : 0;
     // os três mais perto ganham motor de verdade, o resto da rua é vento de pneu

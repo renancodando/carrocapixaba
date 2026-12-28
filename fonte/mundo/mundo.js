@@ -250,6 +250,7 @@ export class Mundo {
 
   opaco(cam) {
     const p = cam.pos, k = this.nivel.longe;
+    for (const c of this.camadas) c.antes?.();
     this.amarrar();
     const v = this.p.vias.usar().tex('tPlacas', this.mat.placas);
     for (const { b } of this.perto) {
@@ -275,8 +276,8 @@ export class Mundo {
   }
 
   /** Cenário magro pro espelho da lataria: rua, prédio e árvore de perto. Miudeza em 64 pixels ninguém vê. */
-  refletir(cam) {
-    const p = cam.pos, L = 330, vis = [];
+  refletir(cam, L = 330, retro = false) {
+    const p = cam.pos, vis = [];
     for (const b of this.blocos.values()) if (this.distancia(b, p) < L + 180) vis.push(b);
     this.amarrar();
     const v = this.p.vias.usar().tex('tPlacas', this.mat.placas);
@@ -288,7 +289,7 @@ export class Mundo {
     gl.polygonOffset(3, 60);
     for (const b of vis) { if (!this.noQuadro(b, p, cam.planos)) continue; t.v3('uBloco', b.ox - p[0], -p[1] - 0.3, b.oz - p[2]); const [o, n] = b.nivelT[1]; desenhar(b.terreno, o, n); }
     gl.disable(gl.POLYGON_OFFSET_FILL);
-    for (const k of this.camadas) k.refletir?.(cam, L);
+    for (const k of this.camadas) k.refletir?.(cam, L, retro);
   }
 
   transparente(cam) { for (const k of this.camadas) k.transparente?.(cam); }

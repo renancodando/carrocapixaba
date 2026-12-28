@@ -26,22 +26,41 @@ flat out vec4 vLz;
 flat out vec4 vMs;
 flat out vec3 vFre;
 vec3 gira(vec4 q, vec3 v) { return v + 2. * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
+#ifdef DENTRO
+uniform vec4 uVolante;   // centro e quanto virou
+uniform vec3 uVolanteE;
+uniform vec4 uLimpaP[2]; // eixo de cada palheta e o ângulo de agora
+uniform vec3 uLimpaE;
+vec3 rodar(vec3 v, vec3 e, float a) { return v * cos(a) + cross(e, v) * sin(a) + e * dot(e, v) * (1. - cos(a)); }
+#endif
+#ifdef DENTRO
+invariant gl_Position; // a cabine é desenhada três vezes por quadro e tem que cair no msm pixel nas três
+#endif
 void main() {
   vec3 p = aPos * (uEsc / 3200.) * iPos.w, n = aNor.xyz;
+  int peca = int(aCl.x + .5);
 #ifdef HEROI
   vec3 torto;
   p += amassado(p, n, torto);
   vGiro = iQ;
 #endif
+#ifdef DENTRO
+  if (peca == 18) { p = uVolante.xyz + rodar(p - uVolante.xyz, uVolanteE, uVolante.w); n = rodar(n, uVolanteE, uVolante.w); peca = 9; }
+  else if (peca > 20) { vec4 q = uLimpaP[peca - 21]; p = q.xyz + rodar(p - q.xyz, uLimpaE, q.w); n = rodar(n, uLimpaE, q.w); peca = 3; }
+#endif
   vL = p;
   vN = gira(iQ, n);
   vP = curvar(gira(iQ, p) + iPos.xyz);
-  vC = int(aCl.x + .5); vAo = aCl.y / 255.;
+  vC = peca; vAo = aCl.y / 255.;
   vCor = aCor;
   if (vC == 11) vCor.r = abs(aNor.x); // pneu: quanto disso é flanco
   vT1 = iPinta; vT2 = iPinta2; vLz = iLuz; vMs = vec4(iMais.xy, floor(iMais.zw * 255. + .5));
   vFre = gira(iQ, vec3(0, 0, 1));
   gl_Position = uVP * vec4(vP, 1.);
+#ifdef DENTRO
+  // o plano de perto do jogo é 22 cm, bom pra rua e péssimo pra porta do lado. aqui dentro a profundidade ganha uma emenda e vai até 6 cm
+  gl_Position.z = max(gl_Position.z, .272 * gl_Position.w - .076);
+#endif
 }
 //@fragmento
 #ifdef PASSE_SOMBRA
@@ -155,8 +174,20 @@ vec3 reflexo(vec3 n, vec3 v, float rug) {
 }
 #ifdef HEROI
 // gota parada em cima, escorrendo do lado
+#ifdef DENTRO
+uniform vec4 uAbrigo; // plano do para-brisa
+uniform vec4 uOlho;   // olho do motorista e altura do pé do vidro
+// só toma chuva e poeira o que o olho vê através do vidro. o assoalho do Fusca fica na frente do plano e pingava por dentro
+bool coberto(vec3 p) {
+  float t = (uAbrigo.w - dot(uAbrigo.xyz, uOlho.xyz)) / dot(uAbrigo.xyz, p - uOlho.xyz);
+  return t < 0. || t > 1. || mix(uOlho.y, p.y, t) < uOlho.w;
+}
+#endif
 vec3 gotas(vec3 n) {
   if (uMolhado < .02) return n;
+#ifdef DENTRO
+  if (coberto(vL)) return n;
+#endif
   vec2 uv = n.y > .55 ? vL.xz * 34. : vec2(vL.x + vL.z, vL.y * .55 + uTempo * .05 * uChuva) * 30.;
   vec2 c = floor(uv), h = acaso2(c), d = fract(uv) - .25 - .5 * h;
   float r = .1 + .2 * h.x, k = smoothstep(r, r * .55, length(d)) * step(h.y, .72 * uMolhado) * smoothstep(11., 4., length(vP));
@@ -221,6 +252,83 @@ vec3 borracha(vec3 n, vec3 v, float oc, float suj) {
   vec3 a = mix(vec3(.026, .026, .027) * (1. + .22 * friso) + .012 * banda, vec3(.115, .102, .084), po) * (1. - .7 * sulco) * mix(1., .5, uMolhado);
   return fosco(a, n, oc * (1. - .5 * sulco)) + reflexo(n, v, mix(.62, .3, uMolhado)) * (.03 + .02 * uMolhado) * oc;
 }
+#ifdef DENTRO
+uniform sampler2D tRetro;
+uniform sampler2D tRelogio;
+uniform vec3 uRetroN[3];
+uniform vec4 uRetroL; // 1/tangente da lente, exposição de lá pra cá
+// plástico, courvin e carpete: difuso com granulado e um brilho largo do que entra pela janela
+vec3 forrar(vec3 a, vec3 n, vec3 v, float rug, float oc) {
+  float k = smoothstep(1.5, .35, length(vP));
+  vec3 g = abs(cross(dFdx(vL), dFdy(vL))); // o grão segue a face, senão tampo de porta vira tábua de madeira
+  vec2 q = (g.y > max(g.x, g.z) ? vL.xz : g.x > g.z ? vL.zy : vL.xy) * 640.;
+  vec3 m = vec3(ruidoV(q), ruidoV(q.yx + 31.), ruidoV(q * .37 + 9.)) - .5;
+  n = normalize(n + m * .17 * k * rug);
+  float nv = max(dot(n, v), .03);
+  return fosco(a * (1. + (m.x + m.y) * .22 * k), n, oc) + a * harmonico(vec3(0, 1, 0)) * .05
+    + min(brilhoSol(n, v, max(rug, .25), vec3(.04)), vec3(20.)) + reflexo(n, v, max(rug, .15)) * envBRDF(vec3(.04), rug, nv) * oc * oc + lampadas(n, v, max(rug, .3), vec3(.04)) * oc;
+}
+uniform vec4 uRelogioC[4]; // centro, 1/largura
+uniform vec4 uRelogioU[4]; // pra direita, 1/altura
+uniform vec4 uRelogioV[4]; // pra cima
+uniform vec4 uRelogioR[4]; // onde a arte mora no papel
+uniform vec4 uAgulha[6];   // pivô, comprimento, ângulo
+uniform vec4 uAgulhaC[6];  // cor, grosso + 100 x miolo
+uniform vec4 uDigito[6];   // canto, altura, glifo
+uniform vec4 uEspia[8];    // centro, raio, quanto tá acesa
+uniform vec4 uBarra[2];    // retângulo; leitura, vermelho, gomos, ligada
+uniform vec4 uPainel;      // cor da lâmpada, brilho da tela (0 = carro velho)
+const float PAPEL = 1024.;
+vec3 relogio(vec3 n, vec3 v, float oc, out vec3 luz) {
+  int k = clamp(int(vCor.z * 8. + .5), 0, 3);
+  vec3 d = vL - uRelogioC[k].xyz;
+  vec4 R = uRelogioR[k] * PAPEL;
+  vec2 a = R.xy + clamp(vec2(dot(d, uRelogioU[k].xyz) * uRelogioC[k].w, -dot(d, uRelogioV[k].xyz) * uRelogioU[k].w) + .5, 0., 1.) * R.zw, dx = dFdx(a), dy = dFdy(a);
+  float px = max(length(dx), length(dy)), tela = step(.001, uPainel.w);
+  vec3 t = textureGrad(tRelogio, a / PAPEL, dx / PAPEL, dy / PAPEL).rgb, aceso = vec3(0);
+  for (int i = 0; i < 8; i++) { // espia apagada é vidro escuro, acesa ela manda no painel inteiro
+    vec2 e = abs(a - uEspia[i].xy);
+    if (max(e.x, e.y) < uEspia[i].z) { aceso = t * uEspia[i].w * mix(1300., 160., uNoite); t *= mix(.05, 1., uEspia[i].w); }
+  }
+  vec2 b = (a - uBarra[0].xy) / max(uBarra[0].zw, vec2(1.)); // conta-giros de gomo
+  if (uBarra[0].z > 0. && min(b.x, b.y) > 0. && max(b.x, b.y) < 1.) {
+    float s = b.x * uBarra[1].z, f = (floor(s) + .5) / uBarra[1].z, vao = smoothstep(.5, .5 - max(px / uBarra[0].z * uBarra[1].z, .04), abs(fract(s) - .5) + .07);
+    vec3 c = f > uBarra[1].y ? vec3(1., .03, .02) : f > uBarra[1].y - .2 ? vec3(1., .5, .02) : vec3(.12, .85, .3);
+    t = mix(t, c * mix(.035, 1., step(f, uBarra[1].x) * uBarra[1].w), vao);
+  }
+  vec2 g = vec2(-1.);
+  float esc = 1.;
+  for (int i = 0; i < 6; i++) {
+    vec2 q = (a - uDigito[i].xy) * 96. / max(uDigito[i].z, 1.);
+    if (uDigito[i].z > 0. && min(q.x, q.y) > 0. && q.x < 64. && q.y < 96.) { g = vec2(uDigito[i].w * 64., 920.) + q; esc = 96. / uDigito[i].z; }
+  }
+  if (g.x >= 0.) t = mix(t, vec3(.92, .95, 1.), textureGrad(tRelogio, g / PAPEL, dx * esc / PAPEL, dy * esc / PAPEL).r);
+  float ponta = 0., some = 0.;
+  vec3 cor = vec3(0);
+  for (int i = 0; i < 6; i++) {
+    float r = uAgulha[i].z, meio = floor(uAgulhaC[i].w / 100.), grosso = uAgulhaC[i].w - meio * 100.;
+    vec2 q = a - uAgulha[i].xy, e = vec2(sin(uAgulha[i].w), -cos(uAgulha[i].w));
+    if (r <= 0. || dot(q, q) > r * r * 1.1) continue;
+    vec2 h = q - vec2(.02, .045) * r; // sombra dela na chapa
+    float s = dot(q, e), z = dot(h, e), w = mix(grosso, grosso * .3, clamp(s / r, 0., 1.)) * .5, dentro = smoothstep(-.2 * r - px, -.2 * r, s) * smoothstep(r + px, r, s);
+    some = max(some, max(smoothstep(w * 2. + px, w * .5, abs(h.x * e.y - h.y * e.x)) * step(-.2 * r, z) * step(z, r), smoothstep(meio * 1.25, meio * .8, length(h))) * .55);
+    float f = smoothstep(w + px * .6, w - px * .6, abs(q.x * e.y - q.y * e.x)) * dentro, m = smoothstep(meio + px, meio - px, length(q)) * step(.5, meio);
+    cor = mix(mix(cor, uAgulhaC[i].rgb, f), vec3(.012), m);
+    ponta = max(ponta, max(f, m));
+  }
+  t = mix(t * (1. - some), cor, ponta);
+  // tinta clara deixa a lâmpada passar, fundo preto não
+  luz = (mix(t * smoothstep(.06, .5, max(t.r, max(t.g, t.b))) * uPainel.rgb, t * uPainel.w, tela) + aceso) * uEmissao;
+  return envernizar(fosco(mix(t * .85, vec3(.008), tela), n, oc), n, v, oc * .3, .05, .5);
+}
+vec3 retrovisor(vec3 v) {
+  int e = vL.x > .3 ? 1 : vL.x < -.3 ? 2 : 0;
+  vec3 r = reflect(gira(vec4(-vGiro.xyz, vGiro.w), -v), uRetroN[e]), w = gira(vGiro, r);
+  vec4 m = textureLod(tRetro, clamp(r.xy / max(-r.z, .05) * uRetroL.xy * .5 + .5, .003, .997), 0.);
+  vec3 c = textureLod(tCeu, ceuUV(normalize(vec3(w.x, max(w.y, .004), w.z))), 0.).rgb * uExpo;
+  return (m.rgb * uRetroL.z + c * clamp(m.a, 0., 1.)) * mix(.84, .5, uNoite);
+}
+#endif
 void main() {
   vec3 v = -normalize(vP), n = normalize(vN), luz = vec3(0);
   float nv0 = dot(n, v);
@@ -242,6 +350,9 @@ void main() {
   vec3 nl = n;
 #endif
   float suj = vMs.y;
+#ifdef DENTRO
+  if (coberto(vL)) suj = 0.;
+#endif
 #ifdef VIDRO
   // insulfilm: metade do Brasil roda assim, e ainda economiza motorista modelado
   float nv = max(dot(nl, v), .03), F = fresnel(nv, .045);
@@ -253,7 +364,9 @@ void main() {
   else if (vC == 0) c = pintura(vT1, nl, v, oc, suj);
   else if (vC == 1) c = pintura(vT2, nl, v, oc, suj);
   else if (vC == 2) c = envernizar(fosco(vec3(.012, .013, .014), n, oc * .6), nl, v, oc, .03, 1.);
+#ifndef DENTRO
   else if (vC == 3) c = fosco(alb * mix(1., .6, uMolhado) + suj * .02, n, oc) + reflexo(n, v, .5) * .03 * oc;
+#endif
   else if (vC == 4) c = metalico(alb * .9, nl, v, rug, oc);
   else if (vC == 5) { // farol: refletor facetado atrás de uma lente limpa
     // lente canelada: o vidro espalha a rua em listra de pé, e no fundo tem o espelho com a lâmpada
@@ -271,6 +384,12 @@ void main() {
     c = envernizar(fosco(vec3(.62, .2, .015), n, oc), nl, v, oc, .03, 1.);
     luz = vec3(1., .36, .02) * uEmissao * 8000. * (vL.x > 0. ? vLz.z : vLz.w);
   } else if (vC == 8) { c = envernizar(fosco(vec3(.6), n, oc), nl, v, oc, .03, 1.); luz = vec3(1., .97, .9) * uEmissao * 6000. * vMs.x; }
+#ifdef DENTRO
+  else if (vC == 3) c = forrar(alb, n, v, .75, oc);
+  else if (vC == 9) c = met > .5 ? metalico(alb * .9, n, v, rug, oc) : rug < .2 ? envernizar(forrar(alb, n, v, .5, oc), n, v, oc, rug, 1.) : forrar(alb, n, v, rug, oc);
+  else if (vC == 19) c = retrovisor(v);
+  else if (vC == 20) c = relogio(n, v, oc, luz);
+#endif
   else if (vC == 9) { gSol *= .3; c = fosco(alb * .8, n, oc * .5) + uEmissao * uNoite * alb * .4; }
   else if (vC == 10) c = envernizar(fosco(alb, n, oc), nl, v, oc, .04, 1.);
   else if (vC == 11) c = borracha(n, v, oc, suj);

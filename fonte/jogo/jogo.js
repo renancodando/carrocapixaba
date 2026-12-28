@@ -59,7 +59,7 @@ export class Jogo {
     this.mundo = new Mundo(this.nivel);
     this.rede = new Rede(this.mundo);
     this.amb = new Ambiente(x, z);
-    this.camera = new CameraJogo(this.rend.cam, this.mundo);
+    this.camera = new CameraJogo(this.rend.cam, this.mundo, this.progresso.ajustes.camera);
     const [fachadas, veg, distante, mar, marcos, grama, objetos, gente, aves, pista, efeitos, carros] = [Fachadas, Vegetacao, Distante, Mar, Marcos, Grama, Objetos, Gente, Aves, Pista, Efeitos, Carros].map((C) => new C(this.mundo, this.nivel, this.rend));
     Object.assign(this, { objetos, gente, aves, pista, efeitos, carros });
     carros.ceu = this.ceu;
@@ -231,7 +231,10 @@ export class Jogo {
       for (const o of this.outros) o.boneco.atualizar(f, dt, info);
       this.transito.vestir(f, dt, info);
     }
-    const pose = { pos: c.boneco.pos, q: c.boneco.q, compr: c.meta.compr, alt: c.meta.alt };
+    const quer = this.camera.vista === 'dentro' && !this.vitrine && !this.filmar, banco = (quer && this.carros.garagem.pega(c.boneco.m)?.dentro) || null;
+    if (quer && !banco) this.carros.sentar(c.boneco.m).catch(() => { this.camera.vista = 'capo'; });
+    c.boneco.dentro = banco;
+    const pose = { pos: c.boneco.pos, q: c.boneco.q, compr: c.meta.compr, alt: c.meta.alt, banco: banco && { olho: banco.meta.olho, cabine: this.carros.cabine } };
     if (this.vitrine) this.camera.orbitar(pose, dt, this.vitrine); else if (this.filmar) this.filmar(dt, pose); else this.camera.seguir(pose, c, this.estado === 'pausa' ? 1e-3 : dt, { atras: comandos.atras, olhar: comandos.olhar });
     c.boneco.oculto = !this.vitrine && !this.filmar && (this.camera.vista === 'parachoque');
     mundo.vel = c.vel > 3 ? c.v : null;
@@ -245,20 +248,27 @@ export class Jogo {
     }
     mundo.quadro(cam, dt, this.estado === 'menu' ? 6 : 2.2);
     for (const k of mundo.camadas) k.quadro?.(cam, dt, e, this.ceu);
-    rend.lente = saturar(amb.clima.v.chuva / 6) * (this.vitrine ? 0.3 : 1);
+    rend.lente = saturar(amb.clima.v.chuva / 6) * (this.vitrine ? 0.3 : banco ? 0 : 1);
+    rend.abrigo = banco ? 1.7 : 0;
     amb.chover(rend, this.ceu, mundo, this.estado === 'pausa' ? 0 : dt);
     rend.preto = this.apagado ?? 0;
     const L = c.boneco, F = qGirar(L.q, [0, -0.028, 1]), n = qGirar(L.q, [0, c.meta.farol?.[1] ?? 0.65, c.meta.compr / 2 + 0.05]);
     const farol = { p: [L.pos[0] + n[0], L.pos[1] + n[1], L.pos[2] + n[2]], d: F, forca: 1.9 * L.farol * saturar(0.15 + (amb.acesas ?? 0)), alto: L.alto ? 1 : 0, compr: c.meta.compr + 0.15 };
     e.lanterna = this.ceu.expo * 2.6e-3 * L.farol * saturar(0.15 + (amb.acesas ?? 0)) * (0.25 + (L.luz[1] ? 0.75 : 0));
-    rend.desenhar(this.ceu, e, { sombra: (a, b, r) => mundo.sombra(cam, a, b, r), opaco: (x) => { mundo.prepararVista(x); mundo.opaco(x); }, transparente: (x) => mundo.transparente(x), refletir: (x) => mundo.refletir(x), centro: [L.pos[0], L.pos[1] + c.meta.alt * 0.55, L.pos[2]] }, (u, ceu) => amb.uniformes(u, ceu, cam, mundo, farol), dt);
+    rend.desenhar(this.ceu, e, { sombra: (a, b, r) => mundo.sombra(cam, a, b, r), opaco: (x) => { mundo.prepararVista(x); mundo.opaco(x); }, transparente: (x) => mundo.transparente(x), refletir: (x) => mundo.refletir(x), refletirRetro: (x) => mundo.refletir(x, this.nivel?.sombraLeve ? 240 : 330, true), retro: banco && { p: L.pos, q: L.q, compr: c.meta.compr, alt: c.meta.alt }, centro: [L.pos[0], L.pos[1] + c.meta.alt * 0.55, L.pos[2]] }, (u, ceu) => amb.uniformes(u, ceu, cam, mundo, farol), dt);
     this.avisar('quadro', dt);
+  }
+
+  /** Próxima câmera. Fica guardada: quem gosta de volante não tem que apertar o botão toda vez que abre o jogo. */
+  trocarCamera() {
+    this.progresso.ajustes.camera = this.camera.proxima();
+    this.progresso.salvar();
   }
 
   atalhos() {
     const q = this.comandos;
     if (q.pulso('pausa')) this.avisar('pedirPausa');
-    if (q.pulso('camera')) this.avisar('camera', this.camera.proxima());
+    if (q.pulso('camera')) this.trocarCamera();
     if (q.pulso('volta')) this.voltar();
     if (q.pulso('mapa')) this.avisar('mapa');
     if (q.pulso('foto')) this.avisar('foto');

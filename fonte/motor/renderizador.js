@@ -4,6 +4,7 @@ import { Camera, Quadro } from './quadro.js';
 import { Sombras } from './sombras.js';
 import { Dinamica } from './qualidade.js';
 import { Espelho } from './espelho.js';
+import { Retrovisor } from './retrovisor.js';
 import { inverter, multiplicar, limitar } from '../base/matematica.js';
 
 export class Renderizador {
@@ -32,6 +33,8 @@ export class Renderizador {
     this.sombras = new Sombras(nivel);
     this.espelho?.apagar();
     this.espelho = nivel.espelho ? new Espelho(nivel.espelho) : null;
+    this.retro?.apagar();
+    this.retro = null;
     this.larg = 0;
   }
 
@@ -116,6 +119,7 @@ export class Renderizador {
     amarrar(UNIDADES.tAnterior, this.hist[1 - i]);
     amarrar(UNIDADES.tProfAnterior, this.prof[1 - i]);
     if (this.espelho && cena.centro) this.espelho.quadro(q, cam, cena.centro, ceu.expo, cena.refletir);
+    if (cena.retro) (this.retro ??= new Retrovisor(this.nivel.retro)).quadro(q, cam, cena.retro, ceu.expo, cena.refletirRetro);
     q.por('VP', cam.vp);
     q.enviar(0);
     usarAlvo(this.cena[i]);
@@ -209,7 +213,7 @@ export class Renderizador {
     f.tex('tImagem', this.hist[i]).tex('tBrilho', this.bri[0].t).tex('tProf', this.prof[i]).tex('tCena', this.cor).m4('uObj', this.objetos);
     f.v4('uTx', 1 / this.larg, 1 / this.alt, 0.16 + 0.12 * (1 - this.cl / this.larg), 0.045 + 0.05 * (ceu.noite ? 1 : 0)).v4('uLente', this.lente, this.obturador ?? 0.5, 0.42, this.preto);
     const q = Math.min(3, n - 1), c = this.chuva;
-    f.vs('uBranco', this.branco, 3).v4('uPingo', ...c.cor, c.qtd).m3('uQueda', c.eixo).v4('uRisco', c.andou, c.risco, 2 * Math.tan(cam.fov / 2) / this.alt, 0);
+    f.vs('uBranco', this.branco, 3).v4('uPingo', ...c.cor, c.qtd).m3('uQueda', c.eixo).v4('uRisco', c.andou, c.risco, 2 * Math.tan(cam.fov / 2) / this.alt, this.abrigo ?? 0);
     f.f('uSomaBrilho', 1 / soma).tex('tLocal', this.bri[q].t).v2('uLocal', 0.1 / (1 - 0.9 ** (n - q)), Math.max((ceu.imagem ?? 0.27 / ceu.expo) * ceu.expo, 0.004));
     telaCheia();
   }

@@ -25,7 +25,7 @@ export class Painel {
     this.rele = el('canvas.rele', { 'aria-hidden': 'true' });
     this.botoes = el('div.botoes', {},
       el('button.redondo', { type: 'button', 'aria-label': 'Pausar', svg: ICONES.pausa, onclick: () => jogo.avisar('pedirPausa') }),
-      el('button.redondo.so-toque', { type: 'button', 'aria-label': 'Trocar câmera', svg: ICONES.camera, onclick: () => jogo.camera.proxima() }),
+      el('button.redondo.so-toque', { type: 'button', 'aria-label': 'Trocar câmera', svg: ICONES.camera, onclick: () => jogo.trocarCamera() }),
       (this.btMapa = el('button.redondo', { type: 'button', 'aria-label': 'Abrir mapa', svg: ICONES.mapa, onclick: () => jogo.avisar('mapa') })),
       (this.btVolta = el('button.redondo.so-toque', { type: 'button', 'aria-label': 'Voltar pra pista', svg: ICONES.volta, onclick: () => jogo.voltar(), hidden: true })));
     this.led = el('canvas.led', { 'aria-hidden': 'true' });
@@ -71,10 +71,12 @@ export class Painel {
   sair() { this.mostrar(false); }
   fonte(f) { ver(this.toque.raiz, f === 'toque'); marcar(this.raiz, 'com-toque', f === 'toque'); this.medir(); }
 
-  /** tipo: azul, verde, marrom, amarelo, multa */
-  aviso(texto, tipo = 'azul', { sub, ms = 3200, icone } = {}) {
+  /** tipo: azul, verde, marrom, amarelo, multa. Msm chave troca o aviso que já tá na tela em vez de empilhar outro. */
+  aviso(texto, tipo = 'azul', { sub, ms = 3200, icone, chave = '' } = {}) {
+    if (chave) this.avisos.querySelector(`[data-chave=${chave}]`)?.remove();
     if (this.avisos.childElementCount > 1) this.avisos.firstElementChild.remove();
     const a = el(`div.placa.${tipo}.aviso`, {}, icone && el('i', { svg: ICONES[icone] }), el('div', {}, el('b', { texto }), sub && el('span', { texto: sub })));
+    if (chave) a.dataset.chave = chave;
     this.avisos.append(a);
     setTimeout(() => { a.classList.add('vai'); setTimeout(() => a.remove(), 260); }, ms);
   }

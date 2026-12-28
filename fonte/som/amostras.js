@@ -15,6 +15,7 @@ const RECEITAS = {
   }],
   caco: [0.8, () => { const g = Array.from({ length: 26 }, () => [Math.random() ** 2 * 0.55, 2600 + Math.random() * 6400, 0.006 + Math.random() * 0.03, Math.random() * 0.3]); return (t) => { let s = r() * Math.exp(-t * 60) * 0.35; for (const [a, f, q, k] of g) if (t > a) s += Math.sin(DP * f * (t - a)) * Math.exp(-(t - a) / q) * k; return s; }; }],
   raspa: [1.6, (sr) => { const a = faixa(1350, 6, sr), b = faixa(2900, 9, sr), c = faixa(520, 4, sr); let k = 1; return (t, i) => { if (i % 700 === 0) k = 0.4 + Math.random() * 0.8; const x = r() * k; return a(x) * 1.4 + b(x) * 1.1 + c(x) * 1.2; }; }, true],
+  palheta: [0.62, (sr) => { const f = faixa(1150, 1.1, sr), g = lixa(260, sr); return (t) => { const x = r(), u = Math.min(1, t / 0.5); return f(x) * Math.sin(u * Math.PI) ** 1.5 * (0.7 + 0.3 * Math.sin(DP * 71 * t)) * 0.8 + (t > 0.47 ? (Math.sin(DP * 96 * (t - 0.47)) + g(x)) * Math.exp(-(t - 0.47) * 42) * 0.9 : 0); }; }],
   cone: [0.25, () => modos([[190, 0.05, 0.6], [410, 0.035, 0.5], [930, 0.02, 0.3]])],
   placa: [1.1, () => modos([[412, 0.2, 0.5], [873, 0.15, 0.42], [1490, 0.1, 0.3], [2310, 0.07, 0.24], [3390, 0.04, 0.2]].map(([f, q, k]) => [f * (0.96 + Math.random() * 0.08), q, k]))],
   fundo: [0.4, (sr) => { const f = lixa(900, sr); return (t) => Math.sin(DP * (62 * t - 40 * t * t)) * Math.exp(-t * 16) + f(r()) * Math.exp(-t * 60) * 0.7; }],
