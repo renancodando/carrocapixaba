@@ -3,7 +3,11 @@
 O gerar.py enfiava a cota da rua mais perto em cada nó, um por um. Com duas pistas lado a lado em cotas diferentes o nó
 ficava pulando de uma pra outra e a BR virava costela de vaca: 20 cm de onda a cada 10 m, carro raspando o assoalho a 100.
 Aqui é uma conta só por região: mínimos quadrados onde o que se cobra é o asfalto (que o jogo interpola em Catmull-Rom),
-sem quina no comprimento nem barriga na largura, e o terreno em volta acompanha. Rodar dps do pontes.py.
+sem quina no comprimento nem barriga na largura, e o terreno em volta acompanha. Na cabeceira a rua chega com a cota e
+a rampa do tabuleiro. Rodar dps do pontes.py.
+
+python terraplenagem.py [regiões]     tudo, ou só as regiões de 4 km pedidas (89_1892)
+python terraplenagem.py --pontes      só em volta de ponte e viaduto, o resto do estado fica como tá
 """
 import pickle
 import sys
@@ -20,12 +24,12 @@ from scipy.spatial import cKDTree
 
 from base import BLOCO, CACHE, SAIDA
 from gerar import bytes2, delta2
-from marcos import Bloco
+from marcos import Bloco, junta
 
 G, LADO, FOLGA = 8, 4096, 16                 # nó, região (m) e folga (nós)
 N = LADO // G + 2 * FOLGA + 1
 DS = 2.5                                     # amostra no asfalto
-COTA, CURVA, SEGURA, MACIO = .35, .0022, 1.2, .3
+COTA, CURVA, SEGURA, MACIO, ENCOSTA = .35, .0022, 1.2, .3, .08
 g_ = {}
 
 
@@ -92,6 +96,36 @@ def amostras(ar):
     return P
 
 
+def tabuleiros(blocos):
+    """Laje a cada 3 m (E, N, meia largura, cota, metros até a cabeceira) e as cabeceiras: ponta, cota e cota DS metros laje adentro."""
+    lidos, no_chao = [], set()
+    for q in blocos.values():
+        s = q.s
+        if "vc" not in s or not len(s["vc"]):
+            continue
+        ponte = (s["vf"] & 1024) > 0
+        no_chao |= set(s["va"][~ponte].tolist()) | set(s["vb"][~ponte].tolist())
+        if ponte.any():
+            xy, z, k = junta(s["vxy"]).reshape(-1, 2), junta(s["vz"]) / 32, 0
+            for i, (n, f) in enumerate(zip(s["vc"].astype("i4"), np.cumsum(s["vc"].astype("i4")))):
+                if ponte[i]:
+                    p = np.cumsum(xy[f - n:f], 0) / 16 + (q.x0, q.y0)
+                    lidos.append((p, z[k:k + n], s["vm"][i] / 10, int(s["va"][i]), int(s["vb"][i])))
+                    k += n
+    laje, pontas = [], []
+    for p, z, meia, a, b in lidos:
+        d = np.r_[0, np.cumsum(np.hypot(*np.diff(p, axis=0).T))]
+        L = d[-1]
+        s = np.linspace(0, L, max(2, int(L / 3) + 1))
+        firme = np.minimum(s + (0 if a in no_chao else 1e4), L - s + (0 if b in no_chao else 1e4))
+        laje.append(np.c_[np.interp(s, d, p[:, 0]), np.interp(s, d, p[:, 1]), np.full(len(s), meia), np.interp(s, d, z), firme])
+        for no, m in ((a, min(DS, L)), (b, max(L - DS, 0))):
+            if no in no_chao:
+                q = 0 if no == a else -1
+                pontas.append([*p[q], z[q], z[q] + (np.interp(m, d, z) - z[q]) * DS / min(DS, L)])
+    return np.vstack(laje), np.array(pontas)
+
+
 def catmull(f):
     return np.stack([f * (-.5 + f * (1 - .5 * f)), 1 + f * f * (-2.5 + 1.5 * f), f * (.5 + f * (2 - 1.5 * f)), f * f * (-.5 + .5 * f)], 1)
 
@@ -131,16 +165,33 @@ def regiao(m):
     P = S[(S[:, 0] > x0) & (S[:, 0] < x0 + lado) & (S[:, 1] < y1) & (S[:, 1] > y1 - lado)]
     if len(P) < 3 or not np.isfinite(z).any():
         return m, None, None
-    # chão debaixo de viaduto foi rebaixado de propósito, ninguém mexe
+    # chão debaixo de viaduto foi rebaixado de propósito: rua que passa por ali e margem de rio ninguém mexe.
+    # tabuleiro lá no alto não aperta ninguém, e encostado na cabeceira o aterro é justamente o que precisa mudar
     presos = np.zeros((N, N))
-    for e, n, h in g_["vaos"][(np.abs(g_["vaos"][:, 0] - x0 - lado / 2) < lado / 2 + 30) & (np.abs(g_["vaos"][:, 1] - y1 + lado / 2) < lado / 2 + 30)]:
-        c, r, k = (e - x0) / G, (y1 - n) / G, (h + 5) / G
+    V = g_["laje"]
+    V = V[(np.abs(V[:, 0] - x0 - lado / 2) < lado / 2 + 30) & (np.abs(V[:, 1] - y1 + lado / 2) < lado / 2 + 30)]
+
+    def trava(e, n, raio, teto):
+        c, r, k = (e - x0) / G, (y1 - n) / G, raio / G
         i0, i1, j0, j1 = max(int(np.ceil(c - k)), 0), min(int(c + k) + 1, N), max(int(np.ceil(r - k)), 0), min(int(r + k) + 1, N)
         if i0 < i1 and j0 < j1:
             jj, ii = np.mgrid[j0:j1, i0:i1]
-            presos[j0:j1, i0:i1][np.hypot(ii - c, jj - r) < k] = 1
-    A, b = [], []
+            presos[j0:j1, i0:i1][(np.hypot(ii - c, jj - r) < k) & (teto - z[j0:j1, i0:i1] < 6.5)] = 1
+
+    for e, n, h, zt, firme in V:
+        if firme > 22:
+            trava(e, n, h + 5, zt)
     h0 = np.where(np.isfinite(z), z, 0).ravel()
+    if len(V):
+        R, ok = linhas(P, x0, y1, z, presos)
+        d, i = cKDTree(V[:, :2]).query(P[:, :2])
+        for k in np.flatnonzero(ok & (d < V[i, 2] + 3) & (V[i, 3] - R @ h0 > 3)):
+            trava(*P[k, :2], 11, V[i[k], 3])
+    A, b = [], []
+    C = g_["pontas"]
+    dc, ic = cKDTree(C[:, :2]).query(P[:, :2], distance_upper_bound=1.5)
+    # ponta de fio encostada na cabeceira: índice da amostra, do vizinho dela rua adentro e da cabeceira
+    cab = [(k, k + v, ic[k]) for k in np.flatnonzero(np.isfinite(dc)) for v in (1, -1) if 0 <= k + v < len(P) and P[k + v, 6] == P[k, 6] and (P[k, 7] == 0 or v < 0) and not (0 <= k - v < len(P) and P[k - v, 6] == P[k, 6] and np.isfinite(dc[k - v]) and dc[k - v] < dc[k])]
     antes, dps = [], []
     for o in (0, .85, -.85):
         q = P.copy()
@@ -156,6 +207,14 @@ def regiao(m):
             b.append(-(D @ h0) / CURVA)
             antes.append(D @ h0)
             dps.append(D)
+        # só no eixo: duas pistas lado a lado em cotas diferentes brigavam pela beirada e o morro virava onda
+        c = np.array([q for q in cab if o == 0 and ok[q[0]] and ok[q[1]]], int).reshape(-1, 3)
+        if len(c):
+            zc, zd = C[c[:, 2], 2], C[c[:, 2], 3]
+            A.append(R[c[:, 0]] / ENCOSTA)
+            b.append((zc - R[c[:, 0]] @ h0) / ENCOSTA)
+            A.append(R[c[:, 1]] / DS ** 2 / CURVA)
+            b.append((2 * zc - zd - R[c[:, 1]] @ h0) / DS ** 2 / CURVA)
     A, b = vstack(A).tocsr(), np.concatenate(b)
     toca = np.zeros(N * N, bool)
     toca[np.unique(A.indices[np.abs(A.data) > 0])] = True
@@ -195,16 +254,13 @@ def principal():
     g_["alt"] = {k: q.alt for k, q in blocos.items()}
     ar = pickle.load(open(CACHE / "vias.pkl", "rb"))
     g_["S"] = amostras(ar)
-    v = []
-    for a in ar:
-        if a["ponte"]:
-            # as pontas ficam livres: é ali que entra o aterro da cabeceira
-            livre = min(14, a["s"][-1] * .22)
-            s = np.linspace(livre, a["s"][-1] - livre, max(2, int(a["s"][-1] / 4)))
-            v.append(np.c_[np.interp(s, a["s"], a["p"][:, 0]), np.interp(s, a["s"], a["p"][:, 1]), np.full(len(s), a["meia"])])
-    g_["vaos"] = np.vstack(v)
+    g_["laje"], g_["pontas"] = tabuleiros(blocos)
     print(len(blocos), "blocos,", len(g_["S"]), "pontos de asfalto", f"{time.time() - t:.0f}s", flush=True)
     regs = quais or sorted({(k[0] // 4, k[1] // 4) for k in blocos})
+    so_pontes = cKDTree(g_["laje"][:, :2]) if "--pontes" in sys.argv else None
+    if so_pontes:
+        l = g_["laje"]
+        regs = [m for m in regs if ((l[:, 0] > m[0] * LADO - 260) & (l[:, 0] < (m[0] + 1) * LADO + 260) & (l[:, 1] > m[1] * LADO - 260) & (l[:, 1] < (m[1] + 1) * LADO + 260)).any()]
     muda, tudo = {}, []
     with Pool(4) as p:
         for m, d, r in p.imap_unordered(regiao, regs):
@@ -229,7 +285,11 @@ def principal():
                 if (mx, my) in muda:
                     soma[corte] += w * muda[(mx, my)][r0:r1, c0:c1]
         d = soma / np.maximum(tot, 1e-9)
-        if np.abs(d).max() < .01:
+        if so_pontes:
+            j, i = np.mgrid[0:129, 0:129]
+            longe, _ = so_pontes.query(np.c_[q.x0 + i.ravel() * G, q.y0 + BLOCO - j.ravel() * G], distance_upper_bound=240)
+            d *= np.clip((240 - np.minimum(longe, 240)) / 80, 0, 1).reshape(129, 129)
+        if np.abs(d).max() < .02:
             continue
         q.s["alt"] = bytes2(delta2(np.round((q.alt + d) * 32)).ravel())
         q.salva()

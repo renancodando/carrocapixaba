@@ -29,7 +29,7 @@ function direcao(v, s, r) {
 
 // Terceira Ponte: meio do vão central (z do mundo) e metade dele. são 260 m livres, é por ali que o navio entra
 const MEIO = -2340, VAO = 130;
-const suave = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x)), limitar = (x, a, b) => Math.min(Math.max(x, a), b);
+const suave = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x)), limitar = (x, a, b) => Math.min(Math.max(x, a), b), saturar = (x) => limitar(x, 0, 1);
 
 /** Quanto o miolo da pista tem que subir ou descer pra rua não virar valeta (nem lombo) entre um nó e outro do relevo. */
 function concerta(H, x, z, lx, lz) {
@@ -38,28 +38,36 @@ function concerta(H, x, z, lx, lz) {
 }
 
 /**
- * O relevo é de 8 em 8 m, a cabeceira da ponte não. Perto dela quem manda na altura da rua é o tabuleiro,
- * senão sobra um degrau de palmo e meio que arranca a suspensão. Pontilhão curto tem as duas cabeceiras
- * uma em cima da outra: cada uma manda na própria linha e o resto é média pela distância.
+ * O relevo é de 8 em 8 m, a cabeceira da ponte não. Então quem manda nos últimos 20 m é uma rampa: sai do tabuleiro
+ * com a cota e a inclinação dele e pousa no terreno com a inclinação do terreno. Já tentei puxar o chão pra cota da
+ * cabeceira (dava um degrau de 12% lá na frente) e só somar a diferença (dava lombada). Curva de verdade resolveu os dois.
  */
 export function comCabeceiras(H, vs) {
-  const cab = [];
-  for (const v of vs) if (v.ponte) for (const [k, q] of [[0, 1], [v.c.length - 1, v.c.length - 2]]) {
-    const x = v.p[k * 2], z = v.p[k * 2 + 1], d = Math.abs(v.z[k] - H.em(x, z)), tx = v.p[q * 2] - x, tz = v.p[q * 2 + 1] - z, l = Math.hypot(tx, tz) || 1;
-    if (d < 2.4) cab.push([x, z, v.z[k], v.meia, tx / l, tz / l]);
+  const cab = [], rua = new Set();
+  for (const v of vs) if (!v.ponte) rua.add(v.a).add(v.b);
+  for (const v of vs) if (v.ponte) for (const [k, q, no] of [[0, 1, v.a], [v.c.length - 1, v.c.length - 2, v.b]]) {
+    const x = v.p[k * 2], z = v.p[k * 2 + 1], tx = v.p[q * 2] - x, tz = v.p[q * 2 + 1] - z, l = Math.hypot(tx, tz) || 1, c = { x, z, tx: tx / l, tz: tz / l, y: v.z[k], sobe: (v.z[k] - v.z[q]) / l, meia: v.meia };
+    if (!rua.has(no) && Math.abs(c.y - H.em(x, z)) > 2.4) continue;
+    const la = (r) => H.em(x - c.tx * r, z - c.tz * r);
+    c.R = Math.abs(la(20) - c.y) > 2 ? 36 : 20;
+    c.y1 = la(c.R); c.sobe1 = la(c.R + 1) - la(c.R - 1);
+    if (Math.abs(c.y1 - c.y) < c.R * 0.3) cab.push(c);
   }
   if (!cab.length) return H;
-  const perto = (x, z) => cab.some((c) => Math.abs(x - c[0]) < c[3] + 22 && Math.abs(z - c[1]) < c[3] + 22), em = (x, z) => {
-    const y = H.em(x, z);
-    let soma = 0, peso = 0, manda = 0;
+  const em = (x, z) => {
+    let soma = 0, peso = 0, y = 0;
     for (const c of cab) {
-      const a = x - c[0], b = z - c[1], d = Math.hypot(Math.max(Math.abs(a * c[5] - b * c[4]) - c[3], 0), a * c[4] + b * c[5]);
-      if (d >= 20) continue;
-      const f = 1 - suave(d / 20), w = f / (d * d + 0.05);
-      soma += c[2] * w; peso += w; if (f > manda) manda = f;
+      const dx = x - c.x, dz = z - c.z, a = -(dx * c.tx + dz * c.tz);
+      if (a >= c.R || a < -6) continue;
+      const w = (1 - suave((Math.abs(dx * c.tz - dz * c.tx) - c.meia - 1.2) / 5)) ** 3 * (1 - suave(a < 0 ? (-a - 1.2) / 4.8 : (a / c.R - 0.5) * 2));
+      if (w <= 0) continue;
+      if (!peso) y = H.em(x, z);
+      const t = Math.max(a, 0) / c.R, t2 = t * t, t3 = t2 * t, r = a < 0 ? c.y + c.sobe * a : (2 * t3 - 3 * t2 + 1) * c.y + (t3 - 2 * t2 + t) * c.R * c.sobe + (3 * t2 - 2 * t3) * c.y1 + (t3 - t2) * c.R * c.sobe1 / 2;
+      soma += (r - y) * w; peso += w;
     }
-    return peso ? y + (soma / peso - y) * manda : y;
+    return peso ? y + soma / Math.max(peso, 1) : H.em(x, z);
   };
+  const perto = (x, z) => cab.some((c) => Math.abs(x - c.x) < c.meia + c.R + 4 && Math.abs(z - c.z) < c.meia + c.R + 4);
   return { em, no: (i, j) => H.no(i, j), normal(x, z, e = 2) { if (!perto(x, z)) return H.normal(x, z, e); const dx = (em(x + e, z) - em(x - e, z)) / (2 * e), dz = (em(x, z + e) - em(x, z - e)) / (2 * e), l = Math.hypot(dx, 1, dz); return [-dx / l, 1 / l, -dz / l]; } };
 }
 
@@ -153,13 +161,15 @@ export function malhaVias(vs, det, cz, gs, H, chaoBaixo, todas = vs, oz = 0) {
       // entra um tiquinho por baixo do cruzamento pra não aparecer fresta de arredondamento
       if (!v.ponte) quebraNaLadeira(v, s);
       // emenda sem cruzamento (cabeceira de ponte, curva partida) entra mais: em ângulo sobrava uma cunha aberta do lado de fora
-      if (a === v.t0) s[0] -= a > 0 ? 0.28 : 0.9;
-      if (b === v.t1) s[s.length - 1] += b < v.L ? 0.28 : 0.9;
+      // e só a pontinha afunda: antes o último gomo inteiro descia junto, e toda esquina dava um toc na suspensão
+      const pontaA = a === v.t0, pontaB = b === v.t1;
+      if (pontaA) s.unshift(a - (a > 0 ? 0.28 : 0.9));
+      if (pontaB) s.push(b + (b < v.L ? 0.28 : 0.9));
       let ant = null;
       anda(() => {
         s.forEach((q, k) => {
-          if ((k === 0 && a === v.t0) || (k === s.length - 1 && b === v.t1)) { emVia(v, Math.min(Math.max(q, 0), v.L), r); const passa = q < 0 ? q : Math.max(q - v.L, 0); r.x += r.tx * passa; r.z += r.tz * passa; } else direcao(v, q, r);
-          const px = -r.tz, pz = r.tx, fim = v.ponte ? 1 : Math.min(v.cruzA ? suave((q - v.t0) / 9) : 1, v.cruzB ? suave((v.t1 - q) / 9) : 1);
+          if ((k === 0 && pontaA) || (k === s.length - 1 && pontaB)) { emVia(v, Math.min(Math.max(q, 0), v.L), r); const passa = q < 0 ? q : Math.max(q - v.L, 0); r.x += r.tx * passa; r.z += r.tz * passa; } else direcao(v, q, r);
+          const px = -r.tz, pz = r.tx, fim = Math.min(v.cruzA ? saturar((q - v.t0) / 16) : 1, v.cruzB ? saturar((v.t1 - q) / 16) : 1);
           const meio = v.ponte ? 0 : concerta(H, r.x, r.z, px * v.meia, pz * v.meia) * fim;
           const beira = v.ponte ? 0 : (temGuia(r.x - px * v.meia, r.z - pz * v.meia) ? 0 : 8) | (temGuia(r.x + px * v.meia, r.z + pz * v.meia) ? 0 : 16);
           const agora = [], lom = e?.tipo === T.lomba ? perfilLomba(q - e.s, e.meio, e.alt) : 0, enterra = q < v.t0 || q > v.t1 ? 0.025 : 0;
@@ -193,7 +203,7 @@ export function malhaVias(vs, det, cz, gs, H, chaoBaixo, todas = vs, oz = 0) {
     anda(() => {
       for (let k = 0; k <= n; k++) {
         direcao(v, a + ((b - a) * k) / n, r);
-        const agora = [-2, -1, 0, 1, 2].map((u) => { const aba = Math.abs(u) > 1, q = Math.sign(u) * (v.meia + (aba ? 1.35 : 0)), x = r.x - r.tz * q, z = r.z + r.tx * q, no = H.normal(x, z); return vert(x, H.em(x, z) - (aba ? 0.06 : 0.03), z, z, 0, 8, 0, 0, T.cruz, v.piso, 0, 4, no[0], no[1], no[2]); });
+        const agora = [-2, -1, 0, 1, 2].map((u) => { const aba = Math.abs(u) > 1, q = Math.sign(u) * (v.meia + (aba ? 1.35 : 0)), x = r.x - r.tz * q, z = r.z + r.tx * q, no = H.normal(x, z); return vert(x, H.em(x, z) - (aba ? 0.06 : 0.004), z, z, 0, 8, 0, 0, T.cruz, v.piso, 0, 4, no[0], no[1], no[2]); });
         if (ant) for (let i = 0; i < 4; i++) m.quad(ant[i], ant[i + 1], agora[i + 1], agora[i]);
         ant = agora;
       }
@@ -316,7 +326,7 @@ export function malhaVias(vs, det, cz, gs, H, chaoBaixo, todas = vs, oz = 0) {
   for (let k = 0; k < cz.tipo.length; k++) {
     const p = limparAnel(cz.p.subarray(cz.ini[k] * 2, cz.ini[k + 1] * 2)), t = cz.tipo[k];
     if (p.length < 6) continue;
-    const s = colada(p), sobe = t === 101 ? GUIA - 0.035 : t === 102 ? GUIA - 0.004 : 0.012, tipo = t === 101 ? T.canteiro : t === 102 ? T.ilha : T.cruz;
+    const s = colada(p), sobe = t === 101 ? GUIA - 0.035 : t === 102 ? GUIA - 0.004 : 0.005, tipo = t === 101 ? T.canteiro : t === 102 ? T.ilha : T.cruz;
     const base = [], classe = t > 100 ? 4 : classeEm(p);
     for (let i = 0; i < s.p.length; i += 2) {
       const x = s.p[i], z = s.p[i + 1], n = H.normal(x, z);
