@@ -64,15 +64,25 @@ export class Atlas {
     }
   }
 
+  /** Tem água no caminho? Capuaba fica a 600 m da Beira-Mar de Vitória, só que do outro lado da baía. */
+  molha(x0, z0, x1, z1) {
+    this.ponta ??= document.createElement('canvas').getContext('2d');
+    for (let i = 1; i < 6; i++) if (!this.ponta.isPointInPath(this.terra, x0 + ((x1 - x0) * i) / 6, z0 + ((z1 - z0) * i) / 6)) return true;
+    return false;
+  }
+
   /** Bairro e cidade de um ponto. */
   onde(x, z) {
-    let b = null, db = 1800, c = null, dc = 9000;
-    for (const l of this.lugares) {
-      const d = Math.hypot(l.x - x, l.z - z);
-      if (l.tipo >= 2 && d < db) { db = d; b = l; }
-      if (d < dc) { dc = d; c = l; }
+    let c = null, dc = 9000;
+    const l = [];
+    for (const q of this.lugares) {
+      const d = Math.hypot(q.x - x, q.z - z);
+      if (q.tipo >= 2 && d < 1800) l.push([d, q]);
+      if (d < dc) { dc = d; c = q; }
     }
-    return { bairro: b?.nome ?? null, cidade: c?.cidade ?? 'Espírito Santo', perto: c?.nome ?? null };
+    l.sort((a, b) => a[0] - b[0]);
+    const b = (l.slice(0, 5).find(([, q]) => !this.molha(x, z, q.x, q.z)) ?? l[0])?.[1];
+    return { bairro: b?.nome ?? null, cidade: (b ?? c)?.cidade ?? 'Espírito Santo', perto: c?.nome ?? null };
   }
 
   /** Caminho grosso pelas vias principais. Devolve [[x, z]...] ou null. */
