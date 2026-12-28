@@ -99,11 +99,13 @@ function escavar(z, H, em) {
 }
 
 /** Altura do dossel por nó. De longe o chão da mata sobe até aqui e a árvore só fura por cima; perto de rua e de casa fica no chão. */
-function dossel(em, perto, ocup) {
+function dossel(em, H, perto, ocup) {
   const m = new Float32Array(NOS), casa = (x, z) => x >= 0 && z >= 0 && x < 1024 && z < 1024 && ocup[(z >> 1) * 512 + (x >> 1)];
   // proporção de mata nos 48 m em volta. antes era tudo ou nada: uma pedrinha no morro e o dossel virava barraca de camping
-  const classe = classeEm(em), L = 135, som = new Float32Array(L * L), pesa = (t) => (t === 4 ? 1 : t === 3 || t === 9 ? 0.62 : 0);
-  for (let j = 1; j < L; j++) for (let i = 1, l = 0; i < L; i++) { l += pesa(classe(i - 4, j - 4)); som[j * L + i] = som[(j - 1) * L + i] + l; }
+  const classe = classeEm(em), L = 135, som = new Float32Array(L * L);
+  // brejo na cota da maré é mangue fechado; mais alto é taboa, sem copa nenhuma. e canal tb vem como brejo, então abaixo d'água não conta
+  const pesa = (i, j) => { const t = classe(i, j); return t === 4 ? 1 : t === 3 ? 0.62 : t === 9 && H.no(i, j) > 0.3 && H.no(i, j) < 1.4 ? 0.9 : 0; };
+  for (let j = 1; j < L; j++) for (let i = 1, l = 0; i < L; i++) { l += pesa(i - 4, j - 4); som[j * L + i] = som[(j - 1) * L + i] + l; }
   for (let j = 0; j < 129; j++) for (let i = 0; i < 129; i++) {
     const k = j * 129 + i;
     if (perto[k]) continue;
@@ -112,7 +114,7 @@ function dossel(em, perto, ocup) {
     const x = i * 8, z = j * 8;
     if (casa(x, z) || casa(x - 7, z) || casa(x + 7, z) || casa(x, z - 7) || casa(x, z + 7)) continue;
     const s = Math.min((f - 0.4) / 0.55, 1);
-    m[k] = 6.5 * s * s * (3 - 2 * s);
+    m[k] = 6.5 * s * s * (3 - 2 * s) * Math.min(1, Math.max(0, H.no(i, j) * 2 - 0.4));
   }
   return m;
 }
@@ -161,7 +163,7 @@ export async function montar(bx, by, pegar, pintar) {
   todas.forEach(jeitoDaRua);
   const via = malhaVias(vs, verDet(b), lazer(b, 'cruz', (q) => cruzamentos(q.s)), gs, R, baixo, todas, 7750000 - (b.by + 1) * 1024), extra = sobra.length ? malhaVias(sobra, detS, NADA, NADA, R, baixo, todas) : null;
   const rua = mascaraRua(todas), casa = malhaPredios(b, pr, gs, R, rua, todas, baixo);
-  const copa = dossel(em, perto, casa.ocup), err = erros(z, peso, copa), fundo = -2.8;
+  const copa = dossel(em, H, perto, casa.ocup), err = erros(z, peso, copa), fundo = -2.8;
   const terreno = { v: verticesTerreno(z, H), copa: verticesCopa(copa), i: [indices(z, err, LIMITE, fundo), indices(z, err, 0.9, fundo), indices(z, err, 3.2, fundo)] };
 
   const FOLGA = 16, L = 256 + FOLGA * 2, topo = new Float32Array(L * L);
