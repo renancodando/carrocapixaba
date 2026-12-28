@@ -29,7 +29,7 @@ from marcos import Bloco, junta
 G, LADO, FOLGA = 8, 4096, 16                 # nó, região (m) e folga (nós)
 N = LADO // G + 2 * FOLGA + 1
 DS = 2.5                                     # amostra no asfalto
-COTA, CURVA, SEGURA, MACIO, ENCOSTA = .35, .0022, 1.2, .3, .08
+COTA, CURVA, SEGURA, MACIO, ENCOSTA, TOMBO = .35, .0022, 1.2, .3, .08, .012
 g_ = {}
 
 
@@ -192,11 +192,13 @@ def regiao(m):
     dc, ic = cKDTree(C[:, :2]).query(P[:, :2], distance_upper_bound=1.5)
     # ponta de fio encostada na cabeceira: índice da amostra, do vizinho dela rua adentro e da cabeceira
     cab = [(k, k + v, ic[k]) for k in np.flatnonzero(np.isfinite(dc)) for v in (1, -1) if 0 <= k + v < len(P) and P[k + v, 6] == P[k, 6] and (P[k, 7] == 0 or v < 0) and not (0 <= k - v < len(P) and P[k - v, 6] == P[k, 6] and np.isfinite(dc[k - v]) and dc[k - v] < dc[k])]
-    antes, dps = [], []
+    antes, dps, lados = [], [], []
     for o in (0, .85, -.85):
         q = P.copy()
         q[:, :2] += q[:, 2:4] * (o * q[:, 4:5])
         R, ok = linhas(q, x0, y1, z, presos)
+        if o:
+            lados.append((R, ok))
         w = ok * ((1 if o == 0 else 1.1) / COTA)      # beirada cobra mais: rua de lado de morro é cortada no plano
         A.append(diags(w) @ R)
         b.append(w * np.clip(P[:, 5] - R @ h0, -P[:, 8], P[:, 8]))
@@ -215,6 +217,11 @@ def regiao(m):
             b.append((zc - R[c[:, 0]] @ h0) / ENCOSTA)
             A.append(R[c[:, 1]] / DS ** 2 / CURVA)
             b.append((2 * zc - zd - R[c[:, 1]] @ h0) / DS ** 2 / CURVA)
+    # caimento lateral: rampa de ponte na beira do aterro chegava a 50% de tombo, carro descia de duas rodas
+    (Re, oe), (Rd, od) = lados
+    w = (oe & od) / (1.7 * P[:, 4]) * np.where(P[:, 8] > 1, 1 / TOMBO, .25 / TOMBO)
+    A.append(diags(w) @ (Re - Rd))
+    b.append(-(w * ((Re - Rd) @ h0)))
     A, b = vstack(A).tocsr(), np.concatenate(b)
     toca = np.zeros(N * N, bool)
     toca[np.unique(A.indices[np.abs(A.data) > 0])] = True

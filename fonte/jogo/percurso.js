@@ -86,7 +86,8 @@ export class Percurso {
   perfil(f, { molhado = 0, ritmo = 1 } = {}) {
     const n = this.n, v = new Float32Array(n), mu0 = f.pneu.mu * misturar(1, 0.72, molhado) * ritmo, asa = (f.aero.asa[0] + f.aero.asa[1]) * 0.6 / f.massa, pot = f.cv * 735 * 0.8, topo = Math.min(105, Math.cbrt((f.cv * 735 * 0.82) / (0.6 * f.aero.cxa)) * 0.98);
     const mu = (i) => mu0 * (GRUDE[this.piso[i]] ?? 1) * (this.piso[i] > 3 ? f.pneu.terra ?? 1 : 1);
-    for (let i = 0; i < n; i++) { const k = Math.abs(this.k[i]), m = mu(i) * 0.9, d = k - m * Math.max(asa, 0); v[i] = (d <= 1e-5 ? topo : Math.min(topo, Math.sqrt((m * G) / d))) * misturar(0.7, 1, saturar((this.meia[i] - 1.7) / 1.3)); } // rua apertada ninguém encara no talo
+    // rua apertada ninguém encara no talo, e esquina de quarteirão não tem raio pra acertar a linha perfeita: sobra um muro na saída
+    for (let i = 0; i < n; i++) { const k = Math.abs(this.k[i]), m = mu(i) * 0.9, d = k - m * Math.max(asa, 0); v[i] = (d <= 1e-5 ? topo : Math.min(topo, Math.sqrt((m * G) / d))) * misturar(0.7, 1, saturar((this.meia[i] - 1.7) / 1.3)) * misturar(0.8, 1, saturar((1 / Math.max(k, 1e-3) - 5) / 19)); }
     if (!this.fechado) v[n - 1] = 2;
     const volta = this.fechado ? 2 : 1;
     for (let q = n * volta - 1; q >= 0; q--) { const i = q % n, j = this.v(i + 1); if (j === i) continue; const d = Math.hypot(this.x[j] - this.x[i], this.z[j] - this.z[i]); v[i] = Math.min(v[i], Math.sqrt(v[j] ** 2 + 2 * mu(i) * G * 0.72 * d)); }
