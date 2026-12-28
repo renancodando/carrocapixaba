@@ -25,18 +25,19 @@ function pintar({ col, lin, z, c }, passo, li, co) {
   return { n, k };
 }
 
-const vazio = new Uint16Array(0);
-/** Malha adaptativa de 128×128 casas, fatiada em 4×4 e com dois níveis de capricho. Beira d'água pesa mais: costa torta aparece, morro torto não. */
+const vazio = new Uint16Array(0), UM = new Float32Array(NOS).fill(1);
+/** Malha adaptativa de 128×128 casas, fatiada em 4×4 e com dois níveis de capricho. */
 function malha(grade, z, c, limites) {
-  const h = new Float32Array(NOS), peso = new Float32Array(NOS), v = new Int16Array(NOS + 4 * N);
+  const h = new Float32Array(NOS), fundo = new Float32Array(NOS), v = new Int16Array(NOS + 4 * N);
   let min = 1e9, max = -1e9;
-  for (let k = 0; k < NOS; k++) { h[k] = c(k) || z(k) > 3 ? z(k) : AGUA; min = Math.min(min, h[k]); max = Math.max(max, h[k]); }
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const k = j * N + i, seco = h[k] > 0; peso[k] = (i && h[k - 1] > 0 !== seco) || (i < F && h[k + 1] > 0 !== seco) || (j && h[k - N] > 0 !== seco) || (j < F && h[k + N] > 0 !== seco) ? 2.5 : 1; v[k] = Math.round(h[k] * 4); }
+  // pra conta do erro a água tem 60 m. com a fundura certa, Vila Velha (4 m de altura) cabia no erro do triângulo e a cidade afundava inteira
+  for (let k = 0; k < NOS; k++) { h[k] = c(k) || z(k) > 3 ? z(k) : AGUA; fundo[k] = h[k] > 0 ? h[k] : -60; v[k] = Math.round(h[k] * 4); min = Math.min(min, h[k]); max = Math.max(max, h[k]); }
   for (let l = 0; l < 4; l++) for (let i = 0; i < N; i++) v[NOS + l * N + i] = v[(l < 2 ? (l ? F : 0) : i) * N + (l < 2 ? i : l === 2 ? 0 : F)] - 240;
-  const e = erros(h, peso);
+  const e = erros(fundo, UM);
   // obriga o triângulo a caber na fatia, senão não dá pra pular fatia sem abrir buraco
   for (let j = 0; j < N; j += 32) for (let i = 0; i < N; i += 32) e[j * N + i] = 1e9;
-  const xz = (k, p) => { if (k < NOS) { p[0] = (k % N) * 24; p[1] = Math.floor(k / N) * 24; } else { const l = Math.floor((k - NOS) / N), q = ((k - NOS) % N) * 24; p[0] = l < 2 ? q : l === 2 ? 0 : F * 24; p[1] = l < 2 ? (l ? F * 24 : 0) : q; } };
+  // em unidade de bloco (0 a 1024), que é o que o porQuadra espera
+  const xz = (k, p) => { if (k < NOS) { p[0] = (k % N) * 8; p[1] = Math.floor(k / N) * 8; } else { const l = Math.floor((k - NOS) / N), q = ((k - NOS) % N) * 8; p[0] = l < 2 ? q : l === 2 ? 0 : F * 8; p[1] = l < 2 ? (l ? F * 8 : 0) : q; } };
   const [a, b] = limites.map((L) => { const i = indices(h, e, L, AGUA + 1); return i.length ? porQuadra(i, xz, () => 0, 1) : { i: vazio, faixas: new Uint32Array(17) }; });
   if (!a.i.length) return null;
   const idx = new Uint16Array(a.i.length + b.i.length);
@@ -196,8 +197,6 @@ export default class Distante {
       desenhar(this.caixa, 0, this.caixa.n, this.qtd);
       gl.enable(gl.CULL_FACE);
     }
-    gl.enable(gl.POLYGON_OFFSET_FILL);
-    gl.polygonOffset(6, 260);
     gl.disable(gl.CULL_FACE);
     const p = this.p.relevo.usar().tex('tRelevoN', this.anel.n).tex('tRelevoC', this.anel.c).vs('uCheio', this.cheio, 1).f('uPasso', F), prontas = new Set();
     p.v4('uMapa', mod(x + ORIGEM[0], REGIAO * 4) + F / 2, mod(z - ORIGEM[1], REGIAO * 4) + F / 2, 1 / (REGIAO * 4), 1 / (REGIAO * 4));
@@ -210,7 +209,6 @@ export default class Distante {
     p.tex('tRelevoN', this.tEstado.n).tex('tRelevoC', this.tEstado.c).f('uPasso', ESTADO.passo).v4('uMapa', x - ESTADO.x + 256, z - ESTADO.z + 256, 1 / (512 * col), 1 / (512 * lin));
     for (const g of this.janelas.values()) if (g.m) { p.v3('uBloco', g.x - x, -y, g.z - z); this.fatias(cam, g, F * ESTADO.passo, 26000, (a, b) => prontas.has(`${a}_${b}`)); }
     gl.enable(gl.CULL_FACE);
-    gl.disable(gl.POLYGON_OFFSET_FILL);
   }
 
   transparente(cam) {

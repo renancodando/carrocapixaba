@@ -264,9 +264,9 @@ export class Mundo {
     const t = this.p.terreno.usar();
     gl.enable(gl.POLYGON_OFFSET_FILL);
     for (const { b, d } of this.vis) {
-      const l = d < 220 ? 0 : d < 1300 ? 1 : 2, [o, n] = b.nivelT[l];
-      // de longe o relevo simplificado sobe em cima da rua. empurra ele pra trás e pronto
-      gl.polygonOffset(l ? 3 * l : 0, l ? 60 * l : 0);
+      const l = d < 220 ? 0 : d < 1300 ? 1 : 2, [o, n] = b.nivelT[l], e = d < 1700 * k ? l : 0;
+      // de longe o relevo simplificado sobe em cima da rua: empurra ele pra trás. só até onde tem rua, senão terra plana ia parar atrás do mar
+      gl.polygonOffset(3 * e, 60 * e);
       t.v3('uBloco', b.ox - p[0], -p[1], b.oz - p[2]);
       desenhar(b.terreno, o, n);
     }
