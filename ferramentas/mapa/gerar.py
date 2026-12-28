@@ -529,12 +529,48 @@ def mangue(piso, wc, foto, mata, bx, by):
     return novo, np.maximum(mata, np.round(copa * 15).astype("u1"))
 
 
-def so_mangue(b):
+def rebaixa(sec):
+    """Casa no meio da mata vinha com a altura da copa: na crista do Convento tinha uma caixa preta de 19 m."""
+    if not len(sec.get("pn", ())):
+        return 0
+    b, n = sec["pxy"], sec["pn"].astype("i4")
+    d = (b[:len(b) // 2].astype("i4") | b[len(b) // 2:].astype("i4") << 8).astype("i2").astype("i4").reshape(-1, 2)
+    mato, tipo, alt, ini, tot = np.isin(sec["piso"].reshape(128, 128), (3, 4)), sec["pt"].copy(), sec["ph"].copy(), 0, 0
+    for i, k in enumerate(n):
+        c = np.cumsum(d[ini:ini + k], axis=0) / 8
+        ini += k
+        if alt[i] < 14 or tipo[i] & 16 or tipo[i] & 7 == 4:
+            continue
+        x, y = c.T
+        if abs(np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1))) / 2 > 260:
+            continue
+        q, l = int(x.mean()) >> 3, int(BLOCO - y.mean()) >> 3
+        if mato[max(l - 3, 0):l + 4, max(q - 3, 0):q + 4].mean() > .7:
+            tipo[i], alt[i], tot = tipo[i] & 8, 7 + i % 6, tot + 1
+    if tot:
+        sec["pt"], sec["ph"] = tipo, alt
+    return tot
+
+
+def so_mato(b):
     arq = SAIDA / "b" / f"{b[0]}_{b[1]}.bin"
+    cab, sec = abre(arq)
+    m = rebaixa(sec)
+    if m:
+        grava(arq, cab, sec)
+    return m
+
+
+def abre(arq):
     d = gzip.decompress(arq.read_bytes())
     n = int.from_bytes(d[:4], "little")
     cab = json.loads(d[4:4 + n])
-    sec = {k: np.frombuffer(d, t if t.endswith("1") else "<" + t, q, 4 + n + o) for k, (t, o, q) in cab.pop("s").items()}
+    return cab, {k: np.frombuffer(d, t if t.endswith("1") else "<" + t, q, 4 + n + o) for k, (t, o, q) in cab.pop("s").items()}
+
+
+def so_mangue(b):
+    arq = SAIDA / "b" / f"{b[0]}_{b[1]}.bin"
+    cab, sec = abre(arq)
     antes = sec["piso"].reshape(128, 128)
     novo, mata = mangue(antes, solo(*b), np.asarray(Image.open(io.BytesIO(sec["cor"].tobytes())).convert("RGB")), sec["mata"], *b)
     m = int((novo != antes).sum())
@@ -548,10 +584,7 @@ def remenda(b):
     """Refaz largura, preferência, cruzamento, calçada, canteiro e gramado de um bloco pronto. O resto do .bin não é tocado."""
     carrega()
     arq = SAIDA / "b" / f"{b[0]}_{b[1]}.bin"
-    d = gzip.decompress(arq.read_bytes())
-    n = int.from_bytes(d[:4], "little")
-    cab = json.loads(d[4:4 + n])
-    sec = {k: np.frombuffer(d, t if t.endswith("1") else "<" + t, q, 4 + n + o) for k, (t, o, q) in cab.pop("s").items()}
+    cab, sec = abre(arq)
     if not len(sec.get("vc", ())) and not len(sec.get("jt", ())):
         return 0
     donos, vaos, areas, guias, _ = malha(*b)
@@ -754,6 +787,7 @@ def bloco(b, foto):
         "ot": np.array([o[0] for o in O], "u1"), "oxy": np.array([o[1:] for o in O], "i2").ravel(),
         "cor": np.frombuffer(buf.getvalue(), "u1"),
     }
+    rebaixa(sec)
     tam_ = grava(SAIDA / "b" / f"{bx}_{by}.bin", {"v": 1, "x": bx, "y": by, "nomes": nomes}, sec)
     return tam_, len(P["n"]), len(donos), len(od)
 
@@ -773,12 +807,13 @@ def macro(m):
 
 if __name__ == "__main__":
     t = time.time()
-    if "--mangue" in sys.argv:
-        quais = sorted(tuple(map(int, a.stem.split("_"))) for a in (SAIDA / "b").glob("*.bin"))
-        with Pool(4) as p:
-            tams = p.map(so_mangue, quais, 8)
-        print("mangue em", sum(k > 0 for k in tams), "blocos,", sum(tams), "células", f"{time.time() - t:.0f}s")
-        sys.exit()
+    for modo, fn in (("--mangue", so_mangue), ("--mato", so_mato)):
+        if modo in sys.argv:
+            quais = sorted(tuple(map(int, a.stem.split("_"))) for a in (SAIDA / "b").glob("*.bin"))
+            with Pool(4) as p:
+                tams = p.map(fn, quais, 8)
+            print(modo[2:], "em", sum(k > 0 for k in tams), "blocos,", sum(tams), "trocas", f"{time.time() - t:.0f}s")
+            sys.exit()
     if "--ruas" in sys.argv:
         quais = [tuple(map(int, a.split("_"))) for a in sys.argv[2:]] or sorted(tuple(map(int, a.stem.split("_"))) for a in (SAIDA / "b").glob("*.bin"))
         carrega()

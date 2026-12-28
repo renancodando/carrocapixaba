@@ -92,8 +92,8 @@ void main() {
   vec3 q = celula();
   vec4 t = texture(tCartaz, q, -.6), nt = texture(tCartazN, q, -.6);
   float g = grao(gl_FragCoord.xy + 5.588 * mod(uQuadroN, 8.)), d = length(vPe.xz);
-  // fiapo de 1 mm some na média da textura, e a casuarina a 100 m virava fantasma azulado com o céu passando por dentro
-  if (t.a * (vCopa.z < .6 ? 1.75 : 1.) < mix(.4, .12 + .7 * g, .7)) discard;
+  // casuarina é fiapo: vale a cobertura média, sorteada por pixel. com corte seco ela fechava inteira e parecia vela derretida
+  if (vCopa.z < .6 ? t.a < .1 + .84 * g : t.a < mix(.4, .12 + .7 * g, .7)) discard;
   // msm sorteio da malha de perto, só que ao contrário: onde uma some a outra entra. solto, a árvore ficava fantasma no meio da troca
   if (1. - smoothstep(uLimite.x - uLimite.y, uLimite.x, d) >= grao(gl_FragCoord.xy + 5.588 * mod(uQuadroN, 8.) + 3.)) discard;
   int e = int(vQ.x + .5);

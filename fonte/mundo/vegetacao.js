@@ -7,7 +7,7 @@ import { deCopa, deCopaSolta, deMastro, deGuardaChuva, palmeira, pintarFolha, pi
 const ESP = 10, FLUTUA = 6;
 
 // quanto o cartaz de cada espécie precisa clarear pra bater com a malha na distância da troca. medido em foto, sol a favor e contra
-const ACERTO = [1.13, 1.12, 0.92, 0.95, 0.95, 1, 1.12, 1.2, 0.9, 0.97];
+const ACERTO = [1.42, 1.62, 0.83, 0.94, 0.95, 1, 0.98, 0.95, 0.9, 0.97];
 
 export default class Vegetacao {
   constructor(mundo, nivel) {
