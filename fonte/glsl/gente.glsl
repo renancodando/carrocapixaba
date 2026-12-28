@@ -100,7 +100,13 @@ void main() {
     m.cor = e < .5 ? JEANS[int(e * 7.99)] : pano(8.) * .8;
     if (e > .78) m.cor = mix(m.cor, pano(9.), smoothstep(.52, .57, ruidoV(r.xy * 23. + r.z * 17.)));
     if (abs(r.y - .985) < .012) m.cor *= .6;
-  } else if (t == 3) { m.cor = cabelo * (.75 + .5 * ruidoV(vec2(r.x * 260. + r.z * 120., r.y * 34.))); m.rug = .46; m.f0 = .05; }
+  } else if (t == 3) {
+    // fio por fio não dá, mecha por mecha dá. liso e polido era touca de natação
+    float perto = smoothstep(14., 3., length(vP)), mecha = ruidoV(vec2(atan(r.x, r.z - .01) * 34., r.y * 21.)), fio = ruidoV(vec2(r.x * 420. + r.z * 260., r.y * 38. + r.z * 60.));
+    m.cor = cabelo * mix(1., (.45 + .75 * mecha) * (.6 + .8 * fio), .35 + .65 * perto);
+    m.n = normalize(n + (vec3(mecha, fio, mecha * fio * 2.) - .5) * vec3(1.1, .5, 1.1) * perto);
+    m.rug = .74; m.f0 = .03; m.oc *= .7 + .3 * mecha;
+  }
   else if (t == 4) { m.cor = sorte(10.) < .5 ? vec3(.55) : pano(10.) * .7; m.rug = .6; m.f0 = .04; }
   else if (t == 5) m.cor = pano(11.);
   else if (t == 6) m.cor = mix(pano(12.), pano(13.), step(.5, fract(r.z * (3. + 3. * floor(sorte(14.) * 3.)) + .25)));

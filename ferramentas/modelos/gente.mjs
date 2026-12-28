@@ -118,7 +118,8 @@ function pesos(c, g, x, y, z) {
     if (n === 'membro' || braco > 0.02) return [1, 1, suave(-0.05, 0.07, eixo(c.om)) * braco, suave(-0.04, 0.04, eixo(c.cot)) * braco, 0];
   }
   if (n === 'saia') { const q = suave(1.0, 0.82, y), k = suave(-0.13, 0.13, x); return [0, q * k, q * (1 - k), 0, 0]; }
-  if (n === 'perna') {
+  // a barra da camisa vai com a coxa igual à bermuda. parada na cintura, abria um rasgo e dava pra ver a calçada por dentro da pessoa
+  if (n === 'perna' || y < 0.97) {
     const w = suave(0.985, 0.845, y) * (1 - suave(0.8, 0.9, y) * (1 - suave(0, 0.055, a)));
     return [0, x > 0 ? w : 0, x > 0 ? 0 : w, suave(0.555, 0.45, y), suave(0.125, 0.065, y)];
   }
