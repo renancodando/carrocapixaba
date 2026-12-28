@@ -2,6 +2,8 @@
 import { sorteador, limitar } from '../base/matematica.js';
 
 export const PASSO = 24;
+// metros de casca por volta da textura (o shader multiplica por 8). com volta curta ela recomeçava no meio do tronco e aparecia a emenda
+const CASCA = 24;
 
 // 26 rumos espalhados por igual na esfera: em cada um conta quanto de folha tem no caminho
 const RUMOS = Array.from({ length: 26 }, (_, i) => { const y = 1 - (2 * i + 1) / 26, r = Math.sqrt(1 - y * y), a = i * 2.39996; return [Math.cos(a) * r, y, Math.sin(a) * r]; });
@@ -46,7 +48,7 @@ class Copa {
 function esqueleto(c, ramos, grossura, mastro) {
   const topo = Math.max(...ramos.map((r) => r[1])), baixo = Math.min(...ramos.map((r) => r[1])), rnd = sorteador(91);
   const mx = ramos.reduce((t, r) => t + r[0], 0) / ramos.length, mz = ramos.reduce((t, r) => t + r[2], 0) / ramos.length, forq = Math.max(baixo * 0.85, topo * 0.2);
-  const nos = [{ p: [0, -0.15, 0], pai: -1, l: 0 }, { p: [mx * 0.12 + 0.05, forq * 0.5, mz * 0.12], pai: 0, l: 0 }, { p: [mx * 0.3, forq, mz * 0.3], pai: 1, l: 0 }];
+  const nos = [{ p: [0, -0.15, 0], pai: -1, l: 0 }, { p: [mx * 0.12 + 0.05, forq * 0.5, mz * 0.12], pai: 0, l: forq * 0.5 + 0.15 }, { p: [mx * 0.3, forq, mz * 0.3], pai: 1, l: forq + 0.15 }];
   // eucalipto e casuarina têm um tronco só até a ponta, galho sai dele. sem isso o caminho mais curto fazia o tronco em zigue-zague
   if (mastro) { nos.length = 1; mastro.forEach((p, i) => nos.push({ p, pai: i, l: p[1] })); }
   const falta = ramos.map((r) => [r[0], r[1] - 0.15, r[2]]).sort((a, b) => Math.hypot(a[0] - nos[2].p[0], a[1] - forq, a[2] - nos[2].p[2]) - Math.hypot(b[0] - nos[2].p[0], b[1] - forq, b[2] - nos[2].p[2]));
@@ -69,7 +71,7 @@ function esqueleto(c, ramos, grossura, mastro) {
       const t = s / S, p = [0, 1, 2].map((e) => (1 - t) ** 2 * o.p[e] + 2 * t * (1 - t) * meio[e] + t * t * q.p[e]), d = [0, 1, 2].map((e) => 2 * (1 - t) * (meio[e] - o.p[e]) + 2 * t * (q.p[e] - meio[e])), ld = Math.hypot(...d) || 1, w = d.map((x) => x / ld);
       const u = [w[1] * ap[2] - w[2] * ap[1], w[2] * ap[0] - w[0] * ap[2], w[0] * ap[1] - w[1] * ap[0]], lu = Math.hypot(...u), U = u.map((x) => x / lu), V = [w[1] * U[2] - w[2] * U[1], w[2] * U[0] - w[0] * U[2], w[0] * U[1] - w[1] * U[0]];
       const r = r0 + (r1 - r0) * t, l = [], h = Math.max(p[1], 0) / topo;
-      for (let k = 0; k <= lados; k++) { const a = (k / lados) * 6.28318, n = [0, 1, 2].map((e) => U[e] * Math.cos(a) + V[e] * Math.sin(a)); l.push(c.por([0, 1, 2].map((e) => p[e] + n[e] * r * (q.pai ? 1 : 1 + 0.5 * (1 - t) ** 3)), n, [k / lados, ((q.l + t * L) / 3) % 1], h * h * 0.3, 0, 0.85 - 0.5 * h)); }
+      for (let k = 0; k <= lados; k++) { const a = (k / lados) * 6.28318, n = [0, 1, 2].map((e) => U[e] * Math.cos(a) + V[e] * Math.sin(a)); l.push(c.por([0, 1, 2].map((e) => p[e] + n[e] * r * (q.pai ? 1 : 1 + 0.5 * (1 - t) ** 3)), n, [k / lados, (o.l + t * L) / CASCA], h * h * 0.3, 0, 0.85 - 0.5 * h)); }
       if (ant) for (let k = 0; k < lados; k++) c.quad(ant[k], ant[k + 1], l[k + 1], l[k]);
       ant = l;
     }
@@ -77,7 +79,7 @@ function esqueleto(c, ramos, grossura, mastro) {
 }
 
 /** Copa: um punhado de cartas com foto das folhas, todas encarando quem olha. O shader que vira elas. */
-export function deCopa(d, camada, { tronco = 0.2, esc = [1, 1, 1], qtd = 999, tam = 1, so = null, densidade = 2.4, andares = 0, poda = 0, celas = [0, 1, 2, 3], gira = 1.1 } = {}) {
+export function deCopa(d, camada, { tronco = 0.2, esc = [1, 1, 1], qtd = 999, tam = 1, so = null, densidade = 2.4, andares = 0, poda = 0, celas = [0, 1, 2, 3], gira = 1.1, acende = 1 } = {}) {
   const c = new Copa(), rnd = sorteador(17), lim = [0, 2].map((e) => d.cartas.reduce(([a, b], p) => [Math.min(a, p[e]), Math.max(b, p[e])], [9, -9])), cx = (lim[0][0] + lim[0][1]) / 2, cz = (lim[1][0] + lim[1][1]) / 2;
   const ymin = Math.min(...d.cartas.map((p) => p[1])) * esc[1], vao = Math.max(...d.cartas.map((p) => p[1])) * esc[1] - ymin;
   const pos = (p) => {
@@ -118,22 +120,23 @@ export function deCopa(d, camada, { tronco = 0.2, esc = [1, 1, 1], qtd = 999, ta
   }
   // elipsoide que abraça a copa: diz onde o raio de sol sai dela, pra sombra do prédio do lado entrar na conta
   const ys = cartas.map((p) => p[1]).sort((a, b) => a - b), rs = cartas.map((p) => Math.hypot(p[0], p[2])).sort((a, b) => a - b), y0 = ys[(n * 0.03) | 0] - d.raio * 0.35, y1 = ys[(n * 0.97) | 0] + d.raio * 0.45, rx = rs[(n * 0.93) | 0] + d.raio * 0.45;
-  return Object.assign(c.fechar(), { miolo: [0, (y0 + y1) / 2, 0, 0], copa: [rx, (y1 - y0) / 2] });
+  return Object.assign(c.fechar(), { miolo: [0, (y0 + y1) / 2, 0, acende], copa: [rx, (y1 - y0) / 2] });
 }
 
 const juntas = (rnd, centro, raio, n, chato = 0.7) => Array.from({ length: n }, () => { const a = rnd() * 6.2832, h = rnd() * 2 - 1, r = raio * Math.cbrt(rnd()), s = Math.sqrt(1 - h * h); return [centro[0] + Math.cos(a) * s * r, centro[1] + h * r * chato, centro[2] + Math.sin(a) * s * r]; });
 
 /** Árvore de tronco único que o scanner não trouxe: galho em espiral subindo o mastro e ramalhete na ponta. forma(t) = quanto a copa abre em cada altura dela. */
-export function deMastro({ semente, alt, saia, raio, galhos, cheio, sobe, torto, forma, espalha }) {
+export function deMastro({ semente, alt, saia, raio, galhos, cheio, sobe, torto, forma, espalha, plumas = null, ponta = cheio + 2, solto = 0.65 }) {
   const rnd = sorteador(semente), cartas = [], ramos = [], mastro = [], eixo = (t) => [Math.sin(t * 2.9) * torto * t, alt * t, (Math.cos(t * 2.1 + 1) - 0.54) * torto * t];
   for (let k = 0; k <= 7; k++) mastro.push(eixo(k ? saia * 0.7 + (0.97 - saia * 0.7) * (k / 7) : saia * 0.35));
   for (let g = 0; g < galhos; g++) {
-    const t = (g + 0.2 + rnd() * 0.6) / galhos, R = forma(t) * (0.6 + rnd() * 0.65), az = g * 2.39996 + rnd() * 0.7, o = eixo(saia + (1 - saia) * t), p = [o[0] + Math.cos(az) * R, o[1] + (R * sobe - 0.4) * (0.6 + rnd() * 0.6), o[2] + Math.sin(az) * R];
+    const t = (g + 0.2 + rnd() * 0.6) / galhos, R = forma(t) * (1.25 - solto + rnd() * solto), az = g * 2.39996 + rnd() * 0.7, o = eixo(saia + (1 - saia) * t), p = [o[0] + Math.cos(az) * R, o[1] + (R * sobe - 0.4) * (0.6 + rnd() * 0.6), o[2] + Math.sin(az) * R];
     ramos.push([o[0] + (p[0] - o[0]) * 0.86, o[1] + (p[1] - o[1]) * 0.86, o[2] + (p[2] - o[2]) * 0.86]);
+    if (plumas) { for (const [k, quantas, cai] of plumas) if (k > 0.9 || R * k > 0.5) cartas.push(...juntas(rnd, [0, 1, 2].map((e) => o[e] + (p[e] - o[e]) * k - (e === 1 ? cai : 0)), espalha * (0.6 + 0.4 * k), quantas)); continue; }
     cartas.push(...juntas(rnd, p, espalha, cheio));
     if (R > 1.9) cartas.push(...juntas(rnd, [(o[0] + p[0]) / 2, (o[1] + p[1]) / 2, (o[2] + p[2]) / 2], espalha * 0.7, cheio >> 1));
   }
-  cartas.push(...juntas(rnd, eixo(1), espalha, cheio + 2));
+  cartas.push(...juntas(rnd, eixo(1), espalha, ponta));
   return { cartas, ramos, mastro, raio };
 }
 
@@ -169,7 +172,7 @@ export function palmeira({ alt, inclina, raio, folhas, compr, larg, semente, cam
   let ant = null;
   for (let j = 0; j <= S; j++) {
     const t = j / S, p = eixo(t), r = raio * (liso ? 1.15 - 0.35 * t + 0.25 * Math.sin(t * 3.1) : 0.72 - 0.2 * t + 0.75 * Math.exp(-t * 14)), l = [];
-    for (let i = 0; i <= N; i++) { const a = (i / N) * 6.28318, n = [Math.cos(a), 0, Math.sin(a)]; l.push(c.por([p[0] + n[0] * r, p[1], p[2] + n[2] * r], n, [i / N, (t * alt / 3) % 1.0001], t * t * 0.5, 0, 0.9 - 0.35 * t ** 6)); }
+    for (let i = 0; i <= N; i++) { const a = (i / N) * 6.28318, n = [Math.cos(a), 0, Math.sin(a)]; l.push(c.por([p[0] + n[0] * r, p[1], p[2] + n[2] * r], n, [i / N, (t * alt) / CASCA], t * t * 0.5, 0, 0.9 - 0.35 * t ** 6)); }
     if (ant) for (let i = 0; i < N; i++) c.quad(ant[i + 1], ant[i], l[i], l[i + 1]);
     ant = l;
   }
@@ -211,7 +214,7 @@ export function palmeira({ alt, inclina, raio, folhas, compr, larg, semente, cam
     v[8] = l[0] * (0.62 + 0.38 * ao);
     for (let e = 0; e < 3; e++) v[13 + e] = l[e + 1];
   }
-  return Object.assign(c.fechar(), { miolo: [...o, 0], copa: [compr * 0.85, compr * 0.55] });
+  return Object.assign(c.fechar(), { miolo: [...o, 1], copa: [compr * 0.85, compr * 0.55] });
 }
 
 const normalCor = (nx, ny, s) => `rgb(${[nx * 0.5 + 0.5, ny * 0.5 + 0.5, s].map((v) => Math.round(limitar(v, 0, 1) * 255)).join()})`;
@@ -236,13 +239,19 @@ export function pintarRamos() {
       for (let q = 0; q < 15; q++) { const u = 0.1 + (q / 14) * 0.9, w = 1 - u; lanca(w * w * px + 2 * u * w * mx + u * u * fx, w * w * py + 2 * u * w * my + u * u * fy, Math.PI / 2 + (rnd() - 0.5) * 1.5, 48 + rnd() * 30, 5.5 + rnd() * 3, rnd() < 0.03 ? '#8d6f4c' : um(cores), LUZ[a] * (0.85 + rnd() * 0.15)); }
     }
   }));
-  quarto(512, 0, () => [['#2a3322', '#313b27'], ['#434f36', '#4c5a3c', '#3c4830'], ['#606e4a', '#6c7b53', '#566442']].forEach((cores, a) => {
-    for (let r = 0; r < 30; r++) {
-      const az = rnd() * 6.2832, d = 175 * Math.sqrt(rnd()), px = Math.cos(az) * d, py = Math.sin(az) * d * 0.8 - 50, rumo = Math.PI / 2 + (px / 175) * -0.75 + (rnd() - 0.5) * 0.7;
-      risco([px * 0.4, py * 0.5 - 30, px * 0.8, py - 26, px, py], 3.2, '#5b4d3c', normalCor(0, 0, LUZ[a] * 0.8));
-      for (let q = 0; q < 17; q++) { const ang = rumo + (rnd() - 0.5) * 1.15, c = 62 + rnd() * 62, g = rnd() * 1.4 - 0.7, ex = px + Math.cos(ang) * c, ey = py + Math.sin(ang) * c; risco([px, py, px + Math.cos(ang) * c * 0.5, py + Math.sin(ang) * c * 0.36, ex, ey], 2.1 + rnd() * 0.9, um(cores), normalCor(-Math.sin(ang) * g, -Math.cos(ang) * g, LUZ[a])); }
+  // casuarina não tem folha, tem fiapo: raminho que sai pro lado, tomba, e um monte de linha pendurada. pintada em leque ela virava pinheiro de Natal
+  quarto(512, 0, () => [['#39443a', '#424d3c'], ['#4f5b47', '#58634d', '#475240'], ['#727d64', '#7f896d', '#667159', '#8a8f70']].forEach((cores, a) => {
+    for (let r = 0; r < 6; r++) {
+      const abre = ((r + rnd()) / 6 - 0.5) * 4.4, px = (rnd() - 0.5) * 110, py = -80 + (rnd() - 0.5) * 130 + a * 12, c = 90 + rnd() * 110, fx = px + Math.sin(abre) * c, fy = py + Math.cos(abre) * c * 0.8 + 38, mx = px + Math.sin(abre) * c * 0.55, my = py + Math.cos(abre) * c * 0.5 - 22;
+      risco([px, py, mx, my, fx, fy], 2.1, '#5d5342', normalCor(0, 0, LUZ[a] * 0.8));
+      for (let q = 0; q < 11; q++) {
+        const u = 0.08 + (q / 10) * 0.92, w = 1 - u, bx = w * w * px + 2 * u * w * mx + u * u * fx, by = w * w * py + 2 * u * w * my + u * u * fy, cor = um(cores), rumo = abre * 0.35 * (1 - u * 0.5) + (rnd() - 0.5) * 0.6, l = 46 + rnd() * 74;
+        for (let f = 0; f < 5; f++) { const g = rumo + (rnd() - 0.5) * 0.8, k = l * (0.7 + rnd() * 0.5), n = rnd() * 1.4 - 0.7, sx = Math.sin(g) * k; risco([bx, by, bx + sx * 0.75, by + k * 0.42, bx + sx * 0.95, by + k], 1.15 + rnd() * 0.7, rnd() < 0.2 ? um(cores) : cor, normalCor(n, Math.sin(g) * 0.3, LUZ[a] * (0.85 + rnd() * 0.15))); }
+      }
     }
   }));
+  // e fiapo quase não deixa a luz passar, diferente de folha larga: o alfa do mapa de jeito é quanto ela acende contra o sol
+  y.save(); y.beginPath(); y.rect(512, 0, 512, 512); y.clip(); y.globalCompositeOperation = 'destination-in'; y.fillStyle = 'rgba(0,0,0,.4)'; y.fillRect(512, 0, 512, 512); y.restore();
   // flamboyant é raminho comprido com folha de pena dos dois lados. em roseta ficava igual samambaia de plástico
   for (const ox of [0, 512]) quarto(ox, 512, () => [['#2a3b17', '#324619', '#26361a'], ['#41591f', '#4a6826', '#3a5320', '#526f2b'], ['#567530', '#64843a', '#4d6c2a', '#6f8c42', '#5d7b2f']].forEach((cores, a) => {
     for (let g = 0; g < 9; g++) {

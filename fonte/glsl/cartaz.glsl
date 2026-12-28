@@ -15,7 +15,7 @@ out vec3 vPe;
 out vec2 vUV;
 flat out vec4 vQ; // camada, vista, giro, tom
 flat out vec3 vMiolo;
-flat out vec3 vCopa; // raio, meia altura, densidade
+flat out vec3 vCopa; // raio, meia altura, quanto a folha acende contra o sol
 #ifdef PASSE_SOMBRA
 out float vSobe;
 flat out vec4 vCorte;
@@ -52,7 +52,7 @@ void main() {
   vMiolo = uMiolos[e].xyz * porte.xyx * esc;
   vMiolo.xz = mat2(cg, -sg, sg, cg) * vMiolo.xz;
   vMiolo += pe;
-  vCopa = vec3(uCopas[e] * porte * esc, uMiolos[e].w / esc);
+  vCopa = vec3(uCopas[e] * porte * esc, uMiolos[e].w);
   // qual das 8 vistas: a árvore girada de "giro" vista por um olho no azimute f. com o sinal trocado a árvore se espelhava na troca
   float az = giro - atan(f.x, f.y), k = az / 6.2831853 * 8.;
 #ifndef PASSE_SOMBRA
@@ -96,14 +96,13 @@ void main() {
   // msm sorteio da malha de perto, só que ao contrário: onde uma some a outra entra. solto, a árvore ficava fantasma no meio da troca
   if (1. - smoothstep(uLimite.x - uLimite.y, uLimite.x, d) >= grao(gl_FragCoord.xy + 5.588 * mod(uQuadroN, 8.) + 3.)) discard;
   int e = int(vQ.x + .5);
-  vec3 c = t.rgb * t.rgb / max(t.a * t.a, .2), banho = nt.xyz / max(t.a, .2) * 2. - 1., olha = normalize(vP);
-  float ao = nt.w / max(t.a, .3), cg = cos(vQ.z), sg = sin(vQ.z);
+  vec3 c = t.rgb / max(t.a, .05), banho = nt.xyz / max(t.a, .1) * 2. - 1., olha = normalize(vP);
+  float marca = nt.w / max(t.a, .1), ao = min(abs(marca * 2. - 1.), 1.), viva = smoothstep(.5, .56, marca), poste = textureLod(tLuz, atlas(vPe.xz), 0.).r, cg = cos(vQ.z), sg = sin(vQ.z);
   banho.xz = mat2(cg, -sg, sg, cg) * banho.xz;
-  // folha tem pouco azul, casca é cinza. sem separar, o tronco acendia amarelo contra o sol
-  float viva = smoothstep(.05, .4, (c.g - c.b * 1.3) / max(c.g, 1e-3)), poste = textureLod(tLuz, atlas(vPe.xz), 0.).r;
   if (viva < .4) {
     vec3 nt = normalize(banho + vec3(0, .01, 0));
-    cor = vec4(neblina(iluminar(c, nt, vP, .9, .04, Luzes(sombraMapa(vP, nt) * sombraNuvem(vP), ao * .8, poste * .6)), vP), 0.);
+    // o quadrado passa no eixo do tronco: sem sair pra fora da casca ele levava a sombra dele mesmo e ficava cinza
+    cor = vec4(neblina(iluminar(c, nt, vP, .9, .04, Luzes(sombraMapa(vP + uSol.xyz * .55, nt) * sombraNuvem(vP), ao * .8, poste * .6)), vP), 0.);
     return;
   }
   c *= mix(vec3(1), vec3(1.25, 1.02, .72), fract(vQ.w * 7.3) * .5) * (.78 + .5 * fract(vQ.w * 3.1));
@@ -113,12 +112,17 @@ void main() {
   vec2 entra = atravessa(o, -olha, vCopa.xy);
   o -= olha * max(entra.y - .3 - .7 * (1. - ao), 0.);
   vec2 s = atravessa(o, uSol.xyz, vCopa.xy);
-  float folha = pingo(clamp(ao + dot(banho, uSol.xyz), 0., 1.), ruidoV(q.xy * vec2(280., 140.)));
-  float sol = sombraMapa(vMiolo + o + uSol.xyz * (s.y + .8), uSol.xyz) * sombraNuvem(vP) * mix(1., folha, viva);
   // de longe não dá pra guardar o lado de cada folha: sorteia por tufo e a média bate com a de perto
-  vec3 redonda = normalize(banho + vec3(0, .02, 0)), n = normalize(mix(redonda, acaso3(floor(q.xy * vec2(300., 150.)) + q.z) * 2. - 1., .7 * viva));
+  // fiapo de casuarina é fino demais pra ter tufo: aí o sorteio é por pixel e quem tira a média é o TAA
+  bool fiapo = vCopa.z < .6;
+  // o tremido é pra derreter a borda do tufo: no nível leve a troca é a 34 m e a copa aparecia em quadradinho
+  vec2 treme = gl_FragCoord.xy + 5.588 * mod(uQuadroN, 8.);
+  vec3 sorte = acaso3(fiapo ? treme : floor(q.xy * vec2(300., 150.) + (acaso2(treme) - .5) * 1.1) + q.z) * 2. - 1.;
+  vec3 redonda = normalize(banho + vec3(0, .02, 0)), n = normalize(sorte * .6 + redonda * .22 - olha * .75);
+  float folha = pingo(clamp(ao + dot(banho, uSol.xyz), 0., 1.), fiapo ? .5 + .3 * sorte.x : ruidoV(q.xy * vec2(280., 140.)));
+  float sol = sombraMapa(vMiolo + o + uSol.xyz * (s.y + .8), uSol.xyz) * sombraNuvem(vP) * mix(1., folha, viva);
   ao = ceuDentro(ao, banho.y);
-  vec3 r = folhagem(c, n, redonda, vP, sol, ao, poste * .5 * ao, viva);
+  vec3 r = folhagem(c, n, redonda, vP, sol, ao, poste * .5 * ao, viva * vCopa.z);
   cor = vec4(neblina(r, vP), 0.);
 }
 #endif

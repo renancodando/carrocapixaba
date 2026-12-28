@@ -151,8 +151,13 @@ export function malhaPredios(b, pr, gs, H, rua, vs = [], solo = (x, z) => H.em(x
       xs.forEach((x, k) => { pts[k * 2] = x; pts[k * 2 + 1] = zs[k]; });
       const tri = triangular(pts), ks = xs.map((x, k) => vert(x, alto, zs[k], s, 0, 1, 0, P.laje, x - xs[0], zs[k] - zs[0], tel, 0, 0, 0, 0));
       for (let k = 0; k < tri.length; k += 3) m.tri(ks[tri[k]], ks[tri[k + 1]], ks[tri[k + 2]]);
-      if (t === 1 && obb.l > 4) caixote(obb.cx, obb.cz, obb.ax, obb.az, Math.min(obb.a * 0.38, 5), Math.min(obb.l * 0.42, 3.6), alto, alto + 3.2 + rnd() * 2.6, s, P.reboco, cor);
-      else if (t === 0 && area > 34 && rnd() < 0.62) tanques.push([obb.cx + obb.ax * obb.a * (rnd() - 0.5), alto, obb.cz + obb.az * obb.a * (rnd() - 0.5), rnd()]);
+      if (t === 1 && obb.l > 4) {
+        const c = miolo(xs, zs, obb, Math.min(obb.a * 0.38, 5), Math.min(obb.l * 0.42, 3.6), 0.6), y = alto + 3.2 + rnd() * 2.6;
+        if (c) caixote(c.x, c.z, obb.ax, obb.az, c.a, c.l, alto, y, s, P.reboco, cor);
+      } else if (t === 0 && area > 34 && rnd() < 0.62) {
+        const x = obb.cx + obb.ax * obb.a * (rnd() - 0.5), z = obb.cz + obb.az * obb.a * (rnd() - 0.5), r = rnd(), c = folgaNaLaje(xs, zs, x, z) > 1 ? { x, z } : miolo(xs, zs, obb, 0.8, 0.8, 0.2);
+        if (c) tanques.push([c.x, alto, c.z, r]);
+      }
     }
     grupos[h > 9 || area > 420 ? 0 : 1].push([ini, m.idx.length]);
     ocupar(ocup, topo, xs, zs, i + 1, h);
@@ -182,6 +187,28 @@ export function malhaPredios(b, pr, gs, H, rua, vs = [], solo = (x, z) => H.em(x
 }
 
 /** Menor retângulo que abraça a planta, girando pelas arestas. */
+/** Quanto o ponto tá pra dentro da planta. Negativo = já caiu da laje. */
+function folgaNaLaje(xs, zs, x, z) {
+  let d = 1e9, dentro = false;
+  for (let k = 0, j = xs.length - 1; k < xs.length; j = k++) {
+    const ex = xs[j] - xs[k], ez = zs[j] - zs[k], f = Math.min(Math.max(((x - xs[k]) * ex + (z - zs[k]) * ez) / (ex * ex + ez * ez || 1), 0), 1);
+    d = Math.min(d, Math.hypot(x - xs[k] - ex * f, z - zs[k] - ez * f));
+    if (zs[k] > z !== zs[j] > z && x < (ex * (z - zs[k])) / ez + xs[k]) dentro = !dentro;
+  }
+  return dentro ? d : -d;
+}
+/** Onde cabe uma caixa em cima da laje. Prédio em L ou triangular tem o centro do retângulo no vazio, e a casa de máquinas ficava voando. */
+function miolo(xs, zs, { cx, cz, ax, az, a, l }, A, B, borda) {
+  let r = null, nota = -1e9;
+  for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) {
+    const u = (i / 4) * a, v = (j / 4) * l, x = cx + ax * u - az * v, z = cz + az * u + ax * v, f = Math.min(folgaNaLaje(xs, zs, x, z), Math.hypot(A, B) + borda) - (Math.abs(i) + Math.abs(j)) * 0.05;
+    if (f > nota) { nota = f; r = { x, z, a: A, l: B }; }
+  }
+  for (let q = 0; q < 7; q++, r.a *= 0.84, r.l *= 0.84) {
+    if ([[1, 1], [1, -1], [-1, 1], [-1, -1], [1, 0], [-1, 0], [0, 1], [0, -1]].every(([s, t]) => folgaNaLaje(xs, zs, r.x + ax * r.a * s - az * r.l * t, r.z + az * r.a * s + ax * r.l * t) > borda)) return r.a > 0.75 && r.l > 0.75 ? r : null;
+  }
+  return null;
+}
 function retangulo(xs, zs) {
   let r = null, menor = 1e18;
   const n = xs.length;

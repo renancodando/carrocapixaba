@@ -6,6 +6,9 @@ import { deCopa, deCopaSolta, deMastro, deGuardaChuva, palmeira, pintarFolha, pi
 
 const ESP = 10, FLUTUA = 6;
 
+// quanto o cartaz de cada espécie precisa clarear pra bater com a malha na distância da troca. medido em foto, sol a favor e contra
+const ACERTO = [1.13, 1.12, 0.92, 0.95, 0.95, 1, 1.12, 1.2, 0.9, 0.97];
+
 export default class Vegetacao {
   constructor(mundo, nivel) {
     this.mundo = mundo;
@@ -14,7 +17,8 @@ export default class Vegetacao {
     const L = nivel.luzCor < 2048 ? 512 : 1024, C = nivel.luzCor < 2048 ? 512 : 768;
     this.folha = criarTextura({ tipo: 'lista', larg: L, alt: L, prof: 4, niveis: 'todos', aniso: Math.min(nivel.aniso, 4) });
     this.folhaN = criarTextura({ tipo: 'lista', larg: L / 2, alt: L / 2, prof: 4, niveis: 'todos' });
-    this.cartaz = criarTextura({ tipo: 'lista', larg: C, alt: C / 2, prof: ESP, niveis: 6 });
+    // sRGB de propósito: a placa faz a média em luz de verdade. guardando a raiz na mão a árvore de longe saía 25% mais escura
+    this.cartaz = criarTextura({ formato: 'SRGB8_ALPHA8', tipo: 'lista', larg: C, alt: C / 2, prof: ESP, niveis: 6 });
     this.cartazN = criarTextura({ tipo: 'lista', larg: C, alt: C / 2, prof: ESP, niveis: 6 });
     const d = { SOMBRA_LEVE: true };
     this.p = { perto: programa('vegetacao', d), sombra: programa('vegetacao', { PASSE_SOMBRA: true }), assar: programa('vegetacao', { ASSAR: true }), folha: programa('folha_assar'), longe: programa('cartaz', d), longeS: programa('cartaz', { PASSE_SOMBRA: true }) };
@@ -56,13 +60,13 @@ export default class Vegetacao {
       deCopa(cas, 1, { tronco: 0.21, esc: [1.22, 1.08, 1.22], andares: 3, poda: 2.3, densidade: 1.5, ...pouca }), deCopa(oit, 2, { tronco: 0.24, poda: 2.4, ...pouca }), deCopa(oit, 2, { tronco: 0.2, esc: [0.85, 1.12, 0.85], poda: 2.1, ...pouca }),
       deCopa(cas, 1, { tronco: 0, so: [...cas.cartas[7], 1.5], tam: 0.8, densidade: 1.8 }),
       deCopa(deMastro({ semente: 71, alt: 21, saia: 0.5, raio: 1.05, galhos: 25, cheio: 4, sobe: 0.75, torto: 0.7, espalha: 0.85, forma: (t) => 0.7 + 2.3 * Math.sin(Math.PI * (0.12 + 0.8 * t)) }), 4, { tronco: 0.2, celas: [0], gira: 0.3, densidade: 1.2 }),
-      deCopa(deMastro({ semente: 19, alt: 13, saia: 0.13, raio: 1.02, galhos: 34, cheio: 4, sobe: 0.55, torto: 0.5, espalha: 0.8, forma: (t) => 0.35 + 2.5 * (1 - t) ** 0.8 * Math.min(1, 0.45 + t * 4) }), 4, { tronco: 0.2, celas: [1], gira: 0.35, densidade: 1.7 }),
+      deCopa(deMastro({ semente: 19, alt: 15.5, saia: 0.17, raio: 1.08, galhos: 31, cheio: 3, sobe: 0.95, torto: 0.9, espalha: 0.55, solto: 0.85, ponta: 3, plumas: [[1, 2, 0], [0.7, 1, 0.15], [0.4, 1, 0.25]], forma: (t) => 0.5 + 3 * (1 - t) ** 0.85 * Math.min(1, 0.55 + t * 3) }), 4, { tronco: 0.21, celas: [1], gira: 0.3, densidade: 1.15, acende: 0.4 }),
       deCopa(deGuardaChuva({ semente: 43, alt: 8.6, larg: 5.4, raio: 0.95, galhos: 29, cheio: 7 }), 4, { tronco: 0.23, celas: [2, 3], densidade: 1.3 }),
       deCopa(deCopaSolta({ semente: 88, alt: 6.6, larg: 2.9, raio: 0.62, pernadas: 11, cheio: 9 }), 2, { tronco: 0.13, densidade: 1.5 }),
     ];
     this.cascas = [[0.24, 0.215, 0.18], [0.4, 0.39, 0.36], cas.casca, oit.casca, oit.casca.map((c) => c * 0.8), cas.casca, [0.44, 0.4, 0.345], [0.17, 0.145, 0.12], [0.25, 0.225, 0.19], [0.21, 0.185, 0.155]];
     this.fibras = [0, 0, 1, 1, 1, 1, 0.7, 1, 1, 1]; // 0 = estipe, 0.7 = eucalipto lisinho, 1 = casca rachada
-    this.verdes = [[0.72, 0.74, 0.66], [0.68, 0.76, 0.66], [0.95, 0.95, 0.85], [0.74, 0.9, 0.6], [0.62, 0.84, 0.5], [0.9, 0.95, 0.8], [0.68, 0.74, 0.66], [0.95, 1, 0.9], [0.92, 0.96, 0.85], [0.88, 1.02, 0.72]];
+    this.verdes = [[0.72, 0.74, 0.66], [0.68, 0.76, 0.66], [0.95, 0.95, 0.85], [0.74, 0.9, 0.6], [0.62, 0.84, 0.5], [0.9, 0.95, 0.8], [0.68, 0.74, 0.66], [0.86, 0.95, 1.3], [0.92, 0.96, 0.85], [0.88, 1.02, 0.72]];
     this.malhas = malhas.map((m) => {
       const inst = gl.createBuffer();
       const r = criarMalha([{ dados: m.v, passo: PASSO, campos: [[0, 3, gl.SHORT, 0], [1, 2, gl.UNSIGNED_BYTE, 6], [2, 4, gl.BYTE, 8, true], [3, 2, gl.UNSIGNED_SHORT, 12, true], [6, 2, gl.SHORT, 16], [7, 4, gl.BYTE, 20, true]] }, { buffer: inst, passo: FLUTUA * 4, campos: [[4, 4, gl.FLOAT, 0, false, 1], [5, 2, gl.FLOAT, 16, false, 1]] }], m.i);
@@ -81,21 +85,23 @@ export default class Vegetacao {
     this.flores.set([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.035, 0.78, 0.5, 0.03, 0.004, 0, 0, 0, 0.004, 0, 0, 0, 0.012, 0, 0, 0, 0.006, 0, 0, 0, 0.01, 0.62, 0.05, 0.02, 0.003, 0.5, 0.08, 0.42, 0.008]);
   }
 
+  /** Assa grande com corte sorteado e reduz. No tamanho final e com corte seco, fiapo virava mancha e palma de coqueiro saía tracejada. */
   assar() {
-    const p = this.p.assar.usar().tex('tFolha', this.folha).tex('tFolhaN', this.folhaN), L = this.cartaz.larg / 4;
-    this.mundo.mat.amarrar();
-    gl.enable(gl.DEPTH_TEST);
-    gl.disable(gl.CULL_FACE);
-    gl.disable(gl.BLEND);
-    const rb = gl.createRenderbuffer();
+    const dobra = this.nivel.luzCor < 2048 ? 1 : 2, larg = this.cartaz.larg << dobra, alt = this.cartaz.alt << dobra, L = larg / 4, final = [this.cartaz, this.cartazN];
+    const cru = final.map((t) => criarTextura({ formato: t.formato, larg, alt, niveis: dobra + 1 })), rb = gl.createRenderbuffer();
     gl.bindRenderbuffer(gl.RENDERBUFFER, rb);
-    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, this.cartaz.larg, this.cartaz.alt);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, larg, alt);
+    const forno = criarAlvo({ cor: cru, prof: { rb } }), menor = cru.map((t) => criarAlvo({ cor: [t], nivel: dobra }));
     this.malhas.forEach((m, e) => {
-      const a = criarAlvo({ cor: [this.cartaz, this.cartazN], prof: { rb }, camada: e });
-      usarAlvo(a);
+      const p = this.p.assar.usar().tex('tFolha', this.folha).tex('tFolhaN', this.folhaN);
+      this.mundo.mat.amarrar();
+      gl.enable(gl.DEPTH_TEST);
+      gl.disable(gl.CULL_FACE);
+      gl.disable(gl.BLEND);
+      usarAlvo(forno);
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-      p.f('uFibra', this.fibras[e]).v3('uCasca', ...this.cascas[e]).v4('uTinta', ...this.verdes[e], 0).v4('uFlor', 0, 0, 0, this.flores[e * 4 + 3]);
+      p.f('uFibra', this.fibras[e]).v3('uCasca', ...this.cascas[e]).v4('uTinta', ...this.verdes[e], 0).v4('uFlor', ACERTO[e], 0, 0, this.flores[e * 4 + 3]);
       gl.vertexAttrib4f(4, 0, 0, 0, 1);
       for (let k = 0; k < 8; k++) {
         gl.viewport((k % 4) * L, Math.floor(k / 4) * L, L, L);
@@ -104,11 +110,19 @@ export default class Vegetacao {
         gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 0, 1, 0, 0]), gl.DYNAMIC_DRAW);
         desenhar(m, 0, m.n, 1);
       }
-      apagarAlvo(a);
+      final.forEach((t, i) => {
+        gerarMips(cru[i]);
+        const a = criarAlvo({ cor: [t], camada: e });
+        gl.bindFramebuffer(gl.READ_FRAMEBUFFER, menor[i].id);
+        gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, a.id);
+        gl.blitFramebuffer(0, 0, t.larg, t.alt, 0, 0, t.larg, t.alt, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+        apagarAlvo(a);
+      });
     });
+    [forno, ...menor].forEach(apagarAlvo);
+    cru.forEach(apagarTextura);
     gl.deleteRenderbuffer(rb);
-    gerarMips(this.cartaz);
-    gerarMips(this.cartazN);
+    final.forEach(gerarMips);
     this.pendente = false;
   }
 

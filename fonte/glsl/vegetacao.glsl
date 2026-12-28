@@ -120,31 +120,36 @@ void main() {
     vec3 p2 = cross(dy, geo), p1 = cross(geo, dx), T = p2 * u1.x + p1 * u2.x, B = p2 * u1.y + p1 * u2.y;
     float m = inversesqrt(max(max(dot(T, T), dot(B, B)), 1e-20));
     n = normalize((T * w.x - B * w.y) * m + normalize(geo) * sqrt(max(1. - dot(w, w), .04)) + redonda * .22);
-    c *= mix(vec3(1), vec3(1.25, 1.02, .72), fract(vQ.y * 7.3) * .5) * (.78 + .5 * fract(vQ.y * 3.1)) * uTinta.rgb;
+    c *= uTinta.rgb;
+#ifndef ASSAR
+    c *= mix(vec3(1), vec3(1.25, 1.02, .72), fract(vQ.y * 7.3) * .5) * (.78 + .5 * fract(vQ.y * 3.1)); // tom de cada pé. no assado não, que o cartaz já faz o dele
+#endif
     float qual = acaso(floor(j.xy * 23.) + floor(vUV * 7.));
     c *= (.8 + .42 * qual) * mix(vec3(1), vec3(1.42, 1.3, .92), clamp(vBanho.w, 0., 1.)) * (1. + .3 * min(vBanho.w, 0.));
     c = mix(c, vec3(.3, .085, .02) * (.6 + qual), step(fract(qual * 7.7), uFlor.a) * j.a);
   } else {
     // casca rachada é foto de pedra esticada em pé. ninguém percebe, juro
-    vec4 d = uFibra > .5 ? detalhe(vec2(vUV.x, vUV.y * .5), 8.) : detalhe(vUV * vec2(1., 2.), 14.);
+    vec2 tv = vUV * vec2(1., 8.);
+    vec4 d = uFibra > .5 ? detalhe(vec2(tv.x, tv.y * .5), 8.) : detalhe(tv * vec2(1., 2.), 14.);
     vec3 tx = normalize(cross(vec3(0, 1, 0), redonda) + 1e-4);
     n = normalize(redonda + (tx * d.z + cross(redonda, tx) * d.w) * .8);
     float rude = uFibra > .9 ? 1.35 : uFibra > .5 ? .35 : 1.;
     n = normalize(mix(redonda, n, min(rude, 1.)));
-    c = uCasca * mix(1., d.x, rude) * (.7 + .5 * ruidoV(vUV * 3.));
-    if (rude < .9) c *= mix(vec3(1), vec3(.62, .5, .4), smoothstep(.55, .75, ruidoV(vUV * vec2(3., 1.7) + 5.)) * .8); // eucalipto solta a casca em tira
+    c = uCasca * mix(1., d.x, rude) * (.7 + .5 * ruidoV(tv * 3.));
+    if (rude < .9) c *= mix(vec3(1), vec3(.62, .5, .4), smoothstep(.55, .75, ruidoV(tv * vec2(3., 1.7) + 5.)) * .8); // eucalipto solta a casca em tira
     // líquen: pinta clara que todo tronco de beira-mar tem
-    float l = ruidoV(vUV * vec2(9., 31.)) * .5 + ruidoV(vUV * vec2(27., 90.)) * .3 + ruidoV(vUV * vec2(70., 230.)) * .2;
+    float l = ruidoV(tv * vec2(9., 31.)) * .5 + ruidoV(tv * vec2(27., 90.)) * .3 + ruidoV(tv * vec2(70., 230.)) * .2;
     c = mix(c, vec3(.27, .285, .225) * (.7 + .5 * d.x), smoothstep(.54, .68, l) * .5 * uFibra);
 #ifndef ASSAR
     // e tem prefeitura que caia o tronco até a altura do peito. não me pergunta pra quê
-    if (fract(vQ.y * 5.1) > .7 && textureLod(tLuz, atlas(vP.xz), 0.).r > .03) c = mix(c, vec3(.62, .61, .57) * (.55 + .45 * d.x), smoothstep(1.16, 1.1, vSol.x + .12 * ruidoV(vec2(vUV.x * 14., 2.))) * (.55 + .45 * smoothstep(.2, .5, l + .1)));
+    if (fract(vQ.y * 5.1) > .7 && textureLod(tLuz, atlas(vP.xz), 0.).r > .03) c = mix(c, vec3(.62, .61, .57) * (.55 + .45 * d.x), smoothstep(1.16, 1.1, vSol.x + .12 * ruidoV(vec2(tv.x * 14., 2.))) * (.55 + .45 * smoothstep(.2, .5, l + .1)));
 #endif
   }
 #ifdef ASSAR
-  if (a < .35) discard;
-  cor = vec4(sqrt(c), 1.);
-  nor = vec4(vBanho.xyz * .5 + .5, vAO * (folha ? mix(.55, 1., j.z) : 1.));
+  if (a < mix(.42, .15 + .7 * acaso(gl_FragCoord.xy), .7)) discard;
+  cor = vec4(c * uFlor.r, 1.);
+  // de .5 pra cima é folha, pra baixo é casca. antes o cartaz adivinhava pelo verde e casuarina, que é cinza, virava pau
+  nor = vec4(vBanho.xyz * .5 + .5, folha ? .5 + .5 * vAO * mix(.55, 1., j.z) : .5 - .5 * vAO);
 #else
   if (vQ.z < grao(gl_FragCoord.xy + 5.588 * mod(uQuadroN, 8.) + 3.)) discard;
   if (folha && uTinta.a > 0. && vQ.y > .84) c = mix(c, uFlor.rgb, step(1. - uTinta.a, acaso(floor(vUV * 90.) + floor(vQ.y * 50.))) * smoothstep(.3, .6, vAO));
