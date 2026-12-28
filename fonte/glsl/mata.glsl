@@ -1,19 +1,29 @@
-// mata de longe, copa por copa: a árvore mais alta ganha, e onde duas se encontram fica aquele vão preto. RNCWEB
-vec3 mataLonge(vec2 xz, float dist, inout vec3 n) {
-  float miudo = smoothstep(5600., 1400., dist), alto = -9., sorte = 0., h = ruidoV(xz * .034 + 9.), k = ruidoV(xz * .0085 + 4.);
-  float perto = smoothstep(1700., 500., dist), folha = ruidoV(xz * .29 + 31.), ramo = ruidoV(xz * .27);
-  vec2 p = xz * .112 + .5 * vec2(ruidoV(xz * .05), ruidoV(xz * .05 + 17.)) + (vec2(folha, ramo) - .5) * .62 * perto, c = floor(p - .5), topo = vec2(0);
-  for (int i = 0; i < 4; i++) {
-    vec2 q = c + vec2(i & 1, i >> 1);
+// mata de longe: cada copa é uma bola de verdade, achada no raio do olho. pintada no chão, em encosta ela virava escama de peixe. RNCWEB
+vec3 mataLonge(vec2 xz, vec3 v, float dist, inout vec3 n) {
+  float miudo = smoothstep(4200., 1500., dist), h = ruidoV(xz * .034 + 9.), k = ruidoV(xz * .0085 + 4.), base = k * .5 + h * .4;
+  vec3 a = mix(vec3(.03, .05, .016), vec3(.078, .102, .035), clamp(base + .05, 0., 1.)) * .56;
+  if (miudo <= 0.) return a;
+  const float CELA = 7.6;
+  float folha = ruidoV(xz * .43 + 31.) * .55 + ruidoV(xz * 1.1) * .45, some = smoothstep(1500., 500., dist), desce = 1. / max(n.y, .35);
+  vec2 c = floor((xz - v.xz * 3.6) / CELA);
+  float acha = 1e9, sorte = 0.;
+  vec3 fora = vec3(0, 1, 0);
+  for (int i = 0; i < 9; i++) {
+    vec2 q = c + vec2(i % 3, i / 3) - 1.;
     vec3 s = acaso3(q);
-    vec2 d = p - q - .5 - (s.xy - .5) * .72;
-    float a = s.z * .6 - dot(d, d) * 1.5;
-    if (a > alto) { alto = a; topo = d; sorte = fract(s.z * 7.31 + s.x * 3.7); }
+    vec2 g = (q + .5 + (s.xy - .5) * .8) * CELA - xz;
+    float R = 3.7 + 2.5 * s.z * s.z, z = -dot(n.xz, g) * desce + (s.z - .75) * 2.6;
+    vec3 o = vec3(g.x, z, g.y);
+    float b = dot(o, v), e = R * R * (1. + (folha - .5) * 1.1 * some) - dot(o, o) + b * b;
+    if (e <= 0.) continue;
+    float t = b - sqrt(e);
+    if (t < acha) { acha = t; fora = (v * t - o) / R; sorte = fract(s.z * 7.31 + s.x * 3.7); }
   }
-  float galho = mix(.5, folha * .45 + ruidoV(xz * .83) * .55, perto);
-  n = normalize(n + vec3(topo.x, 0., topo.y) * mix(.3, 1.5, miudo));
-  vec3 a = mix(vec3(.03, .05, .016), vec3(.082, .106, .036), clamp(k * .45 + h * .35 + sorte * .5 - .16, 0., 1.));
+  float cheio = step(acha, 1e8), alto = dot(fora, n) * .45 + fora.y * .55;
+  vec3 b = mix(vec3(.03, .05, .016), vec3(.078, .102, .035), clamp(base + (sorte - .5) * .5 + .05, 0., 1.));
   // embaúba prateada, quaresmeira, galho seco: mata de verdade nunca é de uma cor só
-  a = mix(a, sorte > .988 ? vec3(.105, .068, .09) : sorte > .925 ? vec3(.145, .16, .115) : a, .75 * miudo);
-  return a * mix(.86, (.2 + .92 * smoothstep(-.62, .3, alto)) * (.55 + .9 * galho), .3 + .7 * miudo);
+  b = sorte > .992 ? vec3(.09, .062, .076) : sorte > .94 ? vec3(.105, .122, .078) : b;
+  b *= mix(.1, (.16 + .98 * smoothstep(-.35, .95, alto)) * mix(1., .55 + .9 * folha, some), cheio);
+  n = normalize(mix(n, fora + n * .35 + vec3(folha - .5, 0., .5 - folha) * some * .7, miudo * cheio));
+  return mix(a, b, miudo);
 }

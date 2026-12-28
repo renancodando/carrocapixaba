@@ -192,7 +192,7 @@ void main() {
   // onde a árvore de verdade já parou de ser desenhada, o chão vira copa
   float so = smoothstep(ALCANCE * .62, ALCANCE * .95, dist), copa = max((k == 4 ? smoothstep(.42, .56, n.y) : k == 3 ? .6 * (1. - ingreme * .7) : 0.) * so, smoothstep(.3, 2.4, vCopa));
   // com árvore por cima, isso aqui é só o vão entre as copas
-  if (copa > 0.) { vec3 nc = n, a = mataLonge(xz, dist, nc) * mix(.62, 1., so); m.cor = mix(m.cor, a, copa); m.n = normalize(mix(m.n, nc, copa)); m.oc = mix(m.oc, 1., copa); }
+  if (copa > 0.) { vec3 nc = n, a = mataLonge(xz, normalize(vP), dist, nc) * mix(.7, 1., so); m.cor = mix(m.cor, a, copa); m.n = normalize(mix(m.n, nc, copa)); m.oc = mix(m.oc, 1., copa); }
   // mata não devolve sol igual parede: folha faz sombra em folha
   if (k == 4 || k == 3 || k == 9) m.oc *= mix(.84, 1., copa);
   if (k == 2 || k == 8) m.cor *= .9;

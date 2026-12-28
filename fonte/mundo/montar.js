@@ -101,16 +101,18 @@ function escavar(z, H, em) {
 /** Altura do dossel por nó. De longe o chão da mata sobe até aqui e a árvore só fura por cima; perto de rua e de casa fica no chão. */
 function dossel(em, perto, ocup) {
   const m = new Float32Array(NOS), casa = (x, z) => x >= 0 && z >= 0 && x < 1024 && z < 1024 && ocup[(z >> 1) * 512 + (x >> 1)];
-  const classe = classeEm(em);
+  // proporção de mata nos 48 m em volta. antes era tudo ou nada: uma pedrinha no morro e o dossel virava barraca de camping
+  const classe = classeEm(em), L = 135, som = new Float32Array(L * L), pesa = (t) => (t === 4 ? 1 : t === 3 || t === 9 ? 0.62 : 0);
+  for (let j = 1; j < L; j++) for (let i = 1, l = 0; i < L; i++) { l += pesa(classe(i - 4, j - 4)); som[j * L + i] = som[(j - 1) * L + i] + l; }
   for (let j = 0; j < 129; j++) for (let i = 0; i < 129; i++) {
     const k = j * 129 + i;
     if (perto[k]) continue;
-    let mata = 0, capoeira = 0;
-    for (const [a, c] of [[i - 1, j - 1], [i, j - 1], [i - 1, j], [i, j]]) { const t = classe(a, c); if (t === 4) mata++; else if (t === 3 || t === 9) capoeira++; }
-    if (mata + capoeira < 4) continue;
+    const f = (som[(j + 6) * L + i + 6] - som[j * L + i + 6] - som[(j + 6) * L + i] + som[j * L + i]) / 36;
+    if (f < 0.4) continue;
     const x = i * 8, z = j * 8;
     if (casa(x, z) || casa(x - 7, z) || casa(x + 7, z) || casa(x, z - 7) || casa(x, z + 7)) continue;
-    m[k] = 1.5 + mata * 1.25;
+    const s = Math.min((f - 0.4) / 0.55, 1);
+    m[k] = 6.5 * s * s * (3 - 2 * s);
   }
   return m;
 }
