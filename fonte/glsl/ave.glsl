@@ -1,12 +1,14 @@
 #incluir quadro
 layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec3 aNor;
-layout(location = 2) in vec4 aCor;   // cor, ponto da asa (0 = corpo, 1 = ponta)
+layout(location = 2) in vec4 aCor;   // cor, ponto da asa (0 = corpo, 1 = ponta, -1 = pata)
 layout(location = 3) in vec4 iPos;   // posição, giro
 layout(location = 4) in vec4 iVoo;   // sobe, inclina, batida, asa fechada
+#ifndef PASSE_SOMBRA
 out vec3 vP;
 out vec3 vN;
 out vec3 vCor;
+#endif
 vec2 roda(vec2 p, float a) { float c = cos(a), s = sin(a); return vec2(c * p.x - s * p.y, s * p.x + c * p.y); }
 void main() {
   vec3 p = aPos, n = aNor;
@@ -17,13 +19,22 @@ void main() {
     p.x = lado * x * cos(a); p.y += x * sin(a) - iVoo.w * .02;
     n.xy = roda(n.xy, a * lado);
   }
-  p.xy = roda(p.xy, iVoo.y); n.xy = roda(n.xy, iVoo.y);
-  p.zy = roda(p.zy, iVoo.x); n.zy = roda(n.zy, iVoo.x);
+  if (s < -.5) p *= iVoo.w; // voando, recolhe o trem de pouso
+  else {
+    p.xy = roda(p.xy, iVoo.y); n.xy = roda(n.xy, iVoo.y);
+    p.zy = roda(p.zy, iVoo.x); n.zy = roda(n.zy, iVoo.x);
+  }
   p.xz = roda(p.xz, -iPos.w); n.xz = roda(n.xz, -iPos.w);
-  vP = curvar(p + iPos.xyz); vN = n; vCor = aCor.rgb * aCor.rgb;
-  gl_Position = uVP * vec4(vP, 1.);
+  p = curvar(p + iPos.xyz);
+#ifndef PASSE_SOMBRA
+  vP = p; vN = n; vCor = aCor.rgb * aCor.rgb;
+#endif
+  gl_Position = uVP * vec4(p, 1.);
 }
 //@fragmento
+#ifdef PASSE_SOMBRA
+void main() {}
+#else
 #incluir mundo
 in vec3 vP;
 in vec3 vN;
@@ -32,7 +43,9 @@ out vec4 cor;
 void main() {
   vec3 n = normalize(gl_FrontFacing ? vN : -vN);
   // pena é fina: contra o sol a asa acende
-  vec3 c = iluminar(vCor, n, vP, .6, .04, Luzes(sombraNuvem(vP), .9, 0.)) + vCor * uSolCor.rgb / PI * max(dot(-n, uSol.xyz), 0.) * .3;
+  float sol = sombraMapa(vP, n) * sombraNuvem(vP);
+  vec3 c = iluminar(vCor, n, vP, .6, .04, Luzes(sol, .9, 0.)) + vCor * uSolCor.rgb / PI * max(dot(-n, uSol.xyz), 0.) * .3 * sol;
   cor = vec4(neblina(c, vP), 0.);
 }
+#endif
 // RNCWEB

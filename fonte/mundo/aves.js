@@ -3,7 +3,7 @@ import { gl, programa, criarMalha, desenhar } from '../motor/gl.js';
 import { limitar, aproximar, aproximarAngulo, saturar } from '../base/matematica.js';
 
 /** Bicho por seção: corpo torneado + duas asas de três pedaços + cauda. medidas em metro. */
-function bicho({ env, corda, corpo, gordo, cabeca, bico, cauda, perna = 0, dorso, asa, ponta, cara, dedo = 0 }) {
+function bicho({ env, corda, corpo, gordo, cabeca, bico, cauda, perna = 0, pata = 0, dorso, asa, ponta, cara, dedo = 0 }) {
   const v = [], i = [], por = (x, y, z, nx, ny, nz, c, s = 0) => v.push(x, y, z, nx, ny, nz, Math.sqrt(c[0]), Math.sqrt(c[1]), Math.sqrt(c[2]), s) / 10 - 1;
   const aneis = [[-corpo * 0.55, 0.12, 0], [-corpo * 0.3, 0.62, 0], [0, 1, 0], [corpo * 0.28, 0.8, 0.01], [corpo * 0.42, 0.44, 0.03], [corpo * 0.42 + cabeca, 0.42, 0.035], [corpo * 0.42 + cabeca * 1.8, 0.1, 0.03], [corpo * 0.42 + cabeca * 1.8 + bico, 0.015, 0.015]];
   aneis.forEach(([z, r, y], k) => { for (let a = 0; a < 6; a++) { const t = (a / 6) * 6.2832; por(Math.cos(t) * r * gordo, y + Math.sin(t) * r * gordo * 0.9, z, Math.cos(t), Math.sin(t), 0, k > 5 ? [0.35, 0.2, 0.04] : k > 3 ? cara : dorso); } });
@@ -18,6 +18,12 @@ function bicho({ env, corda, corpo, gordo, cabeca, bico, cauda, perna = 0, dorso
   const q = [por(-gordo * 0.35, 0.01, -corpo * 0.42, 0, 1, 0, dorso), por(gordo * 0.35, 0.01, -corpo * 0.42, 0, 1, 0, dorso), por(-cauda[0] / 2, 0, -corpo * 0.5 - cauda[1], 0, 1, 0, dorso), por(cauda[0] / 2, 0, -corpo * 0.5 - cauda[1], 0, 1, 0, dorso)];
   i.push(q[0], q[1], q[2], q[1], q[3], q[2]);
   if (perna) { const p = [por(-0.012, -0.01, -corpo * 0.4, 0, 1, 0, [0.02, 0.02, 0.02]), por(0.012, -0.01, -corpo * 0.4, 0, 1, 0, [0.02, 0.02, 0.02]), por(0, -0.02, -corpo * 0.5 - perna, 0, 1, 0, [0.02, 0.02, 0.02])]; i.push(p[0], p[1], p[2]); }
+  // pata de quem pousa: s negativo avisa o shader pra ela ficar em pé enquanto o corpo se abaixa pra bicar
+  const ROSA = [0.36, 0.1, 0.08];
+  if (pata) for (const l of [1, -1]) for (const [x, z] of [[0.004, 0], [0, 0.004]]) {
+    const X = l * gordo * 0.42, p = [[-x, 0, -z], [x, 0, z], [-x, -pata, -z], [x, -pata, z]].map(([a, y, b]) => por(X + a, y, b, l, 0.3, 0, ROSA, -1)), d = [por(X - 0.012, -pata + 0.003, 0.026, 0, 1, 0, ROSA, -1), por(X + 0.012, -pata + 0.003, 0.026, 0, 1, 0, ROSA, -1), por(X, -pata + 0.003, -0.012, 0, 1, 0, ROSA, -1)];
+    i.push(p[0], p[1], p[2], p[1], p[3], p[2], ...d);
+  }
   return { v: Float32Array.from(v), i: Uint16Array.from(i) };
 }
 const PRETO = [0.012, 0.012, 0.013], BRANCO = [0.72, 0.72, 0.7], CINZA = [0.24, 0.27, 0.31];
@@ -25,7 +31,7 @@ const ESPECIES = {
   urubu: bicho({ env: 1.45, corda: 0.34, corpo: 0.5, gordo: 0.085, cabeca: 0.05, bico: 0.03, cauda: [0.2, 0.1], dorso: PRETO, asa: PRETO, ponta: [0.12, 0.115, 0.105], cara: [0.05, 0.045, 0.045], dedo: 1 }),
   gaivota: bicho({ env: 1.02, corda: 0.17, corpo: 0.36, gordo: 0.05, cabeca: 0.035, bico: 0.045, cauda: [0.1, 0.09], dorso: [0.55, 0.56, 0.57], asa: [0.4, 0.42, 0.45], ponta: [0.12, 0.12, 0.13], cara: BRANCO }),
   garca: bicho({ env: 1.4, corda: 0.3, corpo: 0.55, gordo: 0.07, cabeca: 0.07, bico: 0.1, cauda: [0.1, 0.08], perna: 0.36, dorso: BRANCO, asa: BRANCO, ponta: BRANCO, cara: BRANCO }),
-  pombo: bicho({ env: 0.62, corda: 0.15, corpo: 0.26, gordo: 0.052, cabeca: 0.024, bico: 0.016, cauda: [0.09, 0.08], dorso: CINZA, asa: [0.3, 0.33, 0.37], ponta: [0.1, 0.11, 0.13], cara: [0.08, 0.13, 0.13] }),
+  pombo: bicho({ env: 0.62, corda: 0.15, corpo: 0.26, gordo: 0.052, cabeca: 0.024, bico: 0.016, cauda: [0.09, 0.08], pata: 0.1, dorso: CINZA, asa: [0.3, 0.33, 0.37], ponta: [0.1, 0.11, 0.13], cara: [0.08, 0.13, 0.13] }),
 };
 const sorte = (a, b) => a + Math.random() * (b - a);
 
@@ -34,6 +40,7 @@ export default class Aves {
     this.mundo = mundo;
     this.meta = { urubu: 5, gaivota: 5, garca: 2, pombo: nivel.transito < 10 ? 7 : 12 };
     this.p = programa('ave');
+    this.ps = programa('ave', { PASSE_SOMBRA: true });
     this.l = [];
     this.m = {};
     this.vaga = 0;
@@ -125,12 +132,16 @@ export default class Aves {
     }
   }
 
-  opaco() {
-    if (!Object.values(this.m).some((m) => m.qtd)) return;
+  pintar(p, l) {
+    if (!l.some((m) => m.qtd)) return;
     gl.disable(gl.CULL_FACE);
-    this.p.usar();
-    for (const m of Object.values(this.m)) if (m.qtd) desenhar(m, 0, m.n, m.qtd);
+    p.usar();
+    for (const m of l) if (m.qtd) desenhar(m, 0, m.n, m.qtd);
     gl.enable(gl.CULL_FACE);
   }
+
+  // urubu fica de fora: a 100 m de altura o sol borra a sombra dele inteira
+  sombra(cam, c) { if (!c && this.m.pombo) this.pintar(this.ps, [this.m.pombo, this.m.gaivota, this.m.garca]); }
+  opaco() { this.pintar(this.p, Object.values(this.m)); }
 }
 // RNCWEB
