@@ -120,6 +120,7 @@ export class Jogo {
     c.por(x, (s.y ?? 0) + 0.01, z, deitar(giro, s.nx ?? 0, s.ny ?? 1, s.nz ?? 0), v);
     c.boneco?.guardar();
     if (c.boneco) c.boneco.antes = null;
+    if (c === this.jogador) this.carros.abrirVaga(x, z);
   }
 
   /** Viagem: carrega o lugar e larga o carro na rua mais perto. */

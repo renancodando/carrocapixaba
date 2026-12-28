@@ -363,7 +363,7 @@ export default class Gente {
   pintar(p, desde = 0) {
     for (const t of [...this.modelos, ...this.acessorios]) {
       const e = t.eixos;
-      p.v4('uJunta', e.ombro[0], e.ombro[1], e.cotovelo[1], e.cotovelo[2]);
+      p.v4('uJunta', e.ombro[0], e.ombro[1], e.cotovelo[1], e.cotovelo[2]).f('uCalca', t === this.modelos[1] || t === this.modelos[4] ? 1 : 0);
       // na sombra o nível de perto usa a malha do meio: ninguém confere dedo em sombra
       t.nivel.forEach((m, n) => { if (m.qtd && n <= 2 - (desde > 1 ? 1 : 0)) desenhar(m, 0, m.n, m.qtd); });
     }

@@ -48,11 +48,18 @@ export default class Carros {
   /** Rua fechada pra corrida não tem carro parado no caminho. */
   livrar(percurso) { this.livre = percurso; for (const g of this.parados.values()) g.l = null; }
 
+  /** Nasceu ou voltou pra pista: quem tava estacionado bem ali já foi embora. */
+  abrirVaga(x, z) {
+    this.vaga = [x, z];
+    for (const g of this.parados.values()) for (const c of g.l ?? []) if (Math.hypot(c.pos[0] - x, c.pos[2] - z) < 6.5) c.sumiu = true;
+  }
+
   /** Só resolve inclinação e modelo de quem chegou perto: chao() não é de graça. */
   estacionar({ b }) {
     const l = [], C = b.carros, s = {};
     for (let i = 0; i < C.length; i += 6) {
       const x = C[i] + b.ox, z = C[i + 2] + b.oz, sem = C[i + 4], giro = C[i + 3];
+      if (this.vaga && Math.hypot(x - this.vaga[0], z - this.vaga[1]) < 6.5) continue;
       let r = ((sem * 7919) % 997) / 997, m = PARADOS[0][0];
       for (const [id, p] of PARADOS) { m = id; if ((r -= p) < 0) break; }
       const g = this.garagem.pega(m), a = this.livre?.dentro(x, z, 1.4) || !g ? null : this.assentar(x, z, giro, C[i + 1] + 2, g.meta, s);

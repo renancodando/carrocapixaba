@@ -67,6 +67,7 @@ in vec3 vR;
 in float vOc;
 flat in float vT;
 flat in float vS;
+uniform float uCalca;
 out vec4 cor;
 const vec3 PELE[4] = vec3[4](vec3(.6, .37, .265), vec3(.43, .25, .165), vec3(.27, .145, .09), vec3(.115, .06, .04));
 const vec3 PANO[12] = vec3[12](vec3(.72), vec3(.03), vec3(.5, .03, .03), vec3(.03, .1, .36), vec3(.68, .5, .06), vec3(.03, .22, .1), vec3(.16, .17, .18), vec3(.62, .2, .28), vec3(.08, .34, .42), vec3(.55, .2, .03), vec3(.42, .36, .26), vec3(.2, .06, .22));
@@ -97,8 +98,9 @@ void main() {
     else if (e < .42) m.cor = mix(m.cor, pano(6.), smoothstep(.5, .56, ruidoV(r.xy * 26. + r.z * 19.)));
   } else if (t == 2) {
     float e = sorte(7.);
-    m.cor = e < .5 ? JEANS[int(e * 7.99)] : pano(8.) * .8;
-    if (e > .78) m.cor = mix(m.cor, pano(9.), smoothstep(.52, .57, ruidoV(r.xy * 23. + r.z * 17.)));
+    // florido é coisa de bermuda. na calça comprida virava pijama de vaca
+    m.cor = uCalca > .5 ? (e < .84 ? JEANS[int(e * 4.76)] : e < .93 ? vec3(.17) : vec3(.55, .53, .48)) : e < .5 ? JEANS[int(e * 7.99)] : pano(8.) * .8;
+    if (e > .78 && uCalca < .5) m.cor = mix(m.cor, pano(9.), smoothstep(.52, .57, ruidoV(r.xy * 23. + r.z * 17.)));
     if (abs(r.y - .985) < .012) m.cor *= .6;
   } else if (t == 3) {
     // fio por fio não dá, mecha por mecha dá. liso e polido era touca de natação
