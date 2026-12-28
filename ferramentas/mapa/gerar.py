@@ -282,6 +282,16 @@ def comprido(f):
     return .45 < r < 2 and f.area > .8 * 2 * r * (f.length / 2 - 2 * r)
 
 
+def rasante(i, k):
+    """As duas vias dividem um nó e saem dele com menos de 37° entre si."""
+    a, b = g_["ar"][i], g_["ar"][k]
+    for no in {a["na"], a["nb"]} & {b["na"], b["nb"]}:
+        u, v = ((q["p"][min(2, len(q["p"]) - 1)] - q["p"][0]) if q["na"] == no else (q["p"][-1 - min(2, len(q["p"]) - 1)] - q["p"][-1]) for q in (a, b))
+        if u @ v > .8 * np.hypot(*u) * np.hypot(*v):
+            return True
+    return False
+
+
 def cruza(i, c, d, chao, L, arv):
     """Dos pontos com a beirada coberta por outro asfalto, quais são cruzamento mesmo. Pista paralela encostada não é."""
     ar, m = g_["ar"], g_["ar"][i]["meia"]
@@ -301,13 +311,16 @@ def cruza(i, c, d, chao, L, arv):
     longe = shapely.distance(pts[r], L[o]) - m2
     nos = {ar[i]["na"], ar[i]["nb"]}
     segue = ((s < .5) | (s > C - .5)) & np.array([bool(nos & {ar[k]["na"], ar[k]["nb"]}) for k in dono]) & (reto > .8)
-    torta = (reto < .94) & (longe < m + 4.3 * (1 + reto) + .1) & ~segue
-    monta = (reto >= .94) & (longe - m < -.05) & ~segue
+    # saem do mesmo nó quase pro mesmo lado: não é continuação, é uma entrando de raspão na outra. sem isso a rua de barro subia no meio da avenida
+    raspa = np.array([rasante(i, k) for k in dono])
+    segue &= ~raspa
+    torta = (reto < .94) & (longe < m + 4.3 * (1 + reto) + .1) & ~segue & ~raspa
+    monta = ((reto >= .94) | raspa) & (longe - m < -.05) & ~segue
     # duas pistas uma em cima da outra por muito tempo: a mais importante fica com a faixa
     vez = lambda k: (ar[k]["c"], -ar[k]["nf"], -ar[k]["meia"], k)
     for k in np.unique(dono[monta]):
         w = monta & (dono == k)
-        if w.sum() > 50 and vez(i) < vez(k):
+        if (w.sum() > 50 or raspa[w].any()) and vez(i) < vez(k):
             monta &= ~w
     fecha = np.zeros(len(c), bool)
     fecha[r[torta | monta]] = True

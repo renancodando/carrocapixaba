@@ -315,7 +315,7 @@ export class Mundo {
     s.areia = s.agua = 0;
     if (s.tipo > 1 || s.piso) return;
     const b = this.em(x, z), t = b?.areia, poca = ar?.poca ?? 0;
-    if (!b || (!t && poca < 0.01)) return;
+    if (!b || (!t && poca < 0.01 && !(s.barro > 0.02))) return;
     let tem = 0;
     if (t) {
       const u = Math.min(Math.max((x - b.ox) / 4 - 0.5, 0), 254.999), v = Math.min(Math.max((z - b.oz) / 4 - 0.5, 0), 254.999), i = u | 0, j = v | 0, f = u - i, k = j * 256 + i;
@@ -364,5 +364,5 @@ export class Mundo {
 }
 // acima da maior maré: água daqui pra cima é doce
 const SECO = 1.3;
-const NORMAL = [0, 1, 0], VIA = { y: 0, nx: 0, ny: 1, nz: 0, tipo: 0, piso: 0, u: 0, meia: 0, fl: 0, guia: 0 };
+const NORMAL = [0, 1, 0], VIA = { y: 0, nx: 0, ny: 1, nz: 0, tipo: 0, piso: 0, u: 0, meia: 0, fl: 0, guia: 0, barro: 0 };
 // RNCWEB

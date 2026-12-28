@@ -67,11 +67,12 @@ function areiaSolta(x, z, tem) {
 
 /**
  * O que tá por cima do asfalto nesse ponto: s.areia (0–1) e s.agua (0–1 de poça). x, z já no atlas de 8 km; s traz o que a
- * malha sabe da rua (u, meia, fl, guia). Os ruídos miúdos do shader ficaram de fora, o pneu não percebe.
+ * malha sabe da rua (u, meia, fl, guia, barro). Os ruídos miúdos do shader ficaram de fora, o pneu não percebe.
  */
 export function pele(x, z, s, tem, poca, chuva) {
   const u = Math.abs(s.u), meia = s.meia, nf = Math.max(s.fl & 7, 1), util = (meia * 2) / nf, k = (s.u + meia) / util, q = Math.abs(k - Math.floor(k) - 0.5) * util, trilha = s.tipo ? 0.3 : Math.exp(-(((q - Math.min(util * 0.25, 0.82)) / 0.3) ** 2));
   s.areia = tem > 0.02 ? areiaSolta(x, z, tem * (s.tipo ? 0.16 : 0.16 * (1 - 0.7 * trilha) + (0.94 + 0.112 * trilha) * s.guia * degrau(meia - 1.5, meia - 0.05, u))) : 0;
+  if (s.barro > 0.02) s.areia = Math.max(s.areia, suave((s.barro - 0.85 * (ruido(x * 0.7, z * 0.7) * 0.45 + ruido(x * 2.6, z * 2.6) * 0.33 + 0.11)) / 0.24) * (0.7 + 0.3 * degrau(0.3, 0.8, s.barro)));
   s.agua = 0;
   if (poca < 0.01) return;
   const baixo = s.tipo ? 0.5 : 0.5 + (s.fl & 8 ? 0.1 : 0.5 * (1 - degrau(0, meia * 0.5, u))) - 1.3 * degrau(meia - 1.1, meia - 0.15, u) - 0.35 * trilha, corte = 0.8 - poca * (0.17 + 0.07 * Math.min(chuva, 1.5));

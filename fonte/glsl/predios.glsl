@@ -318,17 +318,22 @@ void main() {
       } else {
         m.cor *= mix(1., d.x, .22) * (.94 + .12 * ruidoV(vUV * .3 + s)) * (1. - vec3(.3, .33, .4) * smoothstep(.6, 0., vUV.y) * ruidoV(vUV * vec2(1.4, .7) + s));
         m.cor *= 1. - vec3(.3, .28, .33) * smoothstep(.5, .95, ruidoV(vec2(vUV.x * 3.4, vUV.y * .4 + s))) * smoothstep(1.1, 0., vD.w - vUV.y) * acaso1(s * .07);
-        if (dist < 90.) m.cor = pintura(m.cor, vUV, vec2(vD.z, vD.w), s + ex * 13., .34);
+        bool fora = ex < 8.5; // ninguém picha o muro por dentro
+        if (dist < 90. && fora) m.cor = pintura(m.cor, vUV, vec2(vD.z, vD.w), s + ex * 13., .34);
         vec2 cl = abs(vUV - vec2(.42, 1.42)) - vec2(.17, .24); // caixa do relógio de luz, com o visorzinho que ninguém consegue ler
         float cd = max(cl.x, cl.y);
-        if (dist < 60. && vD.z > 2. && vD.w > 1.8 && acaso1(s * .19 + ex) < .4 && cd < .03) m.cor = cd > 0. ? m.cor * .55 : mix(vec3(.3, .31, .31), vec3(.05, .06, .06), step(length(vUV - vec2(.42, 1.52)), .075)) * (.85 + .3 * ruidoV(vUV * vec2(30., 4.)));
+        if (dist < 60. && fora && vD.z > 2. && vD.w > 1.8 && acaso1(s * .19 + ex) < .4 && cd < .03) m.cor = cd > 0. ? m.cor * .55 : mix(vec3(.3, .31, .31), vec3(.05, .06, .06), step(length(vUV - vec2(.42, 1.52)), .075)) * (.85 + .3 * ruidoV(vUV * vec2(30., 4.)));
         m.n = normalize(n + (vec3(-n.z, 0., n.x) * d.z - vec3(0, 1, 0) * d.w) * .05 * perto);
       }
     }
   } else {
     m.oc = 1.;
     float plano = 0.;
-    if (t == 7) {
+    if (n.y < 0.) { // telhado visto de baixo: ripa no escuro, e a água da chuva não chega aqui
+      float r = vUV.x / .11;
+      m.cor = vCor * (.75 + .4 * acaso1(floor(r) + s)) * (1. - .55 * smoothstep(.1, .0, fract(r)) * perto);
+      m.oc = .6;
+    } else if (t == 7) {
       vec4 d = detalhe(vUV * .42, 11.);
       m.cor = vCor * mix(1., d.x, .4 + .6 * perto) * (.7 + .5 * ruidoV(vUV * .6 + s));
       m.cor = mix(m.cor, vec3(.06, .055, .045), smoothstep(.55, .85, ruidoV(vUV * vec2(1.1, .35) + s * .1)) * .6);
@@ -358,7 +363,7 @@ void main() {
       vec3 tx = normalize(cross(vec3(0, 1, 0), n) + 1e-4);
       m.n = normalize(n + tx * (smoothstep(0., .12, r) * step(r, .12) - smoothstep(.3, .5, r) * step(r, .5)) * .5 * perto);
     }
-    molhar(m, xz, .8, .5, plano);
+    if (n.y > 0.) molhar(m, xz, .8, .5, plano);
     poste *= .15;
   }
   if (t < 7) { m.cor *= 1. - .3 * uMolhado * step(vidro, .5); m.rug = mix(m.rug, m.rug * .6, uMolhado); }

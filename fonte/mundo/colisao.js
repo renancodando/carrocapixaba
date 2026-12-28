@@ -13,21 +13,24 @@ function encher(n, caixa, larg = N, cel = CEL) {
 
 /** pecas: [buffer de vértices, índices, onde começa cada triângulo pisável]. O que cai fora do bloco é problema do vizinho. */
 export function gradeVias(pecas) {
-  const n = pecas.reduce((t, p) => t + p[2].length, 0), tri = new Float32Array(n * 9), tipo = new Uint8Array(n * 4), us = new Int16Array(n * 4); // us: onde cada quina fica na largura da rua, e a meia largura
+  const n = pecas.reduce((t, p) => t + p[2].length, 0), tri = new Float32Array(n * 9), tipo = new Uint8Array(n * 4), us = new Int16Array(n * 4), barro = new Uint8Array(n * 3); // us: onde cada quina fica na largura da rua, e a meia largura
   let k = 0;
   for (const [buf, idx, col] of pecas) {
-    const f = new Float32Array(buf), u8 = new Uint8Array(buf), i16 = new Int16Array(buf);
+    const f = new Float32Array(buf), u8 = new Uint8Array(buf), i16 = new Int16Array(buf), u16 = new Uint16Array(buf);
+    // barro que veio da rua de chão. no cruzamento ele mora na quina, na fita é a distância até a ponta (vias.glsl faz a msm conta)
+    const sujo = (v) => { const t = u8[v * 4 + 24], d = Math.min(u16[v * 2 + 10], u16[v * 2 + 11]) / 64; return t === 1 ? u16[v * 2 + 11] / 512 : u8[v * 4 + 25] & 128 ? 1 - d / 3.8 : 0; };
     for (const c of col) {
       const a = idx[c] * 8, b = idx[c + 1] * 8, d = idx[c + 2] * 8;
       if (Math.max(f[a], f[b], f[d]) < -1 || Math.max(f[a + 2], f[b + 2], f[d + 2]) < -1 || Math.min(f[a], f[b], f[d]) > 1025 || Math.min(f[a + 2], f[b + 2], f[d + 2]) > 1025) continue;
       tri.set([f[a], f[a + 1], f[a + 2], f[b], f[b + 1], f[b + 2], f[d], f[d + 1], f[d + 2]], k * 9);
       us.set([i16[a * 2 + 8], i16[b * 2 + 8], i16[d * 2 + 8], i16[a * 2 + 9]], k * 4);
       tipo.set([u8[a * 4 + 24], u8[a * 4 + 25] & 7, u8[a * 4 + 26], u8[a * 4 + 27]], k * 4);
+      barro.set([a, b, d].map((v) => Math.max(sujo(v), 0) * 255), k * 3);
       k++;
     }
   }
   const g = encher(k, (q) => { const o = q * 9; return [Math.min(tri[o], tri[o + 3], tri[o + 6]), Math.min(tri[o + 2], tri[o + 5], tri[o + 8]), Math.max(tri[o], tri[o + 3], tri[o + 6]), Math.max(tri[o + 2], tri[o + 5], tri[o + 8])]; });
-  return { tri: tri.slice(0, k * 9), tipo: tipo.slice(0, k * 4), us: us.slice(0, k * 4), ...g };
+  return { tri: tri.slice(0, k * 9), tipo: tipo.slice(0, k * 4), us: us.slice(0, k * 4), barro: barro.slice(0, k * 3), ...g };
 }
 
 /** paredes e muretas: [x0, z0, x1, z1, base, topo]; troncos: [x, z, raio] */
@@ -37,7 +40,7 @@ export function gradeParedes(segs, troncos) {
   return { segs, conta: g.conta, lista: g.lista, troncos, tconta: t.conta, tlista: t.lista };
 }
 
-/** Triângulo mais alto que ainda tá abaixo de `teto`. saida: { y, nx, ny, nz, tipo, piso, u, meia, fl, guia } */
+/** Triângulo mais alto que ainda tá abaixo de `teto`. saida: { y, nx, ny, nz, tipo, piso, u, meia, fl, guia, barro } */
 export function pisoVia(g, x, z, teto, saida) {
   const i = Math.floor(x / CEL), j = Math.floor(z / CEL);
   if (i < 0 || j < 0 || i >= N || j >= N) return false;
@@ -64,6 +67,8 @@ export function pisoVia(g, x, z, teto, saida) {
   saida.u = (u0 + (m[q + 1] - u0) * pu + (m[q + 2] - u0) * pv) / 1024;
   saida.meia = m[q + 3] / 1024;
   saida.guia = g.tipo[q + 3] & (saida.u > 0 ? 16 : 8) ? 0 : 1;
+  const w = g.barro, b = qual * 3;
+  saida.barro = (w[b] + (w[b + 1] - w[b]) * pu + (w[b + 2] - w[b]) * pv) / 255;
   return true;
 }
 

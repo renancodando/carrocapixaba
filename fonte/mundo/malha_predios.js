@@ -141,7 +141,10 @@ export function malhaPredios(b, pr, gs, H, rua, vs = [], solo = (x, z) => H.em(x
       if (quatro) {
         plano([W(A, B, y0), W(A, -B, y0), W(A - rec, 0, y1)], s, mat, ct, 0, [az, -ax]);
         plano([W(-A, -B, y0), W(-A, B, y0), W(-A + rec, 0, y1)], s, mat, ct, 0, [-az, ax]);
-      } else for (const g of [1, -1]) {
+        // casa de esquina chanfrada não enche o telhado, e quem olhava de baixo via o céu entre a parede e a testeira
+        if (area < 3.94 * ca * cl) plano([W(-A, -B, y0), W(A, -B, y0), W(A, B, y0), W(-A, B, y0)], s, mat, forro, 0, [ax, az]);
+      } else for (const g of [1, -1]) plano([W(-A * g, 0, y1), W(A * g, 0, y1), W(A * g, B * g, y0), W(-A * g, B * g, y0)], s, mat, forro, 0, [ax, az]);
+      if (!quatro) for (const g of [1, -1]) {
         const A2 = ca * g, y2 = alto - 0.02;
         plano(g > 0 ? [W(A2, cl, y2), W(A2, -cl, y2), W(A2, 0, y2 + cl * cai)] : [W(A2, -cl, y2), W(A2, cl, y2), W(A2, 0, y2 + cl * cai)], s, P.reboco, cor, ex, [ax, az]);
       }

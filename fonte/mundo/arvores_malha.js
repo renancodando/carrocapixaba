@@ -240,7 +240,7 @@ export function pintarRamos() {
     }
   }));
   // casuarina não tem folha, tem fiapo: raminho que sai pro lado, tomba, e um monte de linha pendurada. pintada em leque ela virava pinheiro de Natal
-  quarto(512, 0, () => [['#39443a', '#424d3c'], ['#4f5b47', '#58634d', '#475240'], ['#727d64', '#7f896d', '#667159', '#8a8f70']].forEach((cores, a) => {
+  quarto(512, 0, () => [['#343d28', '#3d4629'], ['#49542f', '#525d35', '#414b2b'], ['#6b7549', '#778150', '#5f6a41', '#838755']].forEach((cores, a) => {
     for (let r = 0; r < 6; r++) {
       const abre = ((r + rnd()) / 6 - 0.5) * 4.4, px = (rnd() - 0.5) * 110, py = -80 + (rnd() - 0.5) * 130 + a * 12, c = 90 + rnd() * 110, fx = px + Math.sin(abre) * c, fy = py + Math.cos(abre) * c * 0.8 + 38, mx = px + Math.sin(abre) * c * 0.55, my = py + Math.cos(abre) * c * 0.5 - 22;
       risco([px, py, mx, my, fx, fy], 2.1, '#5d5342', normalCor(0, 0, LUZ[a] * 0.8));

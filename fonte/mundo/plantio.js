@@ -114,7 +114,11 @@ export function plantar(b, vs, H, ocup, piso, baixo, malhaPostes, rua) {
     }
   }
 
-  /* carro parado no meio-fio */
+  /* carro parado no meio-fio. palmeira nascida rente à guia fica com a vaga dela, senão o carro amanhecia abraçado no tronco */
+  const T = saida.troncos, encostado = (x, z, tx, tz) => {
+    for (let k = 0; k < T.length; k += 3) { const a = T[k] - x, c = T[k + 1] - z; if (Math.abs(a * tx + c * tz) < 2.9 && Math.abs(c * tx - a * tz) < 1.15 + T[k + 2]) return true; }
+    return false;
+  };
   for (const v of vs) {
     if (!v.urbana || v.ponte || v.alca || v.rotatoria || v.classe > 4 || v.classe < 2 || v.meia < 3.3 || v.t1 - v.t0 < 24) continue;
     const r = {}, lados = v.meia > 4.7 && v.classe > 2 ? [1, -1] : [rnd() < 0.5 ? 1 : -1], dens = 0.16 + rnd() * 0.34;
@@ -123,6 +127,7 @@ export function plantar(b, vs, H, ocup, piso, baixo, malhaPostes, rua) {
       emVia(v, q, r);
       const px = -r.tz * lado, pz = r.tx * lado, x = r.x + px * (v.meia - 1.02), z = r.z + pz * (v.meia - 1.02);
       if (x < 0 || z < 0 || x >= 1024 || z >= 1024) continue;
+      if (encostado(x, z, r.tx, r.tz)) continue;
       const contra = v.mao ? 1 : lado;
       saida.carros.push(x, H.em(x, z) + 0.02, z, Math.atan2(r.tx * contra, r.tz * contra) + (rnd() - 0.5) * 0.05, Math.floor(rnd() * 997), rnd());
     }
