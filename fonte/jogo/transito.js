@@ -103,7 +103,7 @@ class Motorista {
         alvo = Math.min(alvo, Math.sqrt(2.6 * this.prox.raio + Math.max(0, f) * 3.2));
         const si = this.v.sinais?.find((q) => q.sentido === this.sentido);
         if (si) { const c = faseSemaforo(si.chave, tempo); if ((c === 0 || (c === 1 && f > this.vel * 1.1)) && f > -1) para(f - 1.2); }
-        const cruza = this.sentido > 0 ? this.v.cruzB : this.v.cruzA;
+        const cruza = this.sentido > 0 ? this.v.cedeB : this.v.cedeA;
         if (!si && cruza && f < 14) this.jogo.transito.vezDe(this, f) || para(f - 0.8);
       } else if (this.prox === 'acabou') para(f - 1);
     }
@@ -185,7 +185,7 @@ export class Transito {
   vezDe(c, f) {
     const no = c.no, d = this.nos.get(no);
     if (d && d.c !== c && this.t - d.t < 7 && !d.c.morto) return false;
-    for (const o of this.l) if (o !== c && !o.curva && o.no === no && o.prox && o.v.classe < c.v.classe && o.fim() < 26 && o.vel > 2.5) return false;
+    for (const o of this.l) if (o !== c && !o.curva && o.no === no && o.prox && !(o.sentido > 0 ? o.v.cedeB : o.v.cedeA) && o.fim() < Math.max(26, o.vel * 2.6) && o.vel > 2.5) return false;
     if (f < 5) this.nos.set(no, { c, t: this.t });
     return true;
   }

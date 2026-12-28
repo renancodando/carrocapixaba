@@ -134,6 +134,7 @@ export default class Carros {
     this.moveis.forEach((c, k) => { c.mais[3] = k < 5 ? k + 2 : 0; });
     for (const c of this.moveis) this.por(c, cam);
     if (this.heroi) this.por(this.heroi, cam);
+    for (const [x, y, z, k, g, l, c] of this.mundo.pes ?? []) this.sob.d.push(x - cam.pos[0], y - cam.pos[1], z - cam.pos[2], k, 0, Math.sin(g / 2), 0, Math.cos(g / 2), l, c);
     for (const g of this.usa) for (const n of ['c0', 'r0', 'c1', 'r1', 'c2', 'c3', 's1', 'sr', 's2', 's3']) if (g[n]) subirPilha(g[n]);
     if (this.heroi) { subirPilha(this.hm.c); subirPilha(this.hm.r); }
     for (const [m, n] of [[this.sob, 10], [this.facho, 9], [this.lume, 7]]) { m.qtd = m.d.length / n; if (!m.qtd) continue; gl.bindBuffer(gl.ARRAY_BUFFER, m.inst); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(m.d), gl.DYNAMIC_DRAW); }

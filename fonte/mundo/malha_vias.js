@@ -137,6 +137,8 @@ export function malhaVias(vs, det, cz, gs, H, chaoBaixo, todas = vs, oz = 0) {
     v.faixasPed = limpos.filter((e) => e.tipo === T.faixa).map((e) => e.s);
     // faixa colada na esquina empurra a retenção pra trás dela
     const recuo = (v.faixasPed.some((s) => s < v.t0 + 8) ? 32 : 0) | (v.faixasPed.some((s) => s > v.t1 - 8) ? 64 : 0);
+    // retenção só pra quem cede a vez ou tem semáforo. avenida com PARE em toda esquina é coisa de quem nunca dirigiu
+    const sinal = (perto) => det[iv].some((d) => d.tipo === 1 && perto(d.s)), piso = v.piso | (v.cedeA ? 8 : 0) | (v.cedeB ? 16 : 0) | (v.cedeA || sinal((s) => s < v.t0 + 14) ? 32 : 0) | (v.cedeB || sinal((s) => s > v.t1 - 14) ? 64 : 0);
     const trechos = [];
     let ini = v.t0;
     for (const e of limpos) {
@@ -177,7 +179,7 @@ export function malhaVias(vs, det, cz, gs, H, chaoBaixo, todas = vs, oz = 0) {
             const u = (i / (nl - 1) * 2 - 1) * v.meia, x = r.x + px * u, z = r.z + pz * u, bomba = Math.min((v.meia - Math.abs(u)) * 0.02, 0.07) * fim;
             const y = (v.ponte ? r.y : H.em(x, z)) + bomba + meio * (1 - (u / v.meia) ** 2) + lom * suave((v.meia - Math.abs(u)) / 0.35 + 0.15) - enterra;
             const n = v.ponte ? [0, 1, 0] : H.normal(x, z);
-            agora.push(vert(x, y, z, e ? q - e.s : q, u, v.meia, v.cruzA ? q - v.t0 : 900, v.cruzB ? v.t1 - q : 900, e ? e.tipo : T.fita, v.piso, flags, v.classe | recuo | beira, n[0] - px * u * 0.004, n[1], n[2] - pz * u * 0.004));
+            agora.push(vert(x, y, z, e ? q - e.s : q, u, v.meia, v.cruzA ? q - v.t0 : 900, v.cruzB ? v.t1 - q : 900, e ? e.tipo : T.fita, piso, flags, v.classe | recuo | beira, n[0] - px * u * 0.004, n[1], n[2] - pz * u * 0.004));
           }
           if (ant) for (let i = 0; i < nl - 1; i++) m.quad(ant[i], ant[i + 1], agora[i + 1], agora[i]);
           ant = agora;

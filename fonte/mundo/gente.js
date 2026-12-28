@@ -4,7 +4,7 @@ import { abrirPacote } from './materiais.js';
 import { RAD, limitar, misturar, saturar, suavizar, anguloCurto, aproximar, aproximarAngulo } from '../base/matematica.js';
 import { CADEIRAS } from './objetos.js';
 
-const PASSO = 64, TIPOS = ['rapaz', 'senhor', 'banhista', 'moca', 'jeans', 'verao'];
+const N = {}, PASSO = 64, TIPOS = ['rapaz', 'senhor', 'banhista', 'moca', 'jeans', 'verao'];
 const [CE, CD, JE, JD, TE, TD, INC, GIR, OE, OD, VE, VD, AE, AD, NOD, OLHA] = Array(16).keys();
 /** Ângulo das juntas ao longo da passada, em graus: medida de laboratório de marcha, 10 amostras por ciclo. */
 const ANDA = { coxa: [28, 24, 14, 4, -5, -10, -4, 14, 28, 31], joelho: [4, 16, 16, 9, 5, 12, 36, 60, 40, 10], pe: [0, -5, 3, 7, 10, 2, -16, -6, 1, 2] };
@@ -147,6 +147,29 @@ export default class Gente {
   }
   areiaPerto(x, z) { for (const [a, c] of [[40, 0], [-40, 0], [0, 40], [0, -40]]) { const b = this.mundo.em(x + a, z + c); if (b?.piso[((z + c - b.oz) >> 3) * 128 + ((x + a - b.ox) >> 3)] === 1) return true; } return false; }
 
+  /** Caminhada na beira: acha a areia molhada mais perto do ponto sorteado e segue a linha da maré. */
+  beira(cam, mar, primeira) {
+    const a = Math.random() * 6.2832, d = primeira ? 10 + Math.random() * this.alcance : misturar(0.65, 1, Math.random()) * this.alcance, s = {};
+    let x = cam.pos[0] + Math.sin(a) * d, z = cam.pos[2] + Math.cos(a) * d;
+    for (let k = 0; k < 14; k++) {
+      if (!this.mundo.chao(x, z, 1e4, s) || s.tipo !== 255 || s.piso !== 1 || s.y > mar + 4 || s.y < mar - 1) return;
+      const falta = s.y - mar - 0.55, l = Math.hypot(s.nx, s.nz);
+      if (Math.abs(falta) < 0.3) break;
+      if (l < 0.004 || k === 13) return;
+      x += (s.nx / l) * Math.sign(falta) * 5; z += (s.nz / l) * Math.sign(falta) * 5;
+    }
+    const corre = Math.random() < 0.28, n = !corre && Math.random() < 0.45 ? 2 : 1, sent = Math.random() < 0.5 ? 1 : -1, ritmo = corre ? 2.5 + Math.random() * 0.9 : 0.95 + Math.random() * 0.4;
+    for (let k = 0; k < n; k++) { const p = this.nova(corre ? (Math.random() < 0.6 ? 2 : 5) : [2, 5, 0, 3, 5][Math.floor(Math.random() * 5)], 'beira'); Object.assign(p, { x: x + k * 0.5, z: z + k * 0.4, y: s.y, sent, ritmo, nivel: 0.3 + k * 0.07 + Math.random() * 0.3, g: Math.atan2(-s.nz * sent, s.nx * sent) }); this.l.push(p); }
+  }
+  margem(p, dt, mar) {
+    const s = N, ok = this.mundo.chao(p.x, p.z, p.y + 2, s), l = Math.hypot(s.nx, s.nz);
+    if (!ok || l < 1e-3) return;
+    const ux = s.nx / l, uz = s.nz / l, k = limitar((s.y - mar - p.nivel) * 1.6, -0.9, 0.9);
+    p.vel = aproximar(p.vel, p.ritmo, 5, dt);
+    p.g = aproximarAngulo(p.g, Math.atan2(-uz * p.sent + ux * k, ux * p.sent + uz * k), 1.8, dt);
+    p.x += Math.sin(p.g) * p.vel * dt; p.z += Math.cos(p.g) * p.vel * dt;
+  }
+
   /** Cada guarda-sol tem a sua turma: quem senta, quem deita na canga, quem tá na água. */
   turma(b, i, mar) {
     const s = b.sois, x = s[i] + b.ox, z = s[i + 2] + b.oz, g = s[i + 3], c = Math.cos(g), q = Math.sin(g), sorte = (k) => { const v = Math.sin((s[i] + s[i + 2] * 1.7) * 12.9898 + k * 78.233) * 43758.5453; return v - Math.floor(v); }, l = [], chao = {};
@@ -254,8 +277,12 @@ export default class Gente {
     if (!this.modelos) return;
     const P = cam.pos, R = this.alcance, chove = chuva > 0.4, cheio = this.lotacao(hora) * (chove ? 0.45 : 1);
     if (percurso !== this.palco) this.plateia(percurso);
+    /* beira d'água */
+    let naBeira = 0, torcida = 0;
+    for (const p of this.l) { if (p.faz === 'beira') naBeira++; else if (p.faz === 'torce') torcida++; }
+    if (sol > 2 && !chove && naBeira < this.teto * 0.4) for (let i = 0; i < (this.primeira > 0 ? 6 : 2); i++) this.beira(cam, mar, this.primeira > 0);
     /* calçada */
-    const naRua = this.l.reduce((n, p) => n + (p.faz === 'torce' ? 0 : 1), 0), falta = Math.round(this.meta * cheio) - naRua;
+    const naRua = this.l.length - torcida - naBeira, falta = Math.round(this.meta * cheio) - naRua;
     for (let i = 0, n = Math.min(falta, this.primeira > 0 ? 8 : 1); i < n; i++) this.calcada(cam, this.primeira > 0);
     this.primeira--;
     this.l = this.l.filter((p) => (p.via?.morta ? false : p.faz === 'torce' ? true : Math.hypot(p.x - P[0], p.z - P[2]) < R * 1.12));
@@ -282,7 +309,7 @@ export default class Gente {
       if (d > R * 1.1) continue;
       const corre = d < 75 && this.fugir(p, corpos, dt);
       if (!corre) {
-        if (p.medo > 0.2 || p.fixo || p.faz === 'para') { p.vel = aproximar(p.vel, 0, 9, dt); if (p.medo > 0 && p.susto > -1.6) p.g = aproximarAngulo(p.g, Math.atan2(J[0] - p.x, J[2] - p.z), 6, dt); if (corre === false && p.medo > 0 && p.fixo && p.faz !== 'torce') p.faz = 'para'; } else this.caminhar(p, dt);
+        if (p.medo > 0.2 || p.fixo || p.faz === 'para') { p.vel = aproximar(p.vel, 0, 9, dt); if (p.medo > 0 && p.susto > -1.6) p.g = aproximarAngulo(p.g, Math.atan2(J[0] - p.x, J[2] - p.z), 6, dt); if (corre === false && p.medo > 0 && p.fixo && p.faz !== 'torce') p.faz = 'para'; } else if (p.faz === 'beira') this.margem(p, dt, mar); else this.caminhar(p, dt);
       }
       this.desviar(p, corpos);
       if (p.vel > 0.1 || p.medo > 0) if (this.mundo.chao(p.x, p.z, p.y + 1.1, s)) p.y = aproximar(p.y, s.y, 14, dt);
@@ -307,6 +334,8 @@ export default class Gente {
       if (p.canga !== undefined) canga.push(p);
       if (p.guarda) chuva.push(p);
     }
+    // mancha de contato no pé (quem desenha é a camada dos carros, que já tem isso pronto): sem ela o povo levita qdo fecha o tempo
+    this.mundo.pes = listas.flat(2).filter((p) => p.d < 45 && p.faz !== 'agua').map((p) => (p.faz === 'deita' ? [p.x, p.y + 0.02, p.z, 0.8, p.g, 0.14, 0.62] : [p.x, p.y + 0.02, p.z, 1.15, p.g, 0.06, 0.1]));
     listas.forEach((t, i) => t.forEach((l, n) => this.subir(this.modelos[i].nivel[n], l, P, R)));
     this.subir(this.acessorios[0].nivel[0], canga, P, R, 1);
     this.subir(this.acessorios[1].nivel[0], chuva, P, R, 2);

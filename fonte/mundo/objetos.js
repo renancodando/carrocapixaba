@@ -98,7 +98,7 @@ export default class Objetos {
       if (v.ponte || v.alca || v.rotatoria || v.classe > 5) return;
       const f = v.urbana ? 0.7 : 1.9, sent = v.mao ? [1] : [1, -1];
       if (v.classe <= 2 && v.L > 160 && i % 2 === 0) for (const q of sent) poe(v, v.L * (q > 0 ? 0.3 : 0.7), q, v.vmax >= 100 ? 4 : v.vmax >= 80 ? 3 : v.vmax >= 60 ? 2 : 1, f);
-      if (v.classe > 2 && v.classe < 5 && v.L > 45) { if (v.cruzB) poe(v, v.t1 - 2.2, 1, 0, f); if (v.cruzA && !v.mao) poe(v, v.t0 + 2.2, -1, 0, f); }
+      if (v.classe > 2 && v.classe < 5 && v.L > 45) { if (v.cedeB) poe(v, v.t1 - 2.2, 1, 0, f); if (v.cedeA && !v.mao) poe(v, v.t0 + 2.2, -1, 0, f); }
       for (const s of v.lombas ?? []) for (const q of sent) poe(v, Math.max(1, Math.min(v.L - 1, s - q * 28)), q, 5, f);
     });
     const s = {};

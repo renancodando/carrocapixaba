@@ -19,8 +19,8 @@ function empacotarRede(nomes, vs) {
   const lista = vs.map((v) => {
     const i0 = k;
     for (let q = 0; q < v.c.length; q++, k++) pts.set([v.p[q * 2], v.p[q * 2 + 1], v.c[q], v.z ? v.z[q] : NaN], k * 4);
-    const { a, b, classe, piso, faixas, mao, ponte, urbana, alca, rotatoria, cruzA, cruzB, meia, vmax, nome, t0, t1, L, lombas } = v;
-    return { i0, i1: k, a, b, classe, piso, faixas, mao, ponte, urbana, alca, rotatoria, cruzA, cruzB, meia, vmax, nome, t0, t1, L, lombas };
+    const { a, b, classe, piso, faixas, mao, ponte, urbana, alca, rotatoria, cruzA, cruzB, cedeA, cedeB, meia, vmax, nome, t0, t1, L, lombas } = v;
+    return { i0, i1: k, a, b, classe, piso, faixas, mao, ponte, urbana, alca, rotatoria, cruzA, cruzB, cedeA, cedeB, meia, vmax, nome, t0, t1, L, lombas };
   });
   return { nomes, pts, vias: lista };
 }

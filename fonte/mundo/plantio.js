@@ -113,9 +113,10 @@ export function plantar(b, vs, H, ocup, piso, baixo, malhaPostes, rua) {
   for (let j = 1; j < 127; j++) for (let i = 1; i < 127; i++) {
     if (piso[j * 128 + i] !== 1 || baia(i, j)) continue;
     const y = baixo[j * 129 + i];
-    if (y < 1.3 || y > 3.6 || rnd() > 0.24 || !perto(ocup, i * 4, j * 4, 36)) continue;
+    if (y < 1.3 || y > 3.6 || rnd() > 0.24 || ![36, 62, 88].some((r) => perto(ocup, i * 4, j * 4, r))) continue; // Camburi: a avenida afasta o prédio da areia
     const x = (i + rnd()) * 8, z = (j + rnd()) * 8;
-    if (livre(x, z) && !rua(x, z)) saida.sois.push(x, H.em(x, z), z, rnd() * 6.28, rnd());
+    // cadeira olha pro mar, que é pra onde a areia desce. ninguém paga aluguel de guarda-sol pra ver parede
+    if (livre(x, z) && !rua(x, z)) saida.sois.push(x, H.em(x, z), z, Math.atan2(H.em(x - 6, z) - H.em(x + 6, z), H.em(x, z - 6) - H.em(x, z + 6)) + (rnd() - 0.5) * 1.1, rnd());
   }
 
   /* semáforo e ponto de ônibus */

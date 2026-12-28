@@ -90,7 +90,7 @@ export function vias(b) {
     for (let k = 1; k < n; k++) c[k] = c[k - 1] + Math.hypot(p[k * 2] - p[k * 2 - 2], p[k * 2 + 1] - p[k * 2 - 1]);
     const L = c[n - 1], fim = s.vt[i * 2 + 1] / 10;
     l.push({
-      a: s.va[i], b: s.vb[i], classe: f & 7, piso: (f >> 3) & 7, faixas: (f >> 6) & 7, mao: !!(f & 512), ponte, urbana: !!(f & 2048), alca: !!(f & 4096), rotatoria: !!(f & 8192), cruzA: !!(f & 16384), cruzB: !!(f & 32768),
+      a: s.va[i], b: s.vb[i], classe: f & 7, piso: (f >> 3) & 7, faixas: (f >> 6) & 7, mao: !!(f & 512), ponte, urbana: !!(f & 2048), alca: !!(f & 4096), rotatoria: !!(f & 8192), cruzA: !!(f & 16384), cruzB: !!(f & 32768), cedeA: !!((s.vy?.[i] ?? f >> 14) & 1), cedeB: !!((s.vy?.[i] ?? f >> 14) & 2),
       meia: s.vm[i] / 10, vmax: s.vv[i], nome: b.nomes[s.vn[i]], t0: s.vt[i * 2] / 10, t1: Math.min(fim > L - 0.08 ? L : fim, L), p, c, L, z: ponte ? Float32Array.from(z.subarray(kz, kz + n), (v) => v / 32) : null,
     });
     if (ponte) kz += n;

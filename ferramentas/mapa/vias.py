@@ -12,6 +12,8 @@ from collections import Counter, defaultdict
 
 import numpy as np
 import shapely
+from scipy.sparse import csr_matrix
+from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 
 from base import BLOCO, CACHE
@@ -229,6 +231,83 @@ def cidade(ar, predios):
         a["urb"] = bool(v >= (1.6 if NOME_RUA.match(a["nome"]) else 5))
         muda += a["urb"]
     print("viraram cidade", muda, "de", len(alvo), flush=True)
+    avenida(ar, predios)
+
+
+def picos(a, passo=40):
+    n = max(1, int(a["s"][-1] / passo))
+    t = (np.arange(n) + .5) / n * a["s"][-1]
+    return np.c_[np.interp(t, a["s"], a["p"][:, 0]), np.interp(t, a["s"], a["p"][:, 1])]
+
+
+def avenida(ar, predios):
+    """Avenida larga passa longe do prédio e nem por isso vira estrada. Aqui vale o bairro em volta e o resto da própria avenida."""
+    soltas = [i for i, a in enumerate(ar) if not a["ponte"] and a["c"] <= 5 and a["sup"] not in (4, 5) and NOME_RUA.match(a["nome"])]
+    peso = np.minimum(shapely.area(predios) / 120, 6) + .4
+    arv = cKDTree(shapely.get_coordinates(shapely.centroid(predios)))
+    antes = [i for i in soltas if not ar[i]["urb"]]
+    for i in antes:
+        d = [peso[q].sum() if q else 0 for q in arv.query_ball_point(picos(ar[i]), 170)]
+        ar[i]["urb"] = bool(np.mean(np.array(d) > 20) > .5)
+    # a Dante Michelini tem calçadão de ponta a ponta, só que perto do aeroporto não tem um prédio pra contar história
+    por = {}
+    for i in soltas:
+        por.setdefault(ar[i]["nome"], []).append(i)
+    for quais in por.values():
+        falta, tem = [i for i in quais if not ar[i]["urb"]], [i for i in quais if ar[i]["urb"]]
+        if not falta or not tem:
+            continue
+        pf = [picos(ar[i]) for i in falta]
+        dono, pf, pt = np.repeat(falta, [len(p) for p in pf]), np.vstack(pf), np.vstack([picos(ar[i]) for i in tem])
+        k = cKDTree(pf).query_pairs(110, output_type="ndarray")
+        _, grupo = connected_components(csr_matrix((np.ones(len(k)), (k[:, 0], k[:, 1])), (len(pf), len(pf))), directed=False)
+        d, _ = cKDTree(pt).query(pf, distance_upper_bound=120)
+        for g in range(grupo.max() + 1):
+            q = grupo == g
+            vao, pontas = np.hypot(*np.ptp(pf[q], axis=0)), pf[q & (d < 120)]
+            if vao < 1900 and len(pontas) > 1 and np.hypot(*np.ptp(pontas, axis=0)) >= .6 * vao:
+                for i in set(dono[q]):
+                    ar[i]["urb"] = True
+    muda = [ar[i] for i in antes if ar[i]["urb"]]
+    print("avenidas que voltaram pra cidade", len(muda), f"{sum(a['s'][-1] for a in muda) / 1000:.0f} km", flush=True)
+
+
+def respiro(ar, vao=1.05):
+    """Pista dupla tem um canteirinho no meio, nem que seja a mureta. Coladas uma na outra elas viravam um terreirão de asfalto sem faixa."""
+    quem = np.array([i for i, a in enumerate(ar) if a["mao"] and not a["ponte"] and not a["rot"] and a["c"] <= 4])
+    linhas = np.array([shapely.LineString(ar[i]["p"]) for i in quem])
+    L = shapely.length(linhas)
+    dono = np.repeat(np.arange(len(quem)), np.maximum(1, (L / 11).astype(int)))
+    k = np.arange(len(dono)) - np.searchsorted(dono, dono)
+    s = (k + .5) / np.bincount(dono)[dono] * L[dono]
+    em = lambda q, v: shapely.get_coordinates(shapely.line_interpolate_point(linhas[q], v))
+    def rumo(q, v):
+        d = em(q, np.minimum(v + .8, L[q])) - em(q, np.maximum(v - .8, 0))
+        return d / np.maximum(np.hypot(*d.T), 1e-6)[:, None]
+    c, d = em(dono, s), rumo(dono, s)
+    n = np.c_[-d[:, 1], d[:, 0]] * 15
+    r, o = shapely.STRtree(linhas).query(shapely.linestrings(np.stack([c - n, c + n], 1)), predicate="intersects")
+    q = dono[r] != o
+    r, o = r[q], o[q]
+    contra = np.einsum("ij,ij->i", rumo(o, shapely.line_locate_point(linhas[o], shapely.points(c[r]))), d[r]) < -.93
+    r, o = r[contra], o[contra]
+    dist, par = np.full(len(c), 99.0), np.zeros(len(c), int)
+    for i, j, v in zip(r, o, shapely.distance(shapely.points(c[r]), linhas[o])):
+        if v < dist[i]:
+            dist[i], par[i] = v, j
+    meia = np.array([ar[i]["meia"] for i in quem])
+    corte, muda = np.searchsorted(dono, np.arange(len(quem) + 1)), 0
+    for j, i in enumerate(quem):
+        q = np.s_[corte[j]:corte[j + 1]]
+        tem = dist[q] < 90
+        if tem.mean() < .3:
+            continue
+        dd, w2 = np.percentile(dist[q][tem], 20), np.median(meia[par[q][tem]])
+        m = max((dd - vao) * meia[j] / (meia[j] + w2), max((ar[i]["nf"] or 2) * 1.42, 2.6))
+        if m < ar[i]["meia"] - .02:
+            ar[i]["meia"] = float(m)
+            muda += L[j]
+    print("pista dupla com respiro", f"{muda / 1000:.0f} km", flush=True)
 
 
 def alturas_de_ponte(ar):
@@ -380,6 +459,7 @@ def monta():
     completa_piso(ar)
     predios = pickle.load(open(CACHE / "pegadas.pkl", "rb"))["geo"]
     largura(ar, predios)
+    respiro(ar)
     cidade(ar, predios)
     print("larguras", f"{time.time() - t:.0f}s", flush=True)
     alturas_de_ponte(ar)
@@ -391,9 +471,12 @@ def monta():
 
 
 if __name__ == "__main__":
-    if "--cidade" in sys.argv:  # só refaz a marcação urbana em cima do que já tá pronto
+    if {"--cidade", "--respiro"} & set(sys.argv):  # só refaz um passo em cima do que já tá pronto
         trechos = pickle.load(open(CACHE / "vias.pkl", "rb"))
-        cidade(trechos, pickle.load(open(CACHE / "pegadas.pkl", "rb"))["geo"])
+        if "--cidade" in sys.argv:
+            cidade(trechos, pickle.load(open(CACHE / "pegadas.pkl", "rb"))["geo"])
+        if "--respiro" in sys.argv:
+            respiro(trechos)
         pickle.dump(trechos, open(CACHE / "vias.pkl", "wb"), protocol=5)
     else:
         monta()

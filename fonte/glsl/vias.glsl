@@ -64,7 +64,7 @@ vec2 pintura(float v, float u, float meia, int fl, int classe, vec2 fw) {
 }
 vec4 placa(vec2 uv, vec4 r) { return textureGrad(tPlacas, r.xy + clamp(uv, 0., 1.) * r.zw, dFdx(uv) * r.zw, dFdy(uv) * r.zw); }
 void main() {
-  int t = vT.x, piso = vT.y, fl = vT.z, classe = vT.w & 7;
+  int t = vT.x, piso = vT.y & 7, fl = vT.z, classe = vT.w & 7;
   float v = vF.x, u = vF.y, meia = vF.z, dist = length(vP), perto = smoothstep(150., 35., dist);
   vec2 xz = vP.xz + uAtlas.xy, uv = xz * uAtlas.z, fw = vec2(fwidth(v), fwidth(u));
   vec4 macro = texture(tCor, uv);
@@ -183,9 +183,9 @@ void main() {
       bool vale = (fl & 8) == 0 || u > -99.;
       if ((fl & 8) != 0) { lado = vD.y; s = 1.; }
       if ((vT.w & (s > 0. ? 64 : 32)) != 0) lado -= 5.4; // para antes da faixa, não em cima do pedestre
-      if (vale && lado < 9.) {
+      if (vale && lado < 9. && (vT.y & (s > 0. ? 64 : 32)) != 0) {
         tt.x = max(tt.x, risca(lado - 1.25, .2, max(fw.x, .02)) * step(.25, meia - abs(u)));
-        if (classe > 2) {
+        if (classe > 2 && (vT.y & (s > 0. ? 16 : 8)) != 0) {
           vec2 q = vec2((u * s - cu) / 2. + .5, (lado - 2.4) / 2.6);
           if (q.x > 0. && q.x < 1. && q.y > 0. && q.y < 1.) tt.x = max(tt.x, placa(vec2(q.x, q.y), vec4(0., 0., .25, .25)).a);
         }

@@ -66,6 +66,7 @@ def carrega():
             p["emenda_a"], p["emenda_b"] = k > 0, k < len(cortes) - 2
             pedacos.append(p)
             ant = fim
+    preferencia(pedacos)
     linhas = np.array([LineString(a["p"]) for a in pedacos])
     meio = shapely.get_coordinates(shapely.line_interpolate_point(linhas, .5, normalized=True))
     peg = pickle.load(open(CACHE / "pegadas.pkl", "rb"))
@@ -77,6 +78,34 @@ def carrega():
     g_.update(ar=pedacos, linhas=linhas, meio=meio, arv=shapely.STRtree(linhas), peg=peg, arvp=shapely.STRtree(peg["geo"]), cp=shapely.get_coordinates(shapely.centroid(peg["geo"])),
               areas=[a[1] for a in areas], cods=[a[0] for a in areas], arva=shapely.STRtree([a[1] for a in areas]),
               pts=np.array([(e, n) for e, n, _ in pts]), tpts=[t for *_, t in pts])
+
+
+def preferencia(pedacos):
+    """Quem tem a vez em cada esquina: segue a via mais importante que passa reto. O resto cede e ganha retenção com PARE."""
+    nos = {}
+    for i, a in enumerate(pedacos):
+        a["cede"], p = 0, a["p"]
+        if a["c"] > 5:                               # trilha não manda em ninguém
+            continue
+        k = min(2, len(p) - 1)
+        for fim, o, q in ((0, p[0], p[k]), (1, p[-1], p[-1 - k])):
+            nos.setdefault(a["nb"] if fim else a["na"], []).append((i, fim, (q - o) / max(np.hypot(*(q - o)), 1e-6)))
+    for l in nos.values():
+        if len(l) < 3:
+            continue
+        melhor, manda = None, [min(range(len(l)), key=lambda k: pedacos[l[k][0]]["c"])]
+        for x in range(len(l)):
+            for y in range(x):
+                a, b, reto = pedacos[l[x][0]], pedacos[l[y][0]], -float(l[x][2] @ l[y][2])
+                if reto < .5:
+                    continue
+                nota = (not (a["rot"] and b["rot"]), max(a["c"], b["c"]), a["nome"] != b["nome"] or not a["nome"], -min(a["nf"], b["nf"]), -min(a["meia"], b["meia"]), -round(reto, 2), a["nome"])
+                if melhor is None or nota < melhor:
+                    melhor, manda = nota, [x, y]
+        for k, (i, fim, d) in enumerate(l):
+            # quem chega quase de lado tá entrando na mesma pista, não cruzando
+            if k not in manda and max(-float(d @ l[m][2]) for m in manda) < .82:
+                pedacos[i]["cede"] |= 1 << fim
 
 
 # ---------------------------------------------------------------- relevo casado com as ruas
@@ -245,6 +274,46 @@ def passeio(p, U, arv, chao, beira):
     return saida
 
 
+def comprido(f):
+    """Canteiro curto é tira de largura constante. Bico de entroncamento e canto de esquina afinam, esses viram asfalto."""
+    if f.area < 11:
+        return False
+    r = shapely.length(shapely.maximum_inscribed_circle(f, tolerance=.1))
+    return .45 < r < 2 and f.area > .8 * 2 * r * (f.length / 2 - 2 * r)
+
+
+def cruza(i, c, d, chao, L, arv):
+    """Dos pontos com a beirada coberta por outro asfalto, quais são cruzamento mesmo. Pista paralela encostada não é."""
+    ar, m = g_["ar"], g_["ar"][i]["meia"]
+    pts = shapely.points(c)
+    r, o = arv.query(pts, predicate="dwithin", distance=m + 22)
+    q = np.array([chao[k] != i for k in o], bool)
+    r, o = r[q], o[q]
+    if not len(r):
+        return np.ones(len(c), bool)
+    dono, C = np.array([chao[k] for k in o]), shapely.length(L[o])
+    s = shapely.line_locate_point(L[o], pts[r])
+    em = lambda v: shapely.get_coordinates(shapely.line_interpolate_point(L[o], v))
+    t = em(np.minimum(s + .8, C)) - em(np.maximum(s - .8, 0))
+    t /= np.maximum(np.hypot(*t.T), 1e-6)[:, None]
+    reto = np.abs(np.einsum("ij,ij->i", t, d[r]))
+    m2 = np.array([ar[k]["meia"] for k in dono])
+    longe = shapely.distance(pts[r], L[o]) - m2
+    nos = {ar[i]["na"], ar[i]["nb"]}
+    segue = ((s < .5) | (s > C - .5)) & np.array([bool(nos & {ar[k]["na"], ar[k]["nb"]}) for k in dono]) & (reto > .8)
+    torta = (reto < .94) & (longe < m + 4.3 * (1 + reto) + .1) & ~segue
+    monta = (reto >= .94) & (longe - m < -.05) & ~segue
+    # duas pistas uma em cima da outra por muito tempo: a mais importante fica com a faixa
+    vez = lambda k: (ar[k]["c"], -ar[k]["nf"], -ar[k]["meia"], k)
+    for k in np.unique(dono[monta]):
+        w = monta & (dono == k)
+        if w.sum() > 50 and vez(i) < vez(k):
+            monta &= ~w
+    fecha = np.zeros(len(c), bool)
+    fecha[r[torta | monta]] = True
+    return fecha
+
+
 def malha(bx, by):
     x0, y0 = bx * BLOCO, by * BLOCO
     cx = shapely.box(x0 - 70, y0 - 70, x0 + BLOCO + 70, y0 + BLOCO + 70)
@@ -268,13 +337,13 @@ def malha(bx, by):
                 v = nos.setdefault(no, [q, 9, 0])
                 v[1], v[2] = min(v[1], a["meia"]), v[2] + 1
     discos = [shapely.Point(q).buffer(r * .985, quad_segs=5) for q, r, k in nos.values() if k > 1]
-    U = unary_union([*corpos, *discos]).buffer(.6, quad_segs=2).buffer(-.6, quad_segs=2)
+    U = unary_union([*corpos, *discos]).buffer(.3, quad_segs=2).buffer(-.3, quad_segs=2)
     R = 4.2
     filete = shapely.get_parts(U.buffer(R, quad_segs=3).buffer(-R, quad_segs=3).difference(U))
-    U = unary_union([U, *[f.buffer(.02) for f in filete if .05 < f.area < 42]]).buffer(0)
+    U = unary_union([U, *[f.buffer(.02) for f in filete if .05 < f.area < 42 and not comprido(f)]]).buffer(0)
     U = shapely.simplify(U, .05)
     shapely.prepare(U)
-    fitas = []
+    fitas, lado = [], shapely.STRtree(L)
     for i in chao:
         a = ar[i]
         C = a["s"][-1]
@@ -285,6 +354,8 @@ def malha(bx, by):
         d /= np.maximum(np.hypot(*d.T), 1e-6)[:, None]
         nrm = np.c_[-d[:, 1], d[:, 0]] * (a["meia"] + .14)
         cob = shapely.contains_xy(U, c + nrm) | shapely.contains_xy(U, c - nrm)
+        if cob.any():
+            cob[cob] = cruza(i, c[cob], d[cob], chao, L, lado)
         livre = np.where(~cob)[0]
         if a.get("emenda_a") and cob[0] and len(livre):
             livre = np.r_[0, livre]
@@ -301,7 +372,7 @@ def malha(bx, by):
         if vao[1] > vao[0]:
             fitas.append(substring(linhas[i], *vao).buffer(a["meia"], cap_style="flat", join_style="round", quad_segs=4))
     J = U.difference(unary_union(fitas).buffer(.004)) if fitas else U
-    arv = shapely.STRtree(L)
+    arv = lado
 
     def dono_de(pt):
         k = arv.nearest(pt)
@@ -408,8 +479,22 @@ def secoes_rua(x0, y0, areas, guias):
     }
 
 
+def gramado(piso, foto, bx, by):
+    """Pro satélite tudo que não é mato é cidade. Sem prédio por perto e com cara de verde na foto, é gramado de orla."""
+    j, i = np.where(piso == 7)
+    if not len(j):
+        return piso
+    perto = np.zeros(len(j), bool)
+    perto[g_["arvp"].query(shapely.points(bx * BLOCO + i * 8 + 4, (by + 1) * BLOCO - j * 8 - 4), predicate="dwithin", distance=38)[0]] = True
+    c = foto.reshape(128, 2, 128, 2, 3).astype("f4").mean((1, 3))[j, i]
+    k = ~perto & (c[:, 1] - (c[:, 0] + c[:, 2]) / 2 > 2) & (c.mean(1) < 128)
+    piso = piso.copy()
+    piso[j[k], i[k]] = 2
+    return piso
+
+
 def remenda(b):
-    """Refaz só cruzamento, calçada e canteiro de um bloco pronto. O resto do .bin não é tocado."""
+    """Refaz largura, preferência, cruzamento, calçada, canteiro e gramado de um bloco pronto. O resto do .bin não é tocado."""
     carrega()
     arq = SAIDA / "b" / f"{b[0]}_{b[1]}.bin"
     d = gzip.decompress(arq.read_bytes())
@@ -418,7 +503,15 @@ def remenda(b):
     sec = {k: np.frombuffer(d, t if t.endswith("1") else "<" + t, q, 4 + n + o) for k, (t, o, q) in cab.pop("s").items()}
     if not len(sec.get("vc", ())) and not len(sec.get("jt", ())):
         return 0
-    _, _, areas, guias, _ = malha(*b)
+    donos, vaos, areas, guias, _ = malha(*b)
+    ar = g_["ar"]
+    if len(donos):
+        assert [ar[i]["na"] for i in donos] == list(sec["va"]), f"{b} saiu de outro vias.pkl"
+        sec["vf"] = (sec["vf"] & ~np.uint16(2048)) | np.array([ar[i]["urb"] << 11 for i in donos], "u2")
+        sec["vm"] = np.array([int(round(ar[i]["meia"] * 10)) for i in donos], "u1")
+        sec["vt"] = np.array([int(round(v * 10)) for i in donos for v in vaos[i]], "u2")
+        sec["vy"] = np.array([ar[i]["cede"] for i in donos], "u1")
+    sec["piso"] = gramado(sec["piso"].reshape(128, 128), np.asarray(Image.open(io.BytesIO(sec["cor"].tobytes())).convert("RGB")), *b).ravel()
     sec.update(secoes_rua(b[0] * BLOCO, b[1] * BLOCO, areas, guias))
     return grava(arq, cab, sec)
 
@@ -565,6 +658,7 @@ def bloco(b, foto):
     im = Image.fromarray(np.clip(limpa, 0, 255).astype("u1")).resize((256, 256), Image.BOX)
     buf = io.BytesIO()
     im.save(buf, "WEBP", quality=52, method=6)
+    piso = gramado(piso, np.asarray(im), bx, by)
 
     # ---- vias
     nomes, V = [""], dict(a=[], b=[], f=[], m=[], v=[], nm=[], t=[], n=[], xy=[], z=[])
@@ -602,6 +696,7 @@ def bloco(b, foto):
         "arv": bytes2(np.stack([np.diff(arvx[od], prepend=0), np.diff(arvy[od], prepend=0)]).ravel()) if len(od) else np.zeros(0, "u1"),
         "arvt": np.round(np.clip(tam[od], 0, 1) * 15).astype("u1"),
         "va": np.array(V["a"], "u4"), "vb": np.array(V["b"], "u4"), "vf": np.array(V["f"], "u2"), "vm": np.array(V["m"], "u1"), "vv": np.array(V["v"], "u1"),
+        "vy": np.array([ar[i]["cede"] for i in donos], "u1"),
         "vn": np.array(V["nm"], "u2"), "vt": np.array(V["t"], "u2"), "vc": np.array(V["n"], "u2"), "vxy": bytes2(cat([x.ravel() for x in V["xy"]])), "vz": bytes2(cat(V["z"])),
         **secoes_rua(x0, y0, areas, guias),
         "pt": np.array(P["tipo"], "u1"), "ph": np.array(P["alt"], "u1"), "pc": np.array(P["cor"], "u2"), "pn": np.array(P["n"], "u1"), "pxy": bytes2(aneis(P["xy"])),
