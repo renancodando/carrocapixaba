@@ -37,7 +37,7 @@ export class Painel {
     this.avisos = el('div.avisos', { role: 'status', 'aria-live': 'polite' });
     this.toque = new Toque(jogo);
     this.clarao = el('div.clarao');
-    this.raiz = el('div.hud', { hidden: true }, this.clarao, this.toque.raiz, el('div.esq', {}, this.mini, el('div.placas', {}, this.placaRua, this.destino)), el('div.topo', {}, this.prova, this.cerco), el('div.dir', {}, this.rele, this.botoes), this.lista, this.velo, this.sinal, this.contra);
+    this.raiz = el('div.hud', { hidden: true }, this.clarao, this.toque.raiz, el('div.cima', {}, el('div.esq', {}, this.mini, el('div.placas', {}, this.placaRua, this.destino)), el('div.topo', {}, this.prova, this.cerco), el('div.dir', {}, this.rele, this.botoes)), this.lista, this.velo, this.sinal, this.contra);
     this.lugares = LUGARES.map((l) => { const [x, z] = l.utm ? deUtm(...l.utm) : deGeo(...l.geo); return { ...l, x, z }; });
     addEventListener('resize', () => this.medir());
   }

@@ -224,7 +224,8 @@ void main() {
   float a = 1. - (1. - F) * .42;
   cor = vec4(neblina(c / a, vP) * a, a);
 #else
-  if (vC == 0) c = pintura(vT1, nl, v, oc, suj);
+  if (vC < 2 && nv0 < -.3) c = fosco(vec3(.012, .012, .013), n, oc * .5); // avesso da lata: por dentro é forro, não é cor de fábrica
+  else if (vC == 0) c = pintura(vT1, nl, v, oc, suj);
   else if (vC == 1) c = pintura(vT2, nl, v, oc, suj);
   else if (vC == 2) c = envernizar(fosco(vec3(.012, .013, .014), n, oc * .6), nl, v, oc, .03, 1.);
   else if (vC == 3) c = fosco(alb * mix(1., .6, uMolhado) + suj * .02, n, oc) + reflexo(n, v, .5) * .03 * oc;
