@@ -166,7 +166,7 @@ export default class Carros {
     if (e) p.tex('tEspelho', e.cubo).vs('uFotos', e.centros);
     return p.vs('uHorizonte', this.arredores.h, 2).tex('tChapa', this.chapas.tex);
   }
-  proHeroi(p) { return this.comum(p).vs('uLampadas', this.arredores.lamp).vs('uAmasso', this.amasso).vs('uAmassoD', this.amassoD, 3); }
+  proHeroi(p) { const { meta: m } = this.garagem.pega(this.heroi.m); return this.comum(p).v2('uPlanta', m.larg / 2, m.compr / 2).vs('uLampadas', this.arredores.lamp).vs('uAmasso', this.amasso).vs('uAmassoD', this.amassoD, 3); }
 
   opaco(cam) {
     if (!this.usa) return;
@@ -176,7 +176,7 @@ export default class Carros {
       const p = this.proHeroi(this.p.heroi.usar());
       p.f('uEsc', this.hm.c.esc);
       desenhar(this.hm.c, 0, this.hm.c.opaco, 1);
-      p.f('uEsc', 1);
+      p.f('uEsc', 1).v2('uPlanta', 0, 0);
       desenhar(this.hm.r, 0, this.hm.r.n, this.hm.r.pilha.n);
     }
     const p = this.comum(this.p.corpo.usar());

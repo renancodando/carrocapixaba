@@ -248,7 +248,7 @@ export class Jogo {
     rend.preto = this.apagado ?? 0;
     const L = c.boneco, F = qGirar(L.q, [0, -0.028, 1]), n = qGirar(L.q, [0, c.meta.farol?.[1] ?? 0.65, c.meta.compr / 2 + 0.05]);
     const farol = { p: [L.pos[0] + n[0], L.pos[1] + n[1], L.pos[2] + n[2]], d: F, forca: 1.9 * L.farol * saturar(0.15 + (amb.acesas ?? 0)), alto: L.alto ? 1 : 0, compr: c.meta.compr + 0.15 };
-    e.lanterna = this.ceu.expo * 2.6e-3 * L.farol * saturar(0.15 + (amb.acesas ?? 0)) * (0.3 + (L.luz[1] ? 1.3 : 0));
+    e.lanterna = this.ceu.expo * 2.6e-3 * L.farol * saturar(0.15 + (amb.acesas ?? 0)) * (0.25 + (L.luz[1] ? 0.75 : 0));
     rend.desenhar(this.ceu, e, { sombra: (a, b, r) => mundo.sombra(cam, a, b, r), opaco: (x) => { mundo.prepararVista(x); mundo.opaco(x); }, transparente: (x) => mundo.transparente(x), refletir: (x) => mundo.refletir(x), centro: [L.pos[0], L.pos[1] + c.meta.alt * 0.55, L.pos[2]] }, (u, ceu) => amb.uniformes(u, ceu, cam, mundo, farol), dt);
     this.avisar('quadro', dt);
   }

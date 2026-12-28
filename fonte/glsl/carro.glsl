@@ -58,6 +58,7 @@ uniform sampler2D tChapa;
 uniform vec2 uHorizonte[16]; // tangente da altura do que tem em volta, quanto disso é prédio
 #ifdef HEROI
 uniform vec4 uLampadas[8];
+uniform vec2 uPlanta; // meia largura e meio comprimento da lata. zero na roda, que mora em outro eixo
 #endif
 in vec3 vP;
 in vec3 vN;
@@ -78,16 +79,20 @@ uniform samplerCube tEspelho;
 uniform vec4 uFotos[6]; // de onde cada face foi tirada, e o quanto a exposição mudou de lá pra cá
 // a rua de verdade em volta. o raio anda até o chão ou até uns 30 m antes de virar direção, senão o prédio do lado gruda no infinito
 vec3 entorno(vec3 r, float rug) {
+  float vao = 1.;
   vec3 a = abs(r);
   int f = a.x > a.y && a.x > a.z ? (r.x > 0. ? 0 : 1) : a.y > a.z ? (r.y > 0. ? 2 : 3) : (r.z > 0. ? 4 : 5);
 #ifdef HEROI
   float anda = r.y < 0. ? min((vL.y + .02) / max(-r.y, 1e-3), 30.) : 30.;
   vec4 m = textureLod(tEspelho, vP + r * anda - uFotos[f].xyz, rug * 5.);
+  // raio que se enfia debaixo do próprio carro acha cano de escape, não a rua. o parachoque de trás refletia o farol da frente
+  vec2 q = abs(vL.xz + vec2(dot(r, cross(vec3(0, 1, 0), vFre)), dot(r, vFre)) * min(anda, .4)) - uPlanta;
+  if (r.y < 0.) vao = smoothstep(-.16, -.02, max(q.x, q.y));
 #else
   vec4 m = textureLod(tEspelho, r, rug * 5.);
 #endif
   vec3 c = textureLod(tCeu, ceuUV(normalize(vec3(r.x, max(r.y, .004), r.z))), rug * 7.).rgb * uExpo;
-  return min(m.rgb * uFotos[f].w, vec3(90.)) + c * clamp(m.a, 0., 1.) * mix(.55, 1., smoothstep(-.1, .0, r.y));
+  return mix(uChao.rgb * .05, min(m.rgb * uFotos[f].w, vec3(90.)) + c * clamp(m.a, 0., 1.) * mix(.55, 1., smoothstep(-.1, .0, r.y)), vao);
 }
 #else
 // o que a lataria enxerga: céu lá em cima, prédio e mato na volta, a rua de verdade embaixo
