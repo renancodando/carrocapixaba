@@ -62,6 +62,9 @@ vec2 pintura(float v, float u, float meia, int fl, int classe, vec2 fw) {
   }
   return t * dentro;
 }
+// sorteio de buraco. é a msm conta inteira do buraco.js, então a roda cai exatamente onde o olho viu
+uint mexe(uint n) { n = n * 747796405u + 2891336453u; n = ((n >> ((n >> 28u) + 4u)) ^ n) * 277803737u; return (n >> 22u) ^ n; }
+float cratera(vec2 p, float raio) { return smoothstep(1., .72, length(p / vec2(raio * 1.3, raio)) + (ruidoV(p * 9. + raio * 40.) - .5) * .2); }
 vec4 placa(vec2 uv, vec4 r) { return textureGrad(tPlacas, r.xy + clamp(uv, 0., 1.) * r.zw, dFdx(uv) * r.zw, dFdy(uv) * r.zw); }
 void main() {
   int t = vT.x, piso = vT.y & 7, fl = vT.z, classe = vT.w & 7;
@@ -84,8 +87,11 @@ void main() {
   bool rola = t == 0 || t == 1 || t == 8 || t == 9;
   // beirada sem meio-fio é emenda de asfalto com asfalto: nada de sarjeta, areia ou barro ali
   float guia = (vT.w & (u > 0. ? 16 : 8)) != 0 ? 0. : 1.;
+  // chegando no cruzamento a sarjeta e o abaulado vão sumindo. cortados na régua viravam emenda de papel de parede
+  float boca = smoothstep(.5, 7., min(vD.x, vD.y));
   float areia = 0., poste = pele.r * 1.7;
   vec3 volta = vec3(0);
+  float furo = 1.; // sombra que a beirada do buraco joga dentro dele
   if (rola && piso < 1) {
     // asfalto: massa nova, massa velha, remendo, trilha de pneu, piche na trinca e óleo no meio da faixa
     float velho = smoothstep(.3, .7, ruidoV(xz * .021) + (classe < 2 ? -.2 : .12)), bl = smoothstep(.42, .58, ruidoV(xz * .35));
@@ -130,16 +136,16 @@ void main() {
       }
       // sarjeta de concreto e a sujeirinha que junta nela
       if ((fl & 16) != 0 && (fl & 64) == 0 && classe > 0) {
-        float sj = guia * smoothstep(meia - .34, meia - .3, abs(u));
+        float sj = guia * boca * smoothstep(meia - .34, meia - .3, abs(u));
         a = mix(a, vec3(.2, .195, .18) * (.85 + .3 * ruidoV(xz * 2.)), sj * .85);
-        a = mix(a, vec3(.17, .13, .085), guia * smoothstep(meia - .55, meia - .02, abs(u)) * ruidoV(xz * 1.3) * .7);
+        a = mix(a, vec3(.17, .13, .085), guia * boca * smoothstep(meia - .55, meia - .02, abs(u)) * ruidoV(xz * 1.3) * .7);
         vec2 c3 = vec2(fract(v / 41.) * 41. - 20. + 9. * (acaso1(floor(v / 41.)) - .5), u - meia * .3);
         float r = length(c3), tampa = smoothstep(.33, .31, r) * perto;
         a = mix(a, vec3(.055, .05, .046) * (.8 + .5 * step(.5, fract((c3.x + c3.y) * 9.))), tampa);
         a *= 1. - .5 * smoothstep(.03, 0., abs(r - .34)) * perto;
         piche *= 1. - max(sj, tampa);
       } else a = mix(a, macro.rgb * .5, guia * smoothstep(meia - .5, meia, abs(u)) * ruidoV(xz * 1.9) * .6);
-      areia = pele.g * mix(.16 * (1. - .7 * trilha), 1.1, guia * smoothstep(meia - 1.5, meia - .05, abs(u)));
+      areia = pele.g * mix(.16 * (1. - .7 * trilha), 1.1, guia * boca * smoothstep(meia - 1.5, meia - .05, abs(u)));
     } else {
       // no cruzamento o pneu passa pra todo lado: escurece por igual, com borrão de borracha e pingo de óleo onde se espera o sinal
       a *= (.8 + .16 * ruidoV(xz * .55 + 3.)) * (1. - .16 * smoothstep(.55, .8, ruidoV(xz * .19 + 31.)));
@@ -171,7 +177,7 @@ void main() {
     m.rug = mix(m.rug, .58, piche);
     baixo = d.y;
     // a pista é abaulada: a água corre pra sarjeta e o que sobra dorme na trilha do pneu
-    if (t == 0) baixo += (fl & 8) != 0 ? .1 - 1.3 * smoothstep(meia - 1.1, meia - .15, abs(u)) - .35 * liso : .5 * smoothstep(meia * .5, 0., abs(u)) - 1.3 * smoothstep(meia - 1.1, meia - .15, abs(u)) - .35 * liso;
+    if (t == 0) baixo += boca * (((fl & 8) != 0 ? .1 : .5 * smoothstep(meia * .5, 0., abs(u))) - 1.3 * smoothstep(meia - 1.1, meia - .15, abs(u)) - .35 * liso);
     vec2 tt = t == 0 ? pintura(v, u, meia, fl, classe, fw) : vec2(0);
     // onde a pista afunila o u espreme e a faixa vira cunha de sinalização de aeroporto. um metro de rua tem que valer um metro de tinta
     vec2 a1 = dFdx(vP.xz), a2 = dFdy(vP.xz), au = vec2(dFdx(u), dFdy(u));
@@ -201,6 +207,52 @@ void main() {
     a = mix(a, BRANCO * (.8 + .2 * d.x), tt.x * .92);
     a = mix(a, AMARELO * (.8 + .2 * d.x), tt.y * .92);
     m.rug = mix(m.rug, .55, max(tt.x, tt.y));
+    if (t == 0 && perto > 0. && classe < 6 && (fl & 64) == 0) {
+      float bk = floor(v / 9.);
+      uint bn = mexe(uint(bk) * 7u + uint(classe));
+      if (float(bn & 65535u) / 65536. <= (classe < 1 ? .002 : classe < 2 ? .004 : classe < 3 ? .008 : classe < 4 ? .016 : classe < 5 ? .022 : .03) * ((vT.w & 128) != 0 ? 3.2 : .45)) {
+        bn = mexe(bn);
+        vec4 h = vec4(bn & 255u, (bn >> 8u) & 255u, (bn >> 16u) & 255u, bn >> 24u) / 255.;
+        float nf = max(float(fl & 7), 1.), util = meia * 2. / nf, f = h.x * .999 * nf, raio = .2 + .3 * h.z, prof = .03 + .05 * h.w;
+        vec2 q = vec2(v - (bk + .25 + .5 * h.y) * 9., u + meia - (floor(f) + .5) * util - (fract(f) < .5 ? -1. : 1.) * min(util * .25, .82));
+        float borda = length(q / vec2(raio * 1.3, raio));
+        if (borda < 2.2 && vD.x - q.x > 3. && vD.y + q.x > 3.) {
+          vec2 av = vec2(dFdx(v), dFdy(v)), tv = normalize(vec2(av.x * a2.y - av.y * a1.y, av.y * a1.x - av.x * a2.x) * sign(a1.x * a2.y - a1.y * a2.x)), tu = vec2(-tv.y, tv.x);
+          // o olho enxerga a parede de lá, não a de cá: anda com o raio até bater no fundo
+          vec2 e = vP.xz / max(-vP.y, .1);
+          e = vec2(dot(e, tv), dot(e, tu)) * prof;
+          float z = cratera(q, raio);
+#ifndef SOMBRA_LEVE
+          float ant = 0., fz = z;
+          z = 1.;
+          for (int i = 1; i < 9; i++) {
+            float t = float(i) / 8., c = cratera(q + e * t, raio);
+            if (c <= t) { float d0 = fz - ant, d1 = t - c; z = mix(ant, t, d0 / max(d0 + d1, 1e-4)); break; }
+            ant = t; fz = c;
+          }
+#endif
+          vec2 p = q + e * z, w = xz + (p.x - q.x) * tv + (p.y - q.y) * tu, k = vec2(.03, 0);
+          vec2 cai = vec2(cratera(p + k.xy, raio) - z, cratera(p + k.yx, raio) - z) * prof / k.x;
+          vec4 br = detalhe(w * .5, 4.), brt = detalhe(w * 1.7, 4.);
+          vec2 g1 = xz * 19., g2 = xz * 41. + 7., c1 = acaso2(floor(g1)), c2 = acaso2(floor(g2));
+          float dentro = smoothstep(.1, .45, z), some = smoothstep(2.1, .9, borda);
+          float pedra = max(smoothstep(.06, 0., length(fract(g1) - .3 - .4 * c1.yx) - .1 - .22 * c1.x) * step(c1.y, some * some * .5), smoothstep(.1, 0., length(fract(g2) - .3 - .4 * c2.yx) - .08 - .24 * c2.x) * step(c2.y, some * .65)) * (1. - dentro);
+          // massa quebrada na beira, brita suja no fundo, farelo espalhado em volta
+          a *= 1. - .45 * smoothstep(1.35, 1., borda + (ruidoV(xz * 13.) - .5) * .5) * (1. - dentro);
+          a = mix(a, vec3(.043, .042, .041) * (.6 + .8 * brt.x), dentro); // a massa preta quebrada na parede, a base de brita só lá embaixo
+          a = mix(a, mix(vec3(.088, .08, .069), vec3(.122, .104, .08), ruidoV(w * 6.)) * mix(1., br.x * brt.x, .75), smoothstep(.72, .94, z + (ruidoV(w * 17.) - .5) * .25));
+          a = mix(a, mix(vec3(.1), vec3(.19, .18, .165), c1.y + c2.x * .5), pedra * .85);
+          a = mix(a, vec3(.13, .098, .064), z * min(uPoca * 2., 1.) * .8); // caldinho de barro
+          vec2 s = vec2(dot(uSol.xz, tv), dot(uSol.xz, tu)) * prof * z / max(uSol.y, .08);
+          furo = 1. - smoothstep(0., .22, max(max(z * .8 - cratera(p + s * .2, raio), z * .5 - cratera(p + s * .5, raio)), z * .2 - cratera(p + s * .8, raio)));
+          m.n = normalize(vec3(0, 1, 0) + vec3(cai.x * tv.x + cai.y * tu.x, 0, cai.x * tv.y + cai.y * tu.y) + vec3(brt.z, 0, brt.w) * .6 * dentro);
+          m.oc *= 1. - .45 * z;
+          m.rug = mix(m.rug, .95, dentro);
+          baixo -= 3. * z;
+          areia *= 1. - dentro;
+        }
+      }
+    }
     m.cor = a;
   } else if (rola) {
     float camada = piso == 1 ? 2. : piso == 2 ? 3. : piso == 5 ? 5. : 4., esc = piso == 1 ? .5 : piso == 2 ? .5 : .25;
@@ -312,7 +364,7 @@ void main() {
     m.n = normalize(mix(m.n, torce(n, g.zw * .5 * perto), cobre));
   }
   molhar(m, xz, poros, baixo, plano * smoothstep(.75, .95, n.y + (plano < 1. ? .3 : 0.)));
-  float sol = sombraMapa(vP, n) * sombraNuvem(vP);
+  float sol = sombraMapa(vP, n) * sombraNuvem(vP) * furo;
   vec3 c = acender(m, vP, sol, poste) + claraoPoste(m, poste) + volta;
   // pingo batendo na poça dura 5 quadros; o TAA de 18 apagava tudo
   cor = vec4(neblina(c, vP), .24 * min(uChuva * 2., 1.) * m.espelha * smoothstep(40., 15., dist));

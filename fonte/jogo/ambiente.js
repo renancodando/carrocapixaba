@@ -57,7 +57,7 @@ export class Ambiente {
     this.acesas = acesas;
     this.hora = h;
     const s = Math.sin(v.direcao * RAD), c = Math.cos(v.direcao * RAD), t = ms / 1000, raj = 1 + (saturar((v.rajada - v.vento) / 12) * (Math.sin(t * 0.31) + Math.sin(t * 0.83 + 2) * 0.6 + Math.sin(t * 2.1)) * 0.35);
-    Object.assign(this.ar, { molhado: this.clima.molhado, poca: this.clima.poca, rho: (v.pressao * 100) / (287.05 * (v.temp + 273.15)), vento: [-s * v.vento * 0.6 * raj, c * v.vento * 0.6 * raj], mar: this.clima.nivelMar(ms), temp: v.temp });
+    Object.assign(this.ar, { molhado: this.clima.molhado, poca: this.clima.poca, chuva: v.chuva / 8, rho: (v.pressao * 100) / (287.05 * (v.temp + 273.15)), vento: [-s * v.vento * 0.6 * raj, c * v.vento * 0.6 * raj], mar: this.clima.nivelMar(ms), temp: v.temp });
     this.ventoDir = [-s, c];
     this.v = v;
     return Object.assign(this.est, { astros: A, clima: v, cam: pos, cidade: this.cidade, poste: this.poste, acesas, noite, tempo: t % 3600, clarao: this.clima.raio, relampago: this.clima.relampago, frente });

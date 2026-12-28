@@ -10,7 +10,7 @@ const S = {}; // resposta do chão, reaproveitada: 5 mil objetos por segundo o c
 class Roda {
   constructor(i) {
     this.i = i;
-    Object.assign(this, { comp: 0, velc: 0, chao: 0, om: 0, giro: 0, est: 0, k: 0, t: 0, N: 0, fx: 0, fy: 0, esc: 0, escx: 0, escy: 0, calor: 38, miolo: 36, gasta: 0, sujo: 0, cova: 0, firme: 0, solto: 0, disco: 60, abs: 1, aperto: 0, camb: 0, torto: 0, Fs: 0, solo: 'asfalto', toca: false, nx: 0, ny: 1, nz: 0, cx: 0, cy: 0, cz: 0, vx: 0, vy: 0, tranco: 0, lam: 0, tb: 0 });
+    Object.assign(this, { comp: 0, velc: 0, chao: 0, om: 0, giro: 0, est: 0, k: 0, t: 0, N: 0, fx: 0, fy: 0, esc: 0, escx: 0, escy: 0, calor: 38, miolo: 36, gasta: 0, sujo: 0, cova: 0, firme: 0, solto: 0, disco: 60, abs: 1, aperto: 0, camb: 0, torto: 0, areia: 0, poca: 0, lam: 0, chato: 0, chatoEm: 0, Fs: 0, solo: 'asfalto', toca: false, nx: 0, ny: 1, nz: 0, cx: 0, cy: 0, cz: 0, vx: 0, vy: 0, tranco: 0, tb: 0 });
   }
 }
 
@@ -243,7 +243,7 @@ export class Carro {
       o.vx = vx * ax + vy * ay + vz * az;
       o.vy = vx * o.lx + vy * o.ly + vz * o.lz;
       const so = SOLOS[o.solo], solto = o.solto, carga = o.N / this.nest[i], aqua = solto > 0.3 ? 1 : aquaplana(o.lam, Math.abs(o.vx), (f.pneu.desenho ?? 1) * (1 - 0.35 * o.gasta));
-      const solo = so[5] > 0.3 ? misturar(so[0], 0.76, o.firme) * misturar(1, f.pneu.terra ?? 1, solto) : misturar(so[0], so[1] * (f.pneu.chuva ?? 1), molhado) * (1 - 0.17 * o.sujo);
+      const solo = so[5] > 0.3 ? misturar(so[0], 0.76, o.firme) * misturar(1, f.pneu.terra ?? 1, solto) : misturar(so[0], so[1] * (f.pneu.chuva ?? 1), molhado) * (1 - 0.17 * o.sujo) * (1 - 0.42 * o.areia * (1 - 0.55 * molhado)); // areia em cima do asfalto é rolimã: a beirada da orla ensina isso rapidinho
       // cambagem: pra que lado a roda tá deitada em relação ao chão. Eixo rígido não liga, Besouro liga até demais
       const rola = X[0] * nx + X[1] * ny + X[2] * nz, g = (o.camb = this.eixo[i >> 1] === 'R' ? 0 : -rola - lado * (this.camb0[i] + this.ganho[i] * (o.comp - this.sag[i]))), util = limitar(g * Math.sign(o.fy), -0.3, 0.3) - 0.03;
       o.mu = f.pneu.mu * solo * aqua * pega(o.calor, o.miolo, f.pneu.frio) * (1 - f.pneu.carga * (carga - 1)) * (1 - 3.6 * util * util) * (1 - 0.13 * o.gasta) * (i < 2 ? 1 : f.pneu.tras ?? 1);
@@ -252,7 +252,7 @@ export class Carro {
       // cava o próprio buraco se ficar patinando na areia. Acelerar mais é sempre a pior ideia
       const desl = Math.abs(o.om * this.r[i] - o.vx), av = Math.abs(o.vx);
       o.cova = limitar(o.cova + (solto > 0.3 ? desl * 0.06 * solto * carga * (1 - o.cova) - (av * 0.55 + 0.04) * o.cova : -3 * o.cova) * dt, 0, 1);
-      o.sujo = limitar(o.sujo + (solto > 0.3 ? Math.min(1.5, av * 0.25) * solto : -(av + desl * 2) / 42) * dt, 0, 1);
+      o.sujo = limitar(o.sujo + (solto > 0.3 ? Math.min(1.5, av * 0.25) * solto : Math.min(1, av * 0.1) * o.areia - (av + desl * 2) / 42) * dt, 0, 1);
       o.crr = misturar(so[2], 0.045, o.firme) + av * solto * 0.0035 + solto * o.cova * 0.4;
       mus += o.mu * o.N; nt += o.N;
     }
@@ -331,7 +331,10 @@ export class Carro {
       const u = AMOSTRAS[k] * r;
       if (!mundo.chao(bx + fx * u, bz + fz * u, teto, S)) continue;
       const y = S.y + (FUNDO[k] - 1) * r;
-      if (k === 0) { solo = S.tipo; piso = S.piso; n0 = S.nx; n1 = S.ny; n2 = S.nz; }
+      if (k === 0) {
+        solo = S.tipo; piso = S.piso; n0 = S.nx; n1 = S.ny; n2 = S.nz;
+        if (this.simples || !mundo.pele) o.areia = o.poca = 0; else { mundo.pele(bx, bz, S, ar); o.areia = S.areia; o.poca = S.agua; }
+      }
       if (y > alto + (k ? 0.004 : 0)) { alto = y; qual = k; }
     }
     const solta = () => { o.toca = false; o.N = 0; o.aperto = 0; };
@@ -349,7 +352,9 @@ export class Carro {
     o.nx = n0; o.ny = n1; o.nz = n2;
     if (Y[0] * n0 + Y[1] * n1 + Y[2] * n2 < 0.25) return solta();
     // qto o pneu tá esmagado. A mola dele é 10x mais dura que a do carro, e bater no aro é 5x pior ainda
-    const antes = o.aperto, ap = this.d0 + (qual ? (r - (hy - o.chao)) * n1 : r - (hy - o.chao) * n1);
+    let gasto = 0;
+    if (o.chato > 0.02) { const a = Math.abs(((o.giro - o.chatoEm + Math.PI * 3) % (Math.PI * 2)) - Math.PI) / 0.35; if (a < 1) gasto = 0.006 * o.chato * (1 - a * a); } // pneu quadrado: uma vez por volta falta borracha embaixo
+    const antes = o.aperto, ap = this.d0 - gasto + (qual ? (r - (hy - o.chao)) * n1 : r - (hy - o.chao) * n1);
     o.aperto = Math.max(0, ap);
     o.toca = ap > 0;
     if (!o.toca) return solta();
@@ -357,9 +362,11 @@ export class Carro {
     o.primeira = false;
     o.N = limitar(this.kt[i] * (o.aperto + aro * 5) + this.ct[i] * va, 0, this.nest[i] * 7);
     if (aro > 0.004 && !o.bateu) { o.bateu = 0.35; this.eventos.push({ t: 'fundo', f: 1.6 + aro * 60, i, aro: true }); }
+    // buraco e guia dão pancada seca, mais curta que o fim de curso. com dano ligado a roda amassa
+    if (o.tranco > 0.02 && va > 0.9 && !o.bateu) { o.bateu = 0.16; this.eventos.push({ t: 'seco', f: va, i }); if (this.ajudas.dano && o.tranco > 0.035 && this.vel > 19) o.torto = limitar(o.torto + (i & 1 ? -0.0025 : 0.0025), -0.05, 0.05); }
     const e = r + this.d0 - o.aperto;
     o.cx = bx - n0 * e; o.cy = hy - n1 * e; o.cz = bz - n2 * e;
-    o.lam = molhado * (o.solo === 'asfalto' || o.solo === 'bloquete' || o.solo === 'concreto' ? mundo.lamina?.(bx, bz) ?? 1 : 0.3);
+    o.lam = molhado * (o.solo === 'asfalto' || o.solo === 'bloquete' || o.solo === 'concreto' ? mundo.pele ? 0.45 + (ar?.poca ?? 0) * (this.simples ? 1.3 : 6.5 * o.poca) : 1 : 0.3);
   }
 
   /** Pancada forte cobra a conta: roda torta puxando pro lado, radiador furado, asa no chão. n empurra o carro. */
@@ -470,6 +477,7 @@ export class Carro {
       o.calor += (quente / cp - troca - (o.calor - 32) * (0.02 + 0.0022 * av) * (1 + 2.5 * Math.min(1, o.lam))) * DT;
       o.miolo += (troca * 0.21 - (o.miolo - 32) * 0.003) * DT;
       o.gasta = Math.min(1, o.gasta + (quente * DT) / (f.pneu.massa * 2.6e6));
+      if (Math.abs(o.om) < 1 && av > 5 && o.solto < 0.3) { if (o.chato < 0.02) o.chatoEm = o.giro; o.chato = Math.min(1, o.chato + (quente * DT) / 1.1e5); } else o.chato = Math.max(0, o.chato - (av * DT) / 6000);
       o.disco += ((o.tb * Math.abs(o.om)) / (f.freio.disco ?? 4200) - (o.disco - 35) * (0.004 + 0.00055 * av)) * DT;
     }
   }

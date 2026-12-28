@@ -107,6 +107,7 @@ export class Som {
     else if (e.t === 'troca' && meu) this.bate('troca', e.sobe ? 0.2 : 0.26, { tom: e.sobe ? 1.05 : 0.9 });
     else if (e.t === 'recusa' && meu) this.bate('recusa', 0.4);
     else if (e.t === 'fundo') this.bate('fundo', saturar(e.f / 5) * 0.8 * v, op);
+    else if (e.t === 'seco') this.bate('fundo', saturar(e.f / 3) * 0.45 * v, { ...op, tom: 1.35 + Math.random() * 0.3 });
     else if (e.t === 'espirro') this.bate('espirro', 0.42 * (e.f ?? 1) * v, { ...op, tom: 0.94 + Math.random() * 0.12 });
   }
 

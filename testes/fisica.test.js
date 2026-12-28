@@ -4,6 +4,7 @@ import { Carro, PASSO } from '../fonte/fisica/carro.js';
 import { paredes, lataria, carros } from '../fonte/fisica/batida.js';
 import { Solto, derrubar, MOLDES } from '../fonte/fisica/solto.js';
 import { CARROS, fichaDe } from '../fonte/carros/catalogo.js';
+import { fundura } from '../fonte/mundo/buraco.js';
 import { metaDe, pista } from './ajuda.js';
 
 const criar = (id) => { const k = id.replace(/T$/, ''), c = new Carro(fichaDe(k), metaDe(k)); c.por(0, 0, 0, [0, 0, 0, 1]); return c; };
@@ -135,6 +136,41 @@ test('pegar vácuo aumenta a máxima', () => {
   const final = (vacuo) => { const m = pista(), c = criar('mare'); embalar(c, 40); rodar(c, m, 45, (k) => { k.vacuo = vacuo; k.cmd.acel = 1; }); return kmh(c); };
   const so = final(1), colado = final(0.7);
   assert.ok(colado > so + 6 && colado < so + 45, `${so.toFixed(0)} km/h sozinho, ${colado.toFixed(0)} colado`);
+});
+
+test('buraco dá pancada seca, mas ninguém sai voando', () => {
+  for (const [id, v] of [['besouro', 14], ['moreno', 25], ['agha', 55], ['busao', 20]]) {
+    const c = criar(id), g = { l: Float32Array.from([64 + c.px[0], 90, 0, 1, 0.6, 0.46, 0.075]), casa: new Uint8Array(128 * 128).fill(1) };
+    const m = pista({ altura: (x, z) => (z > 20 && z < 34 ? -fundura(g, x + 64, z + 64) : 0) });
+    c.por(0, 0, 0, [0, 0, 0, 1], v);
+    let carga = 0, alto = 0;
+    const y = c.origem()[1];
+    rodar(c, m, 60 / v, (k) => { k.cmd.acel = 0.25; for (const o of k.rodas) carga = Math.max(carga, o.N / k.nest[o.i]); alto = Math.max(alto, k.origem()[1] - y); });
+    assert.ok(c.eventos.some((e) => e.t === 'seco' || e.t === 'fundo'), `${id} passou sem sentir`);
+    assert.ok(carga > 1.6 && alto < 0.12 && Math.abs(c.p[0]) < 1 && c.Y[1] > 0.98, `${id}: carga ${carga.toFixed(1)}x, subiu ${alto.toFixed(2)} m, desviou ${c.p[0].toFixed(2)} m`);
+  }
+});
+
+test('poça funda e areia na pista tiram aderência só embaixo da roda que passou nelas', () => {
+  const freada = (pele, ar) => { const c = criar('moreno'); c.ajudas.esc = false; c.por(0, 0, 0, [0, 0, 0, 1], 25); rodar(c, { ...pista(), pele }, 6, (k) => { k.cmd.freio = 1; }, ar); return c; };
+  const nada = (x, z, s) => { s.areia = s.agua = 0; }, limpo = freada(nada, { molhado: 0, poca: 0 }), areia = freada((x, z, s) => { s.areia = 0.9; s.agua = 0; }, { molhado: 0, poca: 0 }), meia = freada((x, z, s) => { s.areia = x > 0 ? 0.9 : 0; s.agua = 0; }, { molhado: 0, poca: 0 });
+  assert.ok(areia.p[2] > limpo.p[2] * 1.3, `${limpo.p[2].toFixed(0)} m limpo, ${areia.p[2].toFixed(0)} m na areia`);
+  assert.ok(Math.abs(meia.p[0]) > 0.15 || Math.abs(meia.Z[0]) > 0.02, 'areia de um lado só tinha que puxar o carro');
+  const chuva = freada(nada, { molhado: 1, poca: 1 }), poca = freada((x, z, s) => { s.areia = 0; s.agua = 1; }, { molhado: 1, poca: 1 });
+  assert.ok(poca.p[2] > chuva.p[2] * 1.08, `${chuva.p[2].toFixed(0)} m na chuva, ${poca.p[2].toFixed(0)} m na poça`);
+});
+
+test('travou sem ABS, o pneu fica quadrado e treme depois', () => {
+  const c = criar('itaunas'), m = pista();
+  c.ajudas.abs = false;
+  c.por(0, 0, 0, [0, 0, 0, 1], 28);
+  rodar(c, m, 1.6, (k) => { k.cmd.freio = 1; });
+  const chato = Math.max(...c.rodas.map((o) => o.chato));
+  assert.ok(chato > 0.5, `ficou só ${chato.toFixed(2)} quadrado`);
+  const treme = (k) => { let s = 0, n = 0; embalar(k, 20); k.cmd.freio = 0; rodar(k, m, 1.5); rodar(k, m, 2, (q) => { q.cmd.acel = 0.2; s += (q.rodas[0].N / q.nest[0] - 1) ** 2; n++; }); return Math.sqrt(s / n); };
+  const novo = criar('itaunas');
+  rodar(novo, m, 0.5);
+  assert.ok(treme(c) > treme(novo) * 2, 'pneu quadrado rodou lisinho');
 });
 
 test('areia fofa segura o carro e paralelepípedo sacode', () => {

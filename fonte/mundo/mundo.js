@@ -3,6 +3,7 @@ import { gl, programa, criarTextura, recortar, amarrar, UNIDADES, malhaAosPoucos
 import { caixaVisivel, limitar } from '../base/matematica.js';
 import { gradeFixa, alturaNoTriangulo } from './malha_terreno.js';
 import { pisoVia, vizinhas } from './colisao.js';
+import { fundura, pele } from './buraco.js';
 import { Materiais } from './materiais.js';
 import { alcanceCapim } from './grama.js';
 
@@ -97,7 +98,7 @@ export class Mundo {
 
   * subir(r) {
     const [ox, oz] = cantoDe(r.bx, r.by), k = `${r.bx}_${r.by}`, ax = mod(r.bx, 8), az = mod(-(r.by + 1), 8);
-    const b = { k, bx: r.bx, by: r.by, ox, oz, min: r.min, max: r.max, topo: r.max + 60, alt: r.alt, err: r.err, chao: r.chao, muro: r.muro, rede: r.rede, piso: r.piso, arv: r.arv, carros: r.carros, sois: r.sois, sinais: r.sinais, miudos: r.miudos, postes: r.postes, fios: r.fios, ax, az };
+    const b = { k, bx: r.bx, by: r.by, ox, oz, min: r.min, max: r.max, topo: r.max + 60, alt: r.alt, err: r.err, chao: r.chao, muro: r.muro, rede: r.rede, piso: r.piso, areia: r.areia, buracos: r.buracos, arv: r.arv, carros: r.carros, sois: r.sois, sinais: r.sinais, miudos: r.miudos, postes: r.postes, fios: r.fios, ax, az };
     let l = 256;
     for (let n = 0; n < 9; n++, l >>= 1) recortar(this.tCor, n, ax * l, az * l, l, l, r.cor[n]);
     recortar(this.tLuz, 0, ax * 256, az * 256, 256, 256, r.luz);
@@ -289,9 +290,26 @@ export class Mundo {
     s.y = y; s.nx = n[0]; s.ny = n[1]; s.nz = n[2];
     s.tipo = 255;
     s.piso = b.piso[(lz >> 3) * 128 + (lx >> 3)];
-    if (pisoVia(b.chao, lx, lz, teto, VIA) && (VIA.y > y - 0.05 || y > teto)) Object.assign(s, VIA);
+    if (pisoVia(b.chao, lx, lz, teto, VIA) && (VIA.y > y - 0.05 || y > teto)) {
+      Object.assign(s, VIA);
+      if (b.buracos && !s.tipo && !s.piso) s.y -= fundura(b.buracos, lx, lz);
+    }
     else if (s.piso === 0 && y > SECO) s.y -= this.funda(b, lx >> 3, lz >> 3);
     return true;
+  }
+
+  /** O que tá em cima do asfalto que o chao() acabou de achar: s.areia e s.agua, de 0 a 1. */
+  pele(x, z, s, ar) {
+    s.areia = s.agua = 0;
+    if (s.tipo > 1 || s.piso) return;
+    const b = this.em(x, z), t = b?.areia, poca = ar?.poca ?? 0;
+    if (!b || (!t && poca < 0.01)) return;
+    let tem = 0;
+    if (t) {
+      const u = Math.min(Math.max((x - b.ox) / 4 - 0.5, 0), 254.999), v = Math.min(Math.max((z - b.oz) / 4 - 0.5, 0), 254.999), i = u | 0, j = v | 0, f = u - i, k = j * 256 + i;
+      tem = ((t[k] + (t[k + 1] - t[k]) * f) * (1 - v + j) + (t[k + 256] + (t[k + 257] - t[k + 256]) * f) * (v - j)) / 255;
+    }
+    pele(mod(x + LESTE0, ATLAS), mod(z - NORTE0, ATLAS), s, tem, poca, ar?.chuva ?? 0);
   }
 
   /** Lagoa e rio: o relevo só conhece a lâmina, o fundo é palpite. Quanto mais água em volta, mais fundo. */
@@ -334,5 +352,5 @@ export class Mundo {
 }
 // acima da maior maré: água daqui pra cima é doce
 const SECO = 1.3;
-const NORMAL = [0, 1, 0], VIA = { y: 0, nx: 0, ny: 1, nz: 0, tipo: 0, piso: 0 };
+const NORMAL = [0, 1, 0], VIA = { y: 0, nx: 0, ny: 1, nz: 0, tipo: 0, piso: 0, u: 0, meia: 0, fl: 0, guia: 0 };
 // RNCWEB

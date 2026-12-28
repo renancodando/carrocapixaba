@@ -51,7 +51,7 @@ export function pega(pele, miolo, frio) {
 /** Lâmina d'água (mm) → qto o pneu perde. Acima de ~85 km/h com poça de verdade ele esquia. */
 export function aquaplana(lamina, v, desenho = 1) {
   if (lamina < 0.6 || v < 8) return 1;
-  const critica = (27 * desenho) / Math.sqrt(Math.min(lamina, 8) / 2.5), x = (v - critica * 0.72) / (critica * 0.5);
+  const k = Math.min(lamina, 8) / 2.5, critica = (27 * desenho) / (k > 1 ? k ** 0.25 : Math.sqrt(k)), x = (v - critica * 0.72) / (critica * 0.5);
   return x <= 0 ? 1 : x >= 1 ? 0.18 : 1 - 0.82 * x * x * (3 - 2 * x);
 }
 // RNCWEB

@@ -6,6 +6,7 @@ import { malhaVias, detalhes, emVia, comCabeceiras } from './malha_vias.js';
 import { malhaPredios, alturaVizinha } from './malha_predios.js';
 import { plantar, postes, mapaLuz, mapaAreia, mascaraRua } from './plantio.js';
 import { gradeVias, gradeParedes } from './colisao.js';
+import { jeitoDaRua, buracosDe } from './buraco.js';
 
 const lazer = (b, nome, f) => (b[nome] ??= f(b)); // calcula na primeira vez que alguém pede
 
@@ -152,6 +153,7 @@ export async function montar(bx, by, pegar, pintar) {
   const vs = lazer(b, 'vias', vias), verDet = (n) => lazer(n, 'det', (q) => detalhes(q, lazer(q, 'vias', vias))), gs = guias(b.s), pr = lazer(b, 'pr', (q) => predios(q.s));
   const baixo = (x, zz) => { const u = Math.min(Math.max(x / 8, 0), 127.999), v = Math.min(Math.max(zz / 8, 0), 127.999), i = u | 0, j = v | 0, f = u - i, h = v - j, o = j * 129 + i; return (z[o] * (1 - f) + z[o + 1] * f) * (1 - h) + (z[o + 129] * (1 - f) + z[o + 130] * f) * h; };
   const { sobra, detS } = invasoras(em, verDet), todas = vs.concat(sobra), R = comCabeceiras(H, todas);
+  todas.forEach(jeitoDaRua);
   const via = malhaVias(vs, verDet(b), lazer(b, 'cruz', (q) => cruzamentos(q.s)), gs, R, baixo, todas, 7750000 - (b.by + 1) * 1024), extra = sobra.length ? malhaVias(sobra, detS, NADA, NADA, R, baixo, todas) : null;
   const rua = mascaraRua(todas), casa = malhaPredios(b, pr, gs, R, rua, todas, baixo);
   const copa = dossel(em, perto, casa.ocup), err = erros(z, peso, copa), fundo = -2.8;
@@ -179,7 +181,7 @@ export async function montar(bx, by, pegar, pintar) {
   const cor = await pintar(b.s.cor, luz.ceu);
   const chao = gradeVias([[via.malha.v, via.cru, via.col], ...(extra ? [[extra.malha.v, extra.cru, extra.col]] : [])]), muro = Float32Array.from([...casa.paredes, ...via.muros, ...(extra?.muros ?? [])]);
   return {
-    bx, by, min, max, terreno, alt: z, err, piso: b.s.piso.slice(), cor, luz: pele,
+    bx, by, min, max, terreno, alt: z, err, piso: b.s.piso.slice(), cor, luz: pele, areia: areia.some((q) => q > 5) ? areia : null, buracos: buracosDe(todas, emVia),
     via: via.malha, casa: casa.malha, chao, muro: gradeParedes(muro, plant.troncos),
     postes: Float32Array.from(po.l.flatMap((p) => [p.x, p.y, p.z, p.giro, p.tipo, p.alt, p.braco, p.luz ? 1 : 0, p.trafo ? 1 : 0])), fios, arv: plant.arv, carros: plant.carros, sois: plant.sois, sinais: plant.sinais, miudos: casa.miudos,
     rede: empacotarRede(b.nomes, vs),
