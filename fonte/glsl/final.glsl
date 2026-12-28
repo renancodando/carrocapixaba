@@ -59,7 +59,7 @@ float cortina(vec3 d, float fundo, out float farol) {
     vec3 P = d * D - uFarolP.xyz;
     float n = length(P);
     // gota devolve pouca luz pra trás. com mais que isso o facho vira chuva de confete
-    farol += a * uFarolP.w * .2 * smoothstep(.84, .99, dot(P / n, uFarolD.xyz)) / (1. + n * n * .1);
+    farol += a * uFarolP.w * .055 * smoothstep(.84, .99, dot(P / n, uFarolD.xyz)) / (1. + n * n * .1);
   }
   return min(soma, .8);
 }

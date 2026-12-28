@@ -127,18 +127,25 @@ vec3 acender(Material m, vec3 p, float sol, float poste) {
   if (m.espelha > 1.) m.espelha -= 1.;
   // filme d'água visto de raspão vira espelho. é por isso que a rua molhada brilha longe e fica preta no pé
   if (m.espelha > .02) m.rug = mix(m.rug, m.rug * .3, m.espelha * smoothstep(.25, .02, abs(dot(m.n, normalize(p)))));
+  float ceuLivre = m.oc;
 #ifdef SSR
   m.oc *= contato(p, m.n);
 #endif
   vec3 c = iluminar(m.cor, m.n, p, m.rug, m.f0, Luzes(sol, m.oc, poste));
+  if (m.espelha > .02) {
+    // de raspão o chão molhado olha pro horizonte, e ali tem prédio e árvore, não céu. sem isso calçada na chuva virava neve.
+    // o tanto de céu que sobra no ponto diz até que altura vai a parede em volta
+    vec3 v = normalize(p), r = reflect(v, m.n), ceu = ceuReflexo(r, m.rug) * m.oc, pra = normalize(vec3(-r.x, .15, -r.z));
+    float parede = sqrt(max(1. - ceuLivre, 0.));
+    vec3 quer = mix(vec3(.2, .195, .17) * harmonico(pra), ceu, smoothstep(parede - .1, parede + .07, r.y));
 #ifdef SSR
-  if (m.espelha > .02 && dot(p, p) < longe) {
-    vec3 v = normalize(p), r = reflect(v, m.n);
-    vec4 e = espelho(p, vec3(r.x, abs(r.y), r.z), longe > 2e4 ? .2 : 0.);
-    float k = envBRDF(vec3(m.f0), m.rug, max(dot(m.n, -v), .02)).x * m.espelha;
-    c += (e.rgb - ceuReflexo(r, m.rug) * m.oc) * e.a * k * step(.001, e.a);
-  }
+    if (dot(p, p) < longe) {
+      vec4 e = espelho(p, vec3(r.x, abs(r.y), r.z), longe > 2e4 ? .2 : 0.);
+      if (e.a > .001) quer = mix(quer, e.rgb, e.a);
+    }
 #endif
+    c += (quer - ceu) * envBRDF(vec3(m.f0), m.rug, max(dot(m.n, -v), .02)).x * min(m.espelha * 1.8, 1.);
+  }
   return c;
 }
 // luz de poste sem LUT: brilho na horizontal e reflexo comprido quando molha

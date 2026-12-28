@@ -96,7 +96,7 @@ export class Ambiente {
     c.andou = (c.andou + vel * dt) % 4096;
     c.risco = limitar(vel / 42, 0.14, 0.9);
     c.qtd = saturar(0.12 + v.chuva / 15) * this.ceuAberto;
-    const p = (4.6e-3 / Math.PI) * e * this.acesas * this.poste * 1.6;
+    const p = (4.6e-3 / Math.PI) * e * this.acesas * this.poste * 0.35;
     c.cor = luz.map((x, i) => x * e * 0.92 + p * [1, 0.86, 0.68][i]);
     rend.lente *= this.ceuAberto;
   }

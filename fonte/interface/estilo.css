@@ -39,14 +39,15 @@ h1, h2, h3 { font-size: inherit; font-weight: 900; line-height: 1.05; text-wrap:
 
 /* ---------- dirigindo ---------- */
 .hud { position: absolute; inset: 0; }
-.esq { position: absolute; top: calc(var(--st) + var(--beira)); left: calc(var(--sl) + var(--beira)); display: flex; gap: .6rem; align-items: flex-start; }
+/* metade da tela menos o painel da prova. não coube do lado do mapa, a placa desce sozinha */
+.esq { position: absolute; top: calc(var(--st) + var(--beira)); left: calc(var(--sl) + var(--beira)); display: flex; flex-wrap: wrap; gap: .6rem; align-items: flex-start; width: min(30rem, calc(50vw - var(--sl) - var(--beira) - 7.6rem)); }
 .mini { width: clamp(88px, 25vmin, 190px); aspect-ratio: 1; border-radius: 50%; box-shadow: 0 0 0 .13rem var(--branco), 0 0 0 .4rem var(--verde), 0 .3rem 1rem rgb(0 0 0 / .4); margin: .4rem; }
-.placas { display: grid; gap: .4rem; justify-items: start; padding-top: .3rem; }
-.rua { --m: .16rem; --f: .1rem; padding: .5rem .8rem .36rem; border-radius: .45rem; max-width: min(17rem, 44vw); transition: opacity .3s; }
+.placas { flex: 1 1 10rem; min-width: 0; display: grid; gap: .4rem; justify-items: start; padding-top: .3rem; }
+.rua { --m: .16rem; --f: .1rem; padding: .5rem .8rem .36rem; border-radius: .45rem; max-width: min(17rem, 100%); transition: opacity .3s; }
 .rua b { display: block; font-weight: 800; font-size: .98rem; line-height: 1.1; }
 .rua span { display: block; font-size: .76rem; line-height: 1.15; margin-top: .12rem; }
 .rua.some { opacity: .35; }
-.destino { display: flex; align-items: center; gap: .35rem; padding: .34rem .7rem .26rem .5rem; border-radius: .45rem; background: var(--rosa); color: #17191b; font-weight: 800; font-size: .84rem; max-width: min(17rem, 46vw); }
+.destino { display: flex; align-items: center; gap: .35rem; padding: .34rem .7rem .26rem .5rem; border-radius: .45rem; background: var(--rosa); color: #17191b; font-weight: 800; font-size: .84rem; max-width: min(17rem, 100%); }
 .destino i { font-size: 1.05rem; margin-top: -.1rem; flex: none; }
 .dir { position: absolute; top: calc(var(--st) + var(--beira)); right: calc(var(--sr) + var(--beira)); display: grid; gap: .55rem; justify-items: end; }
 .rele { width: 5.6rem; aspect-ratio: 31 / 9; background: #0c0504; border-radius: .3rem; padding: .16rem; box-shadow: 0 0 0 .12rem #3b4043; }
@@ -275,8 +276,7 @@ input[type=range]::-moz-range-thumb { width: 1.7rem; height: 1.7rem; border: 0; 
   .garagem .ficha { max-height: 52%; }
   .passa { top: 30%; }
   .passa.pro { right: calc(var(--sr) + var(--beira)); }
-  .esq { max-width: calc(100% - 5.6rem); }
-  .rua, .destino { max-width: 100%; }
+  .esq { flex-wrap: nowrap; width: calc(100% - 7.2rem); }
   .dir .botoes { flex-direction: column; align-items: flex-end; }
   .topo { top: calc(var(--st) + var(--beira) + clamp(88px, 25vmin, 190px) + 1.5rem); }
   .avisos { top: calc(var(--st) + clamp(88px, 25vmin, 190px) + 7rem); }

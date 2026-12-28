@@ -40,8 +40,11 @@ export class Corrida {
     this.volta = P.fechado ? -1 : 0;
     this.s = P.fechado ? P.L + eu.s : eu.s;
     const nomes = [...GENTE].sort(() => Math.random() - 0.5);
+    // cada um com sua cor, e ninguém com a minha: três besouros azuis no grid e eu não sabia qual era o meu
+    const usadas = new Set([`${jogo.id}/${jogo.progresso.garagem(jogo.id).cor}`]);
     this.rivais = escolhidos.map((id, k) => {
-      const v = vaga(k), cores = CARROS[id].cores, cor = cores[Math.floor(Math.random() * cores.length)];
+      const v = vaga(k), cores = CARROS[id].cores, livres = cores.map((_, i) => i).filter((i) => !usadas.has(`${id}/${i}`)), qual = livres.length ? livres[Math.floor(Math.random() * livres.length)] : k % cores.length, cor = cores[qual];
+      usadas.add(`${id}/${qual}`);
       const c = jogo.criar(id, { cor: cor[1], cor2: cor[2], chapa: 1 + Math.floor(Math.random() * 45) }, { simples: true, rival: true });
       this.por(c, v);
       const p = new Piloto(jogo, P, c, { ritmo: nivel.ritmo * (1.02 - k * 0.012) * (0.985 + Math.random() * 0.03), nome: nomes[k], s: P.fechado ? P.L + v.s : v.s, lado: v.lado });
@@ -64,7 +67,7 @@ export class Corrida {
   /** Rival à altura: mesmo peso/potência de quem tá jogando. Na terra aparece 4x4. */
   elenco(n) {
     const eu = forcaPeso(fichaDe(this.jogo.id)), terra = this.info.chao > 0.2;
-    const l = Object.keys(CARROS).map((id) => [id, Math.abs(Math.log(forcaPeso(CARROS[id]) / eu)) - (terra && CARROS[id].tracao.eixo === '4' ? 0.5 : 0) + (terra && CARROS[id].pneu.terra < 1 ? 0.4 : 0)]).sort((a, b) => a[1] - b[1]).slice(0, 4).filter((q, i, t) => i < 2 || q[1] < t[0][1] + 0.55).map((q) => q[0]);
+    const l = Object.keys(CARROS).map((id) => [id, Math.abs(Math.log(forcaPeso(CARROS[id]) / eu)) - (terra && CARROS[id].tracao.eixo === '4' ? 0.5 : 0) + (terra && CARROS[id].pneu.terra < 1 ? 0.4 : 0) + (id === this.jogo.id ? 0.3 : 0)]).sort((a, b) => a[1] - b[1]).slice(0, 4).filter((q, i, t) => i < 2 || q[1] < t[0][1] + 0.55).map((q) => q[0]);
     return Array.from({ length: n }, (_, i) => l[i % l.length]).sort(() => Math.random() - 0.5);
   }
 

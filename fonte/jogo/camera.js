@@ -82,7 +82,7 @@ export class CameraJogo {
     this.corta = Math.min(aproximar(this.corta ?? 1, k, 3, dt), k);
     if (this.corta < 0.995) { const q = Math.max(this.corta - 0.06, 0.12); px = mx + (px - mx) * q; pz = mz + (pz - mz) * q; py = my + (py - my) * q + (1 - q) * 0.5; }
     py = Math.max(py, this.altura(px, pz, py + 3) + 0.42);
-    const ax = mx + F[0] * (atras ? 0 : 1.5) * saturar(v / 14), ay = my + 0.14 + pe * 0.35, az = mz + F[2] * (atras ? 0 : 1.5) * saturar(v / 14), f = normalizar([ax - px, ay - py, az - pz]);
+    const ax = mx + F[0] * (atras ? 0 : 1.5) * saturar(v / 14), ay = my + 0.14 + pe * 0.35, az = mz + F[2] * (atras ? 0 : 1.5) * saturar(v / 14), f = normalizar([ax - px, ay - py - Math.hypot(ax - px, az - pz) * Math.tan((this.desce ?? 0) * cam.fov), az - pz]);
     cam.pos = [px, py, pz];
     cam.frente = normalizar([f[0] + tx, f[1] + ty, f[2] + tz]);
     this.rolar = aproximar(this.rolar ?? 0, limitar(-c.gx * 0.022, -0.035, 0.035), 4, dt);

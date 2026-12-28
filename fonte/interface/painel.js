@@ -42,7 +42,12 @@ export class Painel {
     addEventListener('resize', () => this.medir());
   }
 
-  medir() { if (this.raiz.hidden) return; this.visor?.medir(); this.mm?.medir(); this.hora?.medir(); this.toque.ajustar(this.jogo.progresso.ajustes); this.tMini = 0; }
+  medir() {
+    if (this.raiz.hidden) return;
+    this.visor?.medir(); this.mm?.medir(); this.hora?.medir(); this.toque.ajustar(this.jogo.progresso.ajustes); this.tMini = 0;
+    // o velocímetro tapava o para-choque no celular: a câmera abaixa o queixo e o carro sobe na tela
+    this.jogo.camera.desce = limitar((innerWidth > innerHeight ? 0.89 : 0.71) - this.velo.getBoundingClientRect().top / innerHeight, 0, 0.09) * 1.1;
+  }
 
   entrar(modo) {
     ver(this.raiz, true);
@@ -64,7 +69,7 @@ export class Painel {
   }
   mostrar(sim) { ver(this.raiz, sim); if (sim) this.medir(); else this.toque.soltar(); }
   sair() { this.mostrar(false); }
-  fonte(f) { ver(this.toque.raiz, f === 'toque'); marcar(this.raiz, 'com-toque', f === 'toque'); }
+  fonte(f) { ver(this.toque.raiz, f === 'toque'); marcar(this.raiz, 'com-toque', f === 'toque'); this.medir(); }
 
   /** tipo: azul, verde, marrom, amarelo, multa */
   aviso(texto, tipo = 'azul', { sub, ms = 3200, icone } = {}) {
