@@ -51,10 +51,11 @@ São cinco câmeras: perto, longe, banco do motorista, capô e para-choque. Cont
 - **Fim do mapa.** Onde o levantamento acaba o morro continua no relevo de satélite por mais um quilômetro, com pasto, mata e cerca. A estrada segue até sumir, atrás de uma barreira de pista interditada ou de uma porteira.
 - **Céu.** Sol, lua e 4.450 estrelas nas posições calculadas pra data, hora e coordenada, com a fase e a inclinação certas da lua. A atmosfera é simulada: o pôr do sol fica laranja pq a conta dá laranja.
 - **Tempo.** Nuvem, chuva, vento, neblina e temperatura chegam do Open-Meteo, com o MET Norway de reserva. Sem internet o jogo monta um tempo provável pra época.
-- **Mar.** Altura, direção e período da onda e a maré são os da previsão marinha. Dentro da baía a onda morre, na praia aberta ela quebra e a espuma escorre de volta pela areia.
+- **Mar.** Altura, direção e período da onda e a maré são os da previsão marinha. A água tem três escalas: a ondulação que vem de fora, a marola do vento e o arrepio que só aparece de perto. Dentro da baía a onda morre, na praia aberta ela quebra e a espuma escorre de volta pela areia.
 - **Luz.** Tudo em unidade física, com exposição automática igual câmera. De noite quem ilumina é poste, janela, vitrine e farol, e o asfalto molhado devolve o risco de luz de cada um.
 - **Rua.** Faixa, retenção, seta e placa de PARE seguem a esquina de verdade. O asfalto tem remendo, trinca, bueiro, areia soprada da praia e poça que enche conforme chove e seca devagar.
-- **Vida.** Gente na calçada e na praia, garça, gaivota e urubu, boi no pasto com cerca que arrebenta. Prédio tem cômodo atrás do vidro, loja tem prateleira e as janelas apagam conforme a madrugada chega.
+- **Planta.** Folha deixa o sol passar, o miolo da copa fica escuro e o vento mexe tudo. De perto a árvore é malha, de longe vira um cartaz com 8 vistas, e a troca é folha a folha. Flamboyant floresce em dezembro e ipê em agosto.
+- **Vida.** Gente na calçada e na praia, com corpo, cabelo e roupa de proporção real, que senta, corre, deita na canga e abre o guarda-chuva se chover. Tem também garça, gaivota e urubu, boi no pasto com cerca que arrebenta. Prédio tem cômodo atrás do vidro, loja tem prateleira e as janelas apagam conforme a madrugada chega.
 
 A coordenada mandada pros serviços de tempo é arredondada em 2 casas e é a do carro no mapa, nunca a do aparelho.
 
@@ -85,7 +86,7 @@ São quatro níveis, de Leve a Ultra. O jogo escolhe pelo aparelho e ajusta a re
 |---|---|---|---|
 | Triângulos por quadro, em mil | 250 a 370 | 420 a 600 | 520 a 770 |
 
-Até o menu abrir descem 6,3 MB, com 250 kB de código. O mapa chega em blocos de 1 km com uns 25 kB cada, montados fora da linha principal. Quem quiser o estado inteiro no bolso baixa os 71 MB nos ajustes e joga sem sinal.
+Até o menu abrir descem 2,5 MB no Leve e 4 MB no Médio, com 276 kB de código. O resto chega com o jogo já andando. Num aparelho 4 vezes mais lento que o de teste e internet de 12 Mb/s, o menu leva uns 10 segundos. Da segunda vez em diante abre sem internet. O mapa chega em blocos de 1 km com uns 25 kB cada, montados fora da linha principal. Quem quiser o estado inteiro no bolso baixa os 73 MB nos ajustes e joga sem sinal.
 
 ## Pastas
 
@@ -183,6 +184,12 @@ node ferramentas/modelos/carros.mjs pasta-dos-glb besouro
 ```
 
 `SO=cabine` refaz só o interior. As duas usam `python3` com pillow, ou o que estiver em `PYTHON`.
+
+O nível Leve baixa texturas com metade do lado, tiradas das normais:
+
+```bash
+python ferramentas/texturas/encolher.py publico/tex/detalhes.bin publico/tex/detalhes_leve.bin 58
+```
 
 ## Créditos
 
