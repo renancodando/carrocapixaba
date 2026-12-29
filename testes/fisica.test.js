@@ -203,6 +203,36 @@ test('guia de frente a 90 fura o pneu, o carro puxa e ainda anda', () => {
   assert.ok(c.vel > 12 && c.Y[1] > 0.97, `andando a ${kmh(c).toFixed(0)} km/h`);
 });
 
+test('no ar, acelerar levanta o bico e frear afunda', () => {
+  const salto = (cmd) => { const c = criar('mare'); c.por(0, 0, 0, [0, 0, 0, 1], 25); rodar(c, pista({ altura: (x, z) => (z > 1 ? -30 : 0) }), 1.1, (k) => { if (k.p[2] > 4) Object.assign(k.cmd, cmd); }); return c.Z[1]; };
+  const solto = salto({}), gas = salto({ acel: 1 }), freio = salto({ freio: 1 });
+  assert.ok(gas > solto + 0.005 && freio < solto - 0.01, `bico em ${solto.toFixed(3)} solto, ${gas.toFixed(3)} acelerando, ${freio.toFixed(3)} freando`);
+});
+
+test('primeira chuva é sabão, e depois que lava melhora', () => {
+  const freada = (sabao) => { const c = criar('moreno'); c.por(0, 0, 0, [0, 0, 0, 1], 25); rodar(c, pista(), 7, (k) => { k.cmd.freio = 1; }, { molhado: 0.5, sabao }); return c.p[2]; };
+  const lavada = freada(0), oleo = freada(1);
+  assert.ok(oleo > lavada * 1.06 && oleo < lavada * 1.35, `${lavada.toFixed(0)} m lavada, ${oleo.toFixed(0)} m com óleo`);
+});
+
+test('asfalto fervendo esquenta a borracha e ar quente rouba motor', () => {
+  const dia = { molhado: 0, temp: 33, pista: 60, rho: 1.145 }, madrugada = { molhado: 0, temp: 17, pista: 18, rho: 1.22 };
+  const anda = (ar) => { const c = criar('firma'); let t = 0; rodar(c, pista(), 22, (k, s) => { k.cmd.acel = 1; if (!t && kmh(k) > 150) t = s; }, ar); return [t, c.rodas[2].miolo]; };
+  const [td, md] = anda(dia), [tm, mm] = anda(madrugada);
+  assert.ok(md > mm + 20, `miolo a ${md.toFixed(0)} de dia e ${mm.toFixed(0)} de madrugada`);
+  assert.ok(td > tm * 1.02, `0 a 150 em ${td.toFixed(1)} s no calor e ${tm.toFixed(1)} s no frio`);
+});
+
+test('atravessou água, freio de lona some e volta depois de umas pisadas', () => {
+  const c = criar('besouro'), m = { ...pista(), lago: (x, z) => (z < 14 ? 0.42 : undefined) }, freada = () => { embalar(c, 18); const z = c.p[2]; rodar(c, m, 6, (k) => { k.cmd.freio = 1; k.cmd.acel = 0; }); return c.p[2] - z; };
+  rodar(c, m, 14, (k) => { k.cmd.acel = k.p[2] < 16 ? 0.5 : 0; });
+  const molhou = c.rodas[0].umido, primeira = freada();
+  for (let i = 0; i < 6; i++) freada();
+  const seca = freada();
+  assert.ok(molhou > 0.5, `lona só ${molhou.toFixed(2)} molhada`);
+  assert.ok(primeira > seca * 1.08, `${primeira.toFixed(1)} m molhado, ${seca.toFixed(1)} m seco`);
+});
+
 test('placa, cone e guarda-sol voam, caem no chão e sossegam', () => {
   const m = pista();
   for (const tipo of Object.keys(MOLDES)) for (const v of [8, 38]) {

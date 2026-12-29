@@ -22,7 +22,7 @@ import { Boneco } from '../carros/boneco.js';
 import { CARROS, fichaDe } from '../carros/catalogo.js';
 import { Carro, PASSO } from '../fisica/carro.js';
 import { paredes, lataria, carros as baterCarros } from '../fisica/batida.js';
-import { deitar, qGirar, saturar, limitar } from '../base/matematica.js';
+import { deitar, qGirar, saturar, limitar, suavizar } from '../base/matematica.js';
 import { deUtm } from '../base/geo.js';
 import { Ambiente } from './ambiente.js';
 import { CameraJogo } from './camera.js';
@@ -307,6 +307,7 @@ export class Jogo {
     const quem = [this.jogador, ...this.outros], todos = [...quem, ...this.transito.l];
     for (const c of quem) {
       c.vacuo = c.arSujo = 1;
+      c.sopros = null;
       if (c.dormindo || c.vel < 12) continue;
       const o = c.origem();
       for (const a of todos) {
@@ -314,12 +315,24 @@ export class Jogo {
         const [ax, , az] = a.pos ?? a.p, dx = o[0] - ax, dz = o[2] - az;
         if (dx * dx + dz * dz > 2700) continue;
         const g = a.giro, fx = g === undefined ? a.Z[0] : Math.sin(g), fz = g === undefined ? a.Z[2] : Math.cos(g), va = a.vel;
+        if (va > 6 && a.meta.larg * a.meta.alt > 5) this.soprar(c, a, ax, az, fx, fz);
         const d = -(dx * fx + dz * fz) - (a.meta.compr + c.meta.compr) / 2, l = Math.abs(dx * fz - dz * fx), larg = a.meta.larg * 0.62 + Math.max(d, 0) * 0.075;
         if (d < 0 || d > 48 || l > larg * 1.6 || va < 8) continue;
         const k = Math.exp(-d / 17) * saturar(1.6 - l / larg) * saturar(va / 24) * Math.min(1.35, (a.meta.larg * a.meta.alt) / 2.5);
         c.vacuo = Math.min(c.vacuo, 1 - 0.4 * Math.min(k, 1.2));
         c.arSujo = Math.min(c.arSujo, 1 - 0.32 * Math.min(k, 1.2));
       }
+    }
+  }
+
+  /** Ônibus empurra uma parede de ar no nariz e chupa do meio pra trás. De Besouro na Rodosol a gente aprende a segurar o volante. */
+  soprar(c, a, ax, az, fx, fz) {
+    const H = a.meta.compr / 2, q = 0.59 * a.vel ** 2 * c.meta.compr * c.meta.alt * 0.4;
+    for (const z of [0.32 * c.meta.compr, -0.32 * c.meta.compr]) {
+      const dx = c.p[0] + c.Z[0] * z - ax, dz = c.p[2] + c.Z[2] * z - az, u = dx * fx + dz * fz, l = dx * fz - dz * fx, vao = Math.abs(l) - (a.meta.larg + c.meta.larg) / 2;
+      if (Math.abs(u) > H + 6 || vao < -0.3 || vao > 5) continue;
+      const f = q * Math.sign(l) * Math.exp(-Math.max(vao, 0) / 1.3) * (0.62 * Math.exp(-(((u - H - 0.6) / 1.7) ** 2)) - 0.26 * suavizar(H + 0.5, H - 2, u) * suavizar(-H - 3, 1 - H, u));
+      (c.sopros ??= []).push([fz * f, -fx * f, z]);
     }
   }
 

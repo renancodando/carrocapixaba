@@ -87,9 +87,9 @@ export class Percurso {
   }
 
   /** Velocidade que esse carro segura em cada ponto (m/s): curva, dps freada, dps arrancada. Com água, ninguém passa do ponto em que o pneu começa a boiar. */
-  perfil(f, { molhado = 0, poca = 0, ritmo = 1 } = {}) {
+  perfil(f, { molhado = 0, poca = 0, sabao = 0, ritmo = 1 } = {}) {
     const n = this.n, v = new Float32Array(n), mu0 = f.pneu.mu * ritmo, asa = (f.aero.asa[0] + f.aero.asa[1]) * 0.6 / f.massa, pot = f.cv * 735 * 0.8;
-    const boia = (V) => aquaplana(laminaMedia(molhado, poca), V, f.pneu.desenho), mu = (i) => { const p = this.piso[i], terra = p > 3; return mu0 * (GRUDE[p] ?? 1) * misturar(1, (CHUVA[p] ?? 0.74) * (terra ? 1 : f.pneu.chuva ?? 1), molhado) * (terra ? f.pneu.terra ?? 1 : 1); };
+    const boia = (V) => aquaplana(laminaMedia(molhado, poca), V, f.pneu.desenho), mu = (i) => { const p = this.piso[i], terra = p > 3; return mu0 * (GRUDE[p] ?? 1) * misturar(1, (CHUVA[p] ?? 0.74) * (terra ? 1 : f.pneu.chuva ?? 1), molhado) * (terra ? f.pneu.terra ?? 1 : 1 - 0.13 * sabao); };
     let reta = Math.min(105, Math.cbrt((f.cv * 735 * 0.82) / (0.6 * f.aero.cxa)) * 0.98);
     while (boia(reta) < 0.86) reta -= 0.5;
     // morro tira peso do carro: em cima da crista sobra pouco pneu pra curva, e na descida freia menos. sem essa conta o Aghá decolava no muro da Ilha

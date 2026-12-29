@@ -10,7 +10,7 @@ const S = {}; // resposta do chão, reaproveitada: 5 mil objetos por segundo o c
 class Roda {
   constructor(i) {
     this.i = i;
-    Object.assign(this, { comp: 0, velc: 0, chao: 0, om: 0, giro: 0, est: 0, k: 0, t: 0, N: 0, fx: 0, fy: 0, esc: 0, escx: 0, escy: 0, calor: 38, miolo: 36, gasta: 0, sujo: 0, cova: 0, ar: 1, furado: false, firme: 0, solto: 0, disco: 60, abs: 1, aperto: 0, camb: 0, torto: 0, areia: 0, poca: 0, lam: 0, chato: 0, chatoEm: 0, Fs: 0, solo: 'asfalto', toca: false, nx: 0, ny: 1, nz: 0, cx: 0, cy: 0, cz: 0, vx: 0, vy: 0, tranco: 0, tb: 0 });
+    Object.assign(this, { comp: 0, velc: 0, chao: 0, om: 0, giro: 0, est: 0, k: 0, t: 0, N: 0, fx: 0, fy: 0, esc: 0, escx: 0, escy: 0, calor: 38, miolo: 36, gasta: 0, sujo: 0, cova: 0, ar: 1, furado: false, firme: 0, solto: 0, disco: 60, abs: 1, aperto: 0, camb: 0, torto: 0, umido: 0, areia: 0, poca: 0, lam: 0, chato: 0, chatoEm: 0, Fs: 0, solo: 'asfalto', toca: false, nx: 0, ny: 1, nz: 0, cx: 0, cy: 0, cz: 0, vx: 0, vy: 0, tranco: 0, tb: 0 });
   }
 }
 
@@ -44,12 +44,16 @@ export class Carro {
     this.sag = IDX.map((i) => this.nest[i] / this.mola[i]);
     this.amort = IDX.map((i) => 2 * Math.sqrt((this.mola[i] * this.nest[i]) / G));
     this.barra = f.susp.barra.map((k, e) => (k * m * G * 0.5) / bit[e]); // N por metro de diferença entre os lados
+    this.lona = (f.freio.fade ?? 480) < 360; // tambor molhado é promessa de freio
     // jeito que cada eixo é preso: L livre, R rígido, B semi-eixo oscilante (a pegadinha do Besouro)
     const E = (this.eixo = f.susp.eixo ?? ['L', 'L']), rol = f.susp.rolagem ?? [0.04, 0.1];
     this.camb0 = IDX.map((i) => ((f.susp.cambagem?.[i >> 1] ?? 0.8) * Math.PI) / 180);
     this.ganho = IDX.map((i) => ({ L: 0.36, R: 0, B: 1.75 })[E[i >> 1]]);
     this.tanR = IDX.map((i) => (2 * rol[i >> 1]) / bit[i >> 1]);
     this.tanM = f.susp.mergulho ?? [0.07, 0.09];
+    // bucha é de borracha e feixe de mola deita junto: o eixo esterça um tiquinho sem ninguém pedir. Atrás o Besouro esterça pro lado errado, claro
+    this.deita = [{ L: 0.06, R: 0.075, B: 0.05 }[E[0]] / bit[0], { L: -0.03, R: -0.07, B: 0.045 }[E[1]] / bit[1]];
+    this.bucha = [-0.0045, { L: 0.0018, R: 0.001, B: -0.0035 }[E[1]]];
     // roda, cubo e disco não vão de carona na mola: pesam, quicam e deixam o carro no ar em cima do paralelepípedo
     this.mw = IDX.map((i) => Math.max(f.pneu.massa * (E[i >> 1] === 'R' ? 3 : 2.3), (this.nest[i] / G) * 0.09));
     this.d0 = f.pneu.esmaga ?? 0.019;
@@ -80,8 +84,8 @@ export class Carro {
   }
 
   zerar() {
-    Object.assign(this, { rpm: this.f.motor.lenta, wy: 0, marcha: 1, pedido: 1, trocando: 0, embreagem: 0, sopro: 0, gas: 0, freando: 0, dir: 0, cortado: 0, escAtivo: 0, tcsCorte: 1, vel: 0, vlong: 0, vlat: 0, gx: 0, gy: 0, gz: 0, tombado: 0, afogado: 0, km: 0, nitro: 1, soltando: 0, ligado: true, parado: 0, torce: 0, giraMotor: 0, eixoT: 0, vacuo: 1, arSujo: 1, volante: 0, tempo: this.tempo ?? 0, dano: { motor: 0, aero: 0 } });
-    for (const w of this.rodas) { const i = w.i; Object.assign(w, new Roda(i)); w.comp = this.sag[i]; w.primeira = true; }
+    Object.assign(this, { rpm: this.f.motor.lenta, wy: 0, marcha: 1, pedido: 1, trocando: 0, embreagem: 0, sopro: 0, gas: 0, freando: 0, dir: 0, cortado: 0, escAtivo: 0, tcsCorte: 1, vel: 0, vlong: 0, vlat: 0, gx: 0, gy: 0, gz: 0, tombado: 0, afogado: 0, km: 0, nitro: 1, soltando: 0, ligado: true, parado: 0, torce: 0, giraMotor: 0, giraRodas: 0, embalo: 0, eixoT: 0, sopros: null, vacuo: 1, arSujo: 1, volante: 0, tempo: this.tempo ?? 0, dano: { motor: 0, aero: 0 } });
+    for (const w of this.rodas) { const i = w.i; Object.assign(w, new Roda(i)); w.comp = this.sag[i]; w.primeira = w.fria = true; }
   }
 
   /** Põe o carro no lugar. (x, y, z) é o ponto do chão embaixo do meio do modelo. */
@@ -138,7 +142,7 @@ export class Carro {
     const t = Math.tan(this.dir), b = this.bitola[0] / 2; // Ackermann: a roda de dentro vira mais
     rodas[0].est = Math.atan(t / (1 - (t * b) / this.L));
     rodas[1].est = Math.atan(t / (1 + (t * b) / this.L));
-    for (const o of rodas) o.est = (o.i < 2 ? o.est : 0) + o.torto;
+    for (const o of rodas) { const e = o.i >> 1, a = rodas[e * 2], b = rodas[e * 2 + 1]; o.est = (e ? 0 : o.est) + o.torto + this.deita[e] * (a.comp - b.comp) + (this.bucha[e] * o.fy) / this.nest[o.i]; }
     this.#cambio(dt, v);
     let g = cmd.acel, fr = cmd.freio;
     if (cmd.re !== this.marcha < 0 && this.ajudas.cambio && v < 1.2 && !this.trocando) this.engatar(cmd.re ? -1 : 1);
@@ -210,6 +214,9 @@ export class Carro {
     this.#ar(ar, forca);
     /* suspensão: corpo de um lado, pneu do outro e a roda apanhando no meio */
     this.tempo += dt;
+    this.morno = ar?.pista === undefined ? 32 : ar.pista * 0.6 + ar.temp * 0.4; // borracha encosta no asfalto e no vento, e puxa pros dois
+    this.folego = misturar(1, (ar?.rho ?? 1.18) / 1.18, f.motor.turbo ? 0.4 : 1); // meio-dia de janeiro rouba uns cavalos, turbina disfarça
+    const oleo = 1 - 0.13 * (ar?.sabao ?? 0);
     for (const o of rodas) this.#apoio(o, dt, mundo, molhado, ar);
     let mus = 0, nt = 0, alinha = 0;
     for (const o of rodas) {
@@ -243,7 +250,7 @@ export class Carro {
       o.vx = vx * ax + vy * ay + vz * az;
       o.vy = vx * o.lx + vy * o.ly + vz * o.lz;
       const so = SOLOS[o.solo], solto = o.solto, carga = o.N / this.nest[i], aqua = solto > 0.3 ? 1 : aquaplana(o.lam, Math.abs(o.vx), (f.pneu.desenho ?? 1) * (1 - 0.35 * o.gasta));
-      const solo = so[5] > 0.3 ? misturar(so[0], 0.76, o.firme) * misturar(1, f.pneu.terra ?? 1, solto) : misturar(so[0], so[1] * (f.pneu.chuva ?? 1), molhado) * (1 - 0.17 * o.sujo) * (1 - 0.42 * o.areia * (1 - 0.55 * molhado)); // areia em cima do asfalto é rolimã: a beirada da orla ensina isso rapidinho
+      const solo = so[5] > 0.3 ? misturar(so[0], 0.76, o.firme) * misturar(1, f.pneu.terra ?? 1, solto) : misturar(so[0], so[1] * (f.pneu.chuva ?? 1), molhado) * oleo * (1 - 0.17 * o.sujo) * (1 - 0.42 * o.areia * (1 - 0.55 * molhado)); // areia em cima do asfalto é rolimã: a beirada da orla ensina isso rapidinho
       // cambagem: pra que lado a roda tá deitada em relação ao chão. Eixo rígido não liga, Besouro liga até demais
       const rola = X[0] * nx + X[1] * ny + X[2] * nz, g = (o.camb = this.eixo[i >> 1] === 'R' ? 0 : -rola - lado * (this.camb0[i] + this.ganho[i] * (o.comp - this.sag[i]))), util = limitar(g * Math.sign(o.fy), -0.3, 0.3) - 0.03;
       o.mu = f.pneu.mu * solo * aqua * pega(o.calor, o.miolo, f.pneu.frio) * (1 - f.pneu.carga * (carga - 1)) * (1 - 3.6 * util * util) * (1 - 0.13 * o.gasta) * (i < 2 ? 1 : f.pneu.tras ?? 1);
@@ -282,6 +289,9 @@ export class Carro {
     // quem empurra o carro pra frente também tenta torcer a carroceria. V8 parado no sinal balança por isso
     const tr = this.giraMotor + this.eixoT;
     if (this.deitado) { Tx -= Z[0] * tr; Ty -= Z[1] * tr; Tz -= Z[2] * tr; } else { Tx -= X[0] * tr; Ty -= X[1] * tr; Tz -= X[2] * tr; }
+    // roda é volante de inércia: no ar, acelerar levanta o bico e frear afunda. E girando rápido ela briga com quem quer deitar o carro
+    const gr = this.giraRodas, em = this.embalo, lx = X[0] * em, ly = X[1] * em, lz = X[2] * em;
+    Tx -= X[0] * gr + w[1] * lz - w[2] * ly; Ty -= X[1] * gr + w[2] * lx - w[0] * lz; Tz -= X[2] * gr + w[0] * ly - w[1] * lx;
     this.#agua(mundo, ar, forca);
     /* integra: primeiro velocidade, dps posição. Euler puro explode, esse aqui não */
     v[0] += (Fx / m) * dt; v[1] += (Fy / m) * dt; v[2] += (Fz / m) * dt;
@@ -316,6 +326,8 @@ export class Carro {
     forca(Z[0] * arr + Y[0] * ver, Z[1] * arr + Y[1] * ver, Z[2] * arr + Y[2] * ver, Y[0] * y - Z[0] * 0.12, Y[1] * y - Z[1] * 0.12, Y[2] * y - Z[2] * 0.12);
     const zl = L * 0.07 * saturar((Math.abs(a) - 6) / 10); // vento de lado empurra mais o bico que a bunda
     forca(X[0] * lat, X[1] * lat, X[2] * lat, Y[0] * y + Z[0] * zl, Y[1] * y + Z[1] * zl, Y[2] * y + Z[2] * zl);
+    // parede de ar que o ônibus empurra: bate primeiro no bico, dps no meio, dps na bunda
+    if (this.sopros) for (const [fx, fz, z] of this.sopros) forca(fx, 0, fz, Y[0] * y + Z[0] * z, Y[1] * y + Z[1] * z, Y[2] * y + Z[2] * z);
     const raso = Y[1] > 0.6 ? q * a * a * (1 - 0.6 * ruim) : 0;
     for (let e = 0; e < 2; e++) {
       // colou no chão, suga mais; ar sujo do carro da frente rouba a asa dianteira
@@ -416,12 +428,14 @@ export class Carro {
     const ie = M.inercia, sn = Math.sign(R) || 1, fbt = f.freio.forca, eb = this.freando;
     let puxou = 0, sobrou = 0;
     const forte = 1 - this.dano.motor, fad = f.freio.fade ?? 480;
-    for (const o of rodas) { o.sx = 0; o.sy = 0; o.pega = 1 - 0.52 * saturar((o.disco - fad) / 330) - (f.freio.carbono ? 0.16 * saturar((190 - o.disco) / 150) : 0); }
+    for (const o of rodas) { o.sx = 0; o.sy = 0; o.pega = 1 - 0.52 * saturar((o.disco - fad) / 330) - (f.freio.carbono ? 0.16 * saturar((190 - o.disco) / 150) : 0); o.pega *= 1 - (this.lona ? 0.52 : 0.14) * o.umido; }
+    let gira0 = 0;
+    for (const o of rodas) gira0 += this.iw[o.i] * o.om;
     for (let s = 0; s < SUB; s++) {
       const rpm = om * 9.5493;
       let te = 0;
       if (this.ligado) {
-        te = tabela(M.curva, rpm) * (tu ? 1 + tu.ganho * this.sopro : 1) * (corte ? 0 : pedal) * forte;
+        te = tabela(M.curva, rpm) * (tu ? 1 + tu.ganho * this.sopro : 1) * (corte ? 0 : pedal) * forte * this.folego;
         if (M.eletrico) te += M.eletrico[0] * pedal * Math.min(1, M.eletrico[1] / Math.max(rpm, 1));
         if (nit) te *= f.nitro.ganho;
         if (rpm < M.lenta) te += (M.lenta - rpm) * M.forca * 0.0035;
@@ -477,6 +491,9 @@ export class Carro {
     this.rpm = om * 9.5493;
     // conjugado que sobra pra carroceria: volante do motor girando e cardã empurrando o eixo de trás
     const lisa = Math.min(1, DT * 40);
+    this.embalo = 0;
+    for (const o of rodas) this.embalo += this.iw[o.i] * o.om;
+    this.giraRodas += ((this.embalo - gira0) / DT - this.giraRodas) * lisa;
     this.giraMotor += (sobrou / SUB - this.giraMotor) * lisa;
     this.eixoT += ((this.eixo[1] === 'R' && this.deitado && this.marcha ? (puxou / SUB) * Math.abs(R / f.cambio.final) : 0) - this.eixoT) * lisa;
     for (const o of rodas) {
@@ -484,11 +501,15 @@ export class Carro {
       o.giro = (o.giro + o.om * DT) % (Math.PI * 2);
       const av = Math.abs(o.vx), derr = Math.hypot(o.om * this.r[o.i] - o.vx, o.vy) * (o.N > 0 ? 1 : 0), quente = Math.hypot(o.fx, o.fy) * derr, cp = f.pneu.massa * 260, troca = (o.calor - o.miolo) * 0.32;
       // pele esquenta num segundo e esfria em outro; o miolo leva uns minutos pra entender que é corrida
-      o.calor += (quente / cp - troca - (o.calor - 32) * (0.02 + 0.0022 * av) * (1 + 2.5 * Math.min(1, o.lam))) * DT;
-      o.miolo += (troca * 0.21 - (o.miolo - 32) * 0.003) * DT;
+      if (o.fria) { o.fria = false; o.calor = this.morno + 6; o.miolo = this.morno + 4; }
+      o.calor += (quente / cp - troca - (o.calor - this.morno) * (0.02 + 0.0022 * av) * (1 + 2.5 * Math.min(1, o.lam))) * DT;
+      o.miolo += (troca * 0.21 - (o.miolo - this.morno) * 0.003) * DT;
       o.gasta = Math.min(1, o.gasta + (quente * DT) / (f.pneu.massa * 2.6e6));
       if (Math.abs(o.om) < 1 && av > 5 && o.solto < 0.3) { if (o.chato < 0.02) o.chatoEm = o.giro; o.chato = Math.min(1, o.chato + (quente * DT) / 1.1e5); } else o.chato = Math.max(0, o.chato - (av * DT) / 6000);
-      o.disco += ((o.tb * Math.abs(o.om)) / (f.freio.disco ?? 4200) - (o.disco - 35) * (0.004 + 0.00055 * av)) * DT;
+      o.disco += ((o.tb * Math.abs(o.om)) / (f.freio.disco ?? 4200) - (o.disco - 35) * (0.004 + 0.00055 * av) * (1 + 5 * o.umido)) * DT;
+      // água acima do cubo encharca o freio na hora; poça na estrada só respinga. Seca rodando, e seca muito mais rápido pisando
+      const banho = Math.max(saturar(((this.fundo ?? 0) * 1.25 - this.r[o.i] * 0.6) * 9), 0.4 * saturar((o.lam - 1.2) / 3) * saturar(av / 10));
+      o.umido += (banho > o.umido ? (banho - o.umido) * 4 : -(0.006 + 0.0012 * av + 0.9 * saturar((o.disco - 60) / 140)) * o.umido) * DT;
     }
   }
 

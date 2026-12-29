@@ -99,6 +99,7 @@ export class Clima {
     this.v = { ...this.alvo, mare: 0 };
     this.molhado = saturar((this.alvo.chuvaAntes + this.alvo.chuva) / 0.8);
     this.poca = saturar((this.alvo.chuvaAntes + this.alvo.chuva - 0.6) / 2.5);
+    this.oleo = Math.exp(-(this.alvo.chuvaAntes + this.alvo.chuva) / 0.9);
     this.primeira = true;
   }
 
@@ -113,6 +114,7 @@ export class Clima {
       Object.assign(this.v, this.alvo, { mare: this.alvo.mare ?? 0 });
       this.molhado = saturar((this.alvo.chuvaAntes + this.alvo.chuva) / 0.8);
       this.poca = saturar((this.alvo.chuvaAntes + this.alvo.chuva - 0.6) / 2.5);
+      this.oleo = Math.exp(-(this.alvo.chuvaAntes + this.alvo.chuva) / 0.9);
     }
     try { localStorage.setItem(CHAVE, JSON.stringify(this.alvo)); } catch { /* idem */ }
     return ar.status === 'fulfilled';
@@ -136,9 +138,14 @@ export class Clima {
     const pressa = this.manual ? 25 : 1;
     this.molhado = saturar(this.molhado + (sobe - seca) * dt * pressa);
     this.poca = saturar(this.poca + (Math.max(0, v.chuva - 0.8) * 0.0035 - seca * 0.45) * dt * pressa);
+    // óleo e borracha que a seca juntou sobem com a primeira água. Lavou uns 2 mm, passou
+    this.oleo = saturar(this.oleo + (v.chuva > 0.05 ? -(v.chuva / 3600 / 0.9) * this.oleo : 1 / 160000) * dt * pressa);
     this.trovoada(dt, a.codigo >= 95);
     return v;
   }
+
+  /** Quanto a pista tá ensaboada: precisa de óleo juntado e de um tiquinho de água por cima. */
+  get sabao() { return this.oleo * saturar(this.molhado * 3); }
 
   trovoada(dt, ativa) {
     const r = this.relampago;

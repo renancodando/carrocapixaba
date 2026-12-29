@@ -202,6 +202,19 @@ vec3 acender(Material m, vec3 p, float sol, float poste) {
 #endif
   return c;
 }
+// asfalto fervendo entorta a luz que chega rente ao chão: o fim da reta vira poça de céu, que foge quando a gente chega perto
+vec3 miragem(vec3 c, vec3 p, vec3 n, float dist) {
+  if (uQuente < .02 || dist < 70.) return c;
+  vec3 v = p / dist;
+  float treme = ruidoV(vec2(atan(v.x, v.z) * 620., uTempo * 2.6)) - .5, lim = .0092 * sqrt(uQuente) * (1. + .35 * treme), raso = max(-dot(v, n), 0.);
+  if (raso > lim) return c;
+  vec3 r = vec3(v.x, abs(v.y) + .002 + .004 * treme, v.z), ceu = ceuReflexo(r, .03);
+#if defined(SSR) || defined(SSR_LEVE)
+  vec4 e = espelho(p, r, 0.);
+  ceu = mix(ceu, e.rgb, e.a);
+#endif
+  return mix(c, ceu, smoothstep(lim, lim * .55, raso) * smoothstep(70., 130., dist) * .85);
+}
 // luz de poste sem LUT: brilho na horizontal e reflexo comprido quando molha
 #ifdef LUZES
 vec3 claraoPoste(Material m, float poste) { return uPoste.rgb * poste * m.f0 * (1. - m.rug); } // o grosso já veio dos riscos

@@ -415,6 +415,7 @@ void main() {
   molhar(m, xz, poros, baixo, plano * smoothstep(.75, .95, n.y + (plano < 1. ? .3 : 0.)));
   float sol = sombraMapa(vP, n) * sombraNuvem(vP) * furo;
   vec3 c = acender(m, vP, sol, poste) + claraoPoste(m, poste) + volta;
+  if (rola && piso < 1) c = miragem(c, vP, n, dist);
   // pingo batendo na poça dura 5 quadros; o TAA de 18 apagava tudo
   cor = vec4(neblina(c, vP), .24 * min(uChuva * 2., 1.) * m.espelha * smoothstep(40., 15., dist));
 }

@@ -65,10 +65,10 @@ export class Corrida {
 
   /** Seta azul ou vermelha no chão depende de quanto o SEU carro segura, com a água que tem agora. */
   linha() {
-    const { pista, jogador, amb } = this.jogo, { molhado, poca = 0 } = amb.clima;
-    if (Math.abs(molhado + poca - (this.agua ?? 9)) < 0.15) return;
-    this.agua = molhado + poca;
-    pista.perfil = this.percurso.perfil(jogador.f, { molhado, poca, ritmo: 0.97 });
+    const { pista, jogador, amb } = this.jogo, { molhado, poca = 0, sabao = 0 } = amb.clima, agua = molhado + poca + sabao;
+    if (Math.abs(agua - (this.agua ?? 9)) < 0.15) return;
+    this.agua = agua;
+    pista.perfil = this.percurso.perfil(jogador.f, { molhado, poca, sabao, ritmo: 0.97 });
   }
 
   por(c, v) { const { mundo } = this.jogo; mundo.chao(v.x, v.z, v.y + 3, A); c.por(v.x, (A.y ?? v.y) + 0.02, v.z, deitar(v.giro, A.nx ?? 0, A.ny ?? 1, A.nz ?? 0), 0); c.boneco.guardar(); c.boneco.antes = null; c.boneco.consertar(); }

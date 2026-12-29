@@ -17,10 +17,10 @@ export class Piloto {
 
   /** Virou o tempo no meio da corrida? Refaz a conta, senão ele chega na curva achando que tá seco. */
   tempo() {
-    const { molhado, poca = 0 } = this.jogo.amb.clima, agua = molhado + poca;
+    const { molhado, poca = 0, sabao = 0 } = this.jogo.amb.clima, agua = molhado + poca + sabao;
     if (this.perfil && Math.abs(agua - this.agua) < 0.15) return;
     this.agua = agua;
-    this.perfil = this.percurso.perfil(this.f, { molhado, poca, ritmo: this.ritmo });
+    this.perfil = this.percurso.perfil(this.f, { molhado, poca, sabao, ritmo: this.ritmo });
   }
 
   /** Longe do jogador não tem chão carregado: anda na planilha e volta pra física qdo chegar perto. */

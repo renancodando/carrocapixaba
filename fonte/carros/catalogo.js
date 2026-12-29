@@ -16,7 +16,7 @@ export const CARROS = {
     cores: [['Azul calcinha', [66, 132, 168, 0], [236, 231, 214, 0]], ['Bege areia', [205, 184, 142, 0], [205, 184, 142, 0]], ['Vermelho kombi', [158, 34, 26, 0], [236, 231, 214, 0]], ['Verde guarapari', [70, 122, 92, 0], [236, 231, 214, 0]], ['Branco lótus', [234, 232, 222, 0], [234, 232, 222, 0]], ['Preto', [16, 17, 19, 0], [16, 17, 19, 0]]],
   },
   mare: {
-    nome: 'Maré 1.4 SL', ano: 1979, classe: 'D', preco: 9000, origem: 'Piúma', som: 'quatro', medido: [11.1, 169, 50],
+    nome: 'Maré 1.4 SL', ano: 1979, classe: 'D', preco: 9000, origem: 'Piúma', som: 'quatro', medido: [11.1, 169, 49],
     texto: 'Tração traseira, leve e sem juízo. Escorrega antes de vc pedir desculpa.',
     massa: 915, cg: 0.5, frente: 0.53, cv: 92,
     motor: { curva: [[700, 92], [1800, 118], [3200, 134], [4400, 133], [5600, 118], [6400, 92], [7200, 50]], forca: 134, lenta: 880, corte: 6700, inercia: 0.14, atrito: [9, 0.0044], cil: 4 },
@@ -28,7 +28,7 @@ export const CARROS = {
     cores: [['Amarelo ipê', [214, 154, 32, 0], [24, 25, 27, 0]], ['Laranja caqui', [196, 84, 26, 0], [24, 25, 27, 0]], ['Prata', [170, 173, 176, 235], [24, 25, 27, 0]], ['Azul anil', [28, 62, 118, 160], [24, 25, 27, 0]], ['Marrom café', [78, 46, 30, 120], [24, 25, 27, 0]], ['Branco', [234, 234, 230, 0], [24, 25, 27, 0]]],
   },
   itaunas: {
-    nome: 'Itaúnas 4x4', ano: 1991, classe: 'C', preco: 24000, origem: 'Conceição da Barra', som: 'seis', medido: [9.2, 194, 44],
+    nome: 'Itaúnas 4x4', ano: 1991, classe: 'C', preco: 24000, origem: 'Conceição da Barra', som: 'seis', medido: [9.3, 194, 45],
     texto: 'Feita pra duna, buzina de caminhão. Na areia ela passa rindo de quem baixou o carro.',
     massa: 1690, cg: 0.72, frente: 0.56, cv: 190,
     motor: { curva: [[650, 215], [1600, 292], [2600, 334], [3600, 328], [4600, 288], [5400, 220], [6000, 130]], forca: 334, lenta: 750, corte: 5500, inercia: 0.24, atrito: [16, 0.0062], cil: 6 },
@@ -52,7 +52,7 @@ export const CARROS = {
     cores: [['Branco frota', [236, 236, 232, 0], [30, 31, 33, 0]], ['Prata frota', [176, 179, 182, 235], [30, 31, 33, 0]], ['Vermelho telecom', [168, 30, 26, 0], [30, 31, 33, 0]], ['Amarelo obra', [220, 166, 28, 0], [30, 31, 33, 0]]],
   },
   canela: {
-    nome: 'Canela V8', ano: 1975, classe: 'B', preco: 52000, origem: 'Vitória', som: 'v8', medido: [5.9, 257, 41],
+    nome: 'Canela V8', ano: 1975, classe: 'B', preco: 52000, origem: 'Vitória', som: 'v8', medido: [5.8, 257, 41],
     texto: 'Cinco litros, quatro marchas e um plano só: fumaça. Freio é sugestão.',
     massa: 1390, cg: 0.5, frente: 0.55, cv: 335,
     motor: { curva: [[700, 330], [1800, 440], [3000, 502], [4000, 498], [5000, 452], [5800, 380], [6400, 260]], forca: 502, lenta: 780, corte: 6000, inercia: 0.27, atrito: [20, 0.0078], cil: 8 },
@@ -64,7 +64,7 @@ export const CARROS = {
     cores: [['Verde mata', [20, 62, 42, 150], [235, 233, 225, 0]], ['Preto', [14, 15, 17, 30], [190, 26, 22, 0]], ['Laranja fogo', [206, 76, 18, 0], [16, 17, 19, 0]], ['Azul litoral', [18, 66, 130, 160], [235, 233, 225, 0]], ['Branco', [234, 234, 230, 0], [22, 52, 110, 0]], ['Vinho', [92, 16, 24, 140], [205, 184, 142, 0]]],
   },
   moreno: {
-    nome: 'Moreno RS', ano: 2022, classe: 'B', preco: 68000, origem: 'Serra', som: 'turbo4', medido: [6.2, 268, 37],
+    nome: 'Moreno RS', ano: 2022, classe: 'B', preco: 68000, origem: 'Serra', som: 'turbo4', medido: [6.2, 268, 38],
     texto: 'Homenagem ao Morro do Moreno: compacto, íngreme e com vista pra todo mundo ficando pra trás.',
     massa: 1410, cg: 0.5, frente: 0.61, cv: 305,
     motor: { curva: [[800, 130], [1600, 190], [2600, 232], [4000, 238], [5400, 232], [6400, 204], [7100, 130]], forca: 238, lenta: 820, corte: 6800, inercia: 0.13, atrito: [11, 0.005], cil: 4, turbo: { ganho: 0.72, ini: 1500, faixa: 1500, atraso: 0.38 } },
@@ -76,7 +76,7 @@ export const CARROS = {
     cores: [['Azul moreno', [22, 92, 190, 190], [18, 18, 20, 0]], ['Cinza temporal', [96, 101, 106, 120], [18, 18, 20, 0]], ['Verde limão', [128, 190, 30, 60], [18, 18, 20, 0]], ['Laranja sol', [226, 92, 20, 130], [18, 18, 20, 0]], ['Branco pérola', [232, 234, 236, 80], [18, 18, 20, 0]], ['Vermelho', [182, 14, 20, 170], [18, 18, 20, 0]]],
   },
   agha: {
-    nome: 'Aghá GT', ano: 2026, classe: 'A', preco: 210000, origem: 'Piúma', som: 'v6', medido: [3.1, 349, 33],
+    nome: 'Aghá GT', ano: 2026, classe: 'A', preco: 210000, origem: 'Piúma', som: 'v6', medido: [3.2, 349, 33],
     texto: 'Nasceu olhando pro Monte Aghá. Híbrido, tração nas quatro e a delicadeza de uma avalanche.',
     massa: 1530, cg: 0.42, frente: 0.45, cv: 690,
     motor: { curva: [[900, 240], [2200, 330], [3600, 400], [5200, 420], [6600, 404], [7600, 350], [8400, 220]], forca: 420, lenta: 900, corte: 8000, inercia: 0.12, atrito: [15, 0.006], cil: 6, turbo: { ganho: 0.42, ini: 1700, faixa: 1900, atraso: 0.24 }, eletrico: [170, 4200] },

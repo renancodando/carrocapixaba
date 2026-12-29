@@ -17,6 +17,12 @@ const TOM = {
   areia: [0.4, 0.35, 0.26], grama: [0.085, 0.105, 0.042], mato: [0.06, 0.075, 0.032], rocha: [0.2, 0.19, 0.172], brejo: [0.07, 0.08, 0.035], agua: [0.03, 0.045, 0.05],
 };
 
+/** Temperatura do asfalto (°C). Piche preto no sol de janeiro passa de 60 e só devolve o calor lá pelas dez da noite; chuva apaga tudo. */
+export function asfalto(v, el, h, molhado) {
+  const sol = Math.max(0, Math.sin(el * RAD)) ** 0.85 * (1 - 0.75 * v.baixa) * (1 - 0.35 * v.media) * misturar(0.78, 1.06, suavizar(8, 14.5, h));
+  return v.temp + (((32 * sol) / (1 + 0.05 * v.vento)) + 5 * suavizar(16, 18.5, h) * suavizar(23, 19, h) * (1 - 0.6 * v.baixa)) * (1 - 0.85 * molhado);
+}
+
 export class Ambiente {
   constructor(x, z) {
     this.geo = paraGeo(x, z);
@@ -43,7 +49,7 @@ export class Ambiente {
     this.desvio = 0;
     if (hora != null) { let d = hora - horaLocal(Date.now()); if (d < -12) d += 24; if (d > 12) d -= 24; this.desvio = d * 3600000; }
     this.clima.manual = clima ? CLIMAS[clima] : null;
-    if (clima) { const c = CLIMAS[clima]; this.clima.molhado = saturar(c.chuva * 2); this.clima.poca = saturar(c.chuva / 7); Object.assign(this.clima.v, c); } else if (this.eraManual) { Object.assign(this.clima.v, this.clima.alvo, { mare: this.clima.alvo.mare ?? 0 }); this.clima.molhado = saturar((this.clima.alvo.chuvaAntes + this.clima.alvo.chuva) / 0.8); }
+    if (clima) { const c = CLIMAS[clima]; this.clima.oleo = c.chuva ? 0 : 1; this.clima.molhado = saturar(c.chuva * 2); this.clima.poca = saturar(c.chuva / 7); Object.assign(this.clima.v, c); } else if (this.eraManual) { Object.assign(this.clima.v, this.clima.alvo, { mare: this.clima.alvo.mare ?? 0 }); this.clima.molhado = saturar((this.clima.alvo.chuvaAntes + this.clima.alvo.chuva) / 0.8); }
     this.clima.v.pulo = true;
     this.eraManual = !!clima;
     this.tAstro = 0;
@@ -66,7 +72,7 @@ export class Ambiente {
     this.acesas = acesas;
     this.hora = h;
     const s = Math.sin(v.direcao * RAD), c = Math.cos(v.direcao * RAD), t = ms / 1000, raj = 1 + (saturar((v.rajada - v.vento) / 12) * (Math.sin(t * 0.31) + Math.sin(t * 0.83 + 2) * 0.6 + Math.sin(t * 2.1)) * 0.35);
-    Object.assign(this.ar, { molhado: this.clima.molhado, poca: this.clima.poca, chuva: v.chuva / 8, rho: (v.pressao * 100) / (287.05 * (v.temp + 273.15)), vento: [-s * v.vento * 0.6 * raj, c * v.vento * 0.6 * raj], mar: this.clima.nivelMar(ms), temp: v.temp });
+    Object.assign(this.ar, { molhado: this.clima.molhado, poca: this.clima.poca, chuva: v.chuva / 8, rho: (v.pressao * 100) / (287.05 * (v.temp + 273.15)), vento: [-s * v.vento * 0.6 * raj, c * v.vento * 0.6 * raj], mar: this.clima.nivelMar(ms), temp: v.temp, pista: asfalto(v, el, h, this.clima.molhado), sabao: this.clima.sabao });
     this.ventoDir = [-s, c];
     this.v = v;
     return Object.assign(this.est, { astros: A, clima: v, cam: pos, cidade: this.cidade, poste: this.poste, acesas, noite, tempo: t % 3600, clarao: this.clima.raio, relampago: this.clima.relampago, frente, chao: this.chao });
@@ -97,7 +103,7 @@ export class Ambiente {
     u.por('Clima', this.clima.molhado, limitar(v.chuva / 8, 0, 1.6), this.clima.poca, e * 1e-4);
     u.por('Poste', P, P * 0.86, P * 0.68, farol?.compr ?? 4.2);
     u.por('Vento', w[0], w[1], v.vento, cam.pos[1]);
-    u.por('Mar', v.onda, v.ondaT, v.ondaDir, 0);
+    u.por('Mar', v.onda, v.ondaT, v.ondaDir, saturar((this.ar.pista - v.temp - 9) / 20));
     if (farol?.forca > 0) { u.por('FarolP', farol.p[0] - cam.pos[0], farol.p[1] - cam.pos[1], farol.p[2] - cam.pos[2], farol.forca * e); u.por('FarolD', farol.d[0], farol.d[1], farol.d[2], farol.alto); } else u.por('FarolP', 0, 0, 0, 0);
     mundo.uniformes(u, cam, this.ar.mar);
     mundo.luzesPista.quadro(mundo, cam, 3400 * this.acesas * e * 1e-4);
