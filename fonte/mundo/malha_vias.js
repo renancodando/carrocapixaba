@@ -264,8 +264,9 @@ export function malhaVias(vs, det, cz, gs, H, chaoBaixo, todas = vs, oz = 0) {
           const beira = v.ponte ? 0 : (temGuia(r.x - px * v.meia, r.z - pz * v.meia) ? 0 : 8) | (temGuia(r.x + px * v.meia, r.z + pz * v.meia) ? 0 : 16);
           const suja = (sujaA && q < v.t0 + 6) || (sujaB && q > v.t1 - 6) ? 128 : 0, agora = [], foge = e?.tipo === T.faixa ? null : curva?.(q), lom = e?.tipo === T.lomba ? perfilLomba(q - e.s, e.meio, e.alt) : 0, enterra = q < v.t0 || q > v.t1 ? 0.025 : 0;
           for (let i = 0; i < nl; i++) {
-            const u = (i / (nl - 1) * 2 - 1) * v.meia, dv = i && i < nl - 1 ? foge : null, x = r.x + px * u + (dv ? dv[0] : 0), z = r.z + pz * u + (dv ? dv[1] : 0), bomba = Math.min((v.meia - Math.abs(u)) * 0.02, 0.07) * fim;
-            const y = (v.ponte ? r.y : H.em(x, z)) + bomba + meio * (1 - (u / v.meia) ** 2) + lom * suave((v.meia - Math.abs(u)) / 0.35 + 0.15) - enterra;
+            // a beirada entra por baixo da guia, e mais ainda perto da esquina, onde o canto arredondado abre. antes sobrava uma valeta entre o asfalto e o meio-fio
+            const dentro = i && i < nl - 1, u = (i / (nl - 1) * 2 - 1) * (v.meia + (dentro || v.ponte ? 0 : beira & (i ? 16 : 8) ? 0.13 : 0.63 - 0.5 * fim)), dv = dentro ? foge : null, x = r.x + px * u + (dv ? dv[0] : 0), z = r.z + pz * u + (dv ? dv[1] : 0), bomba = Math.min((v.meia - Math.abs(u)) * 0.02, 0.07) * fim;
+            const y = (v.ponte ? r.y : H.em(x, z)) + bomba + meio * (1 - (u / v.meia) ** 2) + lom * suave(Math.max((v.meia - Math.abs(u)) / 0.35 + 0.15, 0)) - enterra - (dentro || v.ponte ? 0 : 0.008);
             const n = v.ponte ? [0, 1, 0] : H.normal(x, z);
             agora.push(vert(x, y, z, e ? q - e.s : q + v.desl, u, v.meia, v.cruzA ? q - v.t0 : 900, v.cruzB ? v.t1 - q : 900, e ? e.tipo : T.fita, piso | suja, flags, trato | recuo | beira, n[0] - px * u * 0.004, n[1], n[2] - pz * u * 0.004));
           }

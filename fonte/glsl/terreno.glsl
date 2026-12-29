@@ -146,6 +146,9 @@ void main() {
     m.cor = mix(m.cor, mix(vec3(.075, .115, .03), vec3(.17, .165, .07), ruidoV(xz * .7 + 3.)) * (.7 + .6 * ruidoV(xz * 7.)), tem * .88);
     if (tem > .5) { mt = MAT[2]; fofa = solta = 0.; }
   }
+  // vão entre duas pistas é poeira com asfalto esfarelado. grama ali virava lasca verde no meio da rua
+  float beira = smoothstep(.45, .1, pele.b * 16. - 4.);
+  if (beira > 0.) { vec3 f = macro.rgb * macro.rgb * .25 + macro.rgb * .62; m.cor = mix(m.cor, mix(vec3(dot(f, vec3(.3, .55, .15))), f, .4) * .55, beira); }
   m.cor *= .9 + .2 * ruidoV(xz * .21) * perto + .1 * (1. - perto);
   m.rug = .92;
   float baixo = .5;

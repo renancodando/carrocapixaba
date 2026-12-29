@@ -202,6 +202,9 @@ void main() {
     float vale1 = length(vec2(au.x * a2.y - au.y * a1.y, au.y * a1.x - au.x * a2.x)) / max(abs(a1.x * a2.y - a1.y * a2.x), 1e-7);
     tt *= smoothstep(.55, .75, vale1) * smoothstep(1.9, 1.5, vale1);
     if (t == 0 && classe > 1 && (fl & 16) != 0 && perto > 0.) {
+      // divisória morre na retenção. passava reto por ela e virava uma cruz no chão
+      float fa = (vT.y & 32) != 0 && (fl & 8) == 0 ? vD.x - ((vT.w & 32) != 0 ? 5.4 : 0.) : 99., fb = (vT.y & 64) != 0 ? vD.y - ((vT.w & 64) != 0 ? 5.4 : 0.) : 99.;
+      tt *= smoothstep(1.3, 1.36, min(fa, fb));
       // retenção e PARE do lado de quem chega
       float lado = u > 0. ? vD.y : vD.x, s = u > 0. ? 1. : -1., util = (fl & 8) != 0 ? meia : meia * .5, cu = (fl & 8) != 0 ? 0. : meia * .5;
       bool vale = (fl & 8) == 0 || u > -99.;

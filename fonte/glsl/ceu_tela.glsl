@@ -42,7 +42,7 @@ vec3 raio(vec3 d, float az, float nuvem) {
 }
 uniform sampler2D tCeu; // o céu embaçado sabe onde a nuvem é gorda e onde é só véu
 uniform highp sampler3D tFino;
-uniform vec2 uAncora; // onde a câmera tá em relação à nuvem (km): o miolo do algodão não pode escorregar
+uniform vec3 uAncora; // onde a câmera tá em relação à nuvem (km): o miolo do algodão não pode escorregar. o terceiro é quanto ela é lençol
 // a foto do céu tem 0,1 grau por pixel. aqui entra o rendado da borda, no tamanho certo pra cada distância
 vec4 nuvemNitida(vec3 d) {
   float y = max(d.y, .0015), b = 6360. * y, c = -uMist.y * (12720. + uMist.y), t = max(-c / (b + sqrt(b * b - c)), .5);
@@ -50,7 +50,9 @@ vec4 nuvemNitida(vec3 d) {
   if (forca < .01) return nuvemEm(d);
   forca *= mix(.25, 1., smoothstep(.12, .6, 1. - textureLod(tCeu, ceuUV(d), 1.).a));
   float l = log2(t), n = floor(l), f = l - n;
-  vec3 o = vec3(uAncora.x, 0., uAncora.y), a = (d * exp2(n) + o) * 1.7, e = (d * exp2(n + 1.) + o) * 1.7;
+  // lençol se vê por baixo, deitado: o rendado achata com a perspectiva e quase some no meio. cúmulo mostra o flanco e fica redondo
+  float deita = 1. + 2.2 * uAncora.z;
+  vec3 o = vec3(uAncora.x, 0., uAncora.y), q3 = vec3(d.x, d.y * deita, d.z), a = (q3 * exp2(n) + o) * 1.7, e = (q3 * exp2(n + 1.) + o) * 1.7;
   vec2 g = mix(textureLod(tFino, a, 0.).rg, textureLod(tFino, e, 0.).rg, f);
 #if NUVEM_FINA > 1
   vec2 h = mix(textureLod(tFino, a * 3.3 + .3, 0.).rg, textureLod(tFino, e * 3.3 + .3, 0.).rg, f);
@@ -59,10 +61,10 @@ vec4 nuvemNitida(vec3 d) {
 #endif
   vec2 w = (g - .62) + (h - .62) * .22;
   vec3 lado = normalize(vec3(-d.z, 0, d.x)), cima = cross(lado, d);
-  vec4 r = nuvemEm(normalize(d + (lado * w.x + cima * w.y) * (.2 * forca / t)));
+  vec4 r = nuvemEm(normalize(d + (lado * w.x + cima * w.y / deita) * (.2 * forca / t)));
   // véu fino quase não entra na conta: rendado nele vira rabisco de caneta no azul
   float k = 1. - r.a, borda = k * (1. - k) * 4. * smoothstep(0., .55, k), q = g.r * .6 + h.r * .4 - .6, m = clamp(k + q * borda * .95 * forca, 0., 1.);
-  r.rgb *= m / max(k, 1e-3) * (1. + q * .42 * k * forca);
+  r.rgb *= m / max(k, 1e-3) * (1. + q * mix(.42, .13, uAncora.z) * k * forca);
   r.a = 1. - m;
   return r;
 }

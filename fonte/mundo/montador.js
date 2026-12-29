@@ -57,7 +57,9 @@ export function limparAnel(p, tol = 0.06) {
     mudou = false;
     v = v.filter((b, i) => {
       const a = v[(i + v.length - 1) % v.length], c = v[(i + 1) % v.length], L = Math.hypot(c[0] - a[0], c[1] - a[1]), h = Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])) / (L || 1);
-      const ux = a[0] - b[0], uz = a[1] - b[1], wx = c[0] - b[0], wz = c[1] - b[1], cauda = ux * wx + uz * wz > 0 && Math.abs(ux * wz - uz * wx) < 0.25 * Math.max(Math.hypot(ux, uz), Math.hypot(wx, wz));
+      const ux = a[0] - b[0], uz = a[1] - b[1], wx = c[0] - b[0], wz = c[1] - b[1], u = Math.hypot(ux, uz), w = Math.hypot(wx, wz), area = Math.abs(ux * wz - uz * wx);
+      // agulha é o bico fino, menos de 20 graus. canto largo de pedaço estreito fica: cortar ele abria fresta entre duas pistas
+      const cauda = ux * wx + uz * wz > 0 && area < 0.25 * Math.max(u, w) && area < 0.35 * u * w;
       if (mudou || (h > 0.02 && !cauda)) return true;
       mudou = true;
       return false;
