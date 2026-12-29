@@ -5,10 +5,10 @@ import { aquaplana, laminaMedia } from '../fisica/pneu.js';
 const G = 9.81, GRUDE = { 0: 1, 1: 0.9, 2: 0.86, 3: 1, 4: 0.6, 5: 0.5 }, CHUVA = { 0: 0.74, 1: 0.7, 2: 0.6, 3: 0.74, 4: 0.85, 5: 0.95 };
 
 export class Percurso {
-  /** d: { id, fechado, x, z, y, m, e, p } em decímetro, guardado como diferença; c = placas de curva, k = cones */
+  /** d: { id, fechado, x, z, y, m, e, p } em decímetro, guardado como diferença; c = placas de curva, k = cones, l = lombadas [s, meio comprimento] */
   constructor(d) {
     const soma = (l, k) => { const r = new Float32Array(l.length); let a = 0; for (let i = 0; i < l.length; i++) { a += l[i]; r[i] = a / k; } return r; };
-    Object.assign(this, { id: d.id, fechado: !!d.fechado, x: soma(d.x, 10), z: soma(d.z, 10), y: soma(d.y, 10), meia: soma(d.m, 10), e: soma(d.e, 100), piso: Uint8Array.from(d.p), placas: d.c ?? [], cones: d.k ?? [] });
+    Object.assign(this, { id: d.id, fechado: !!d.fechado, x: soma(d.x, 10), z: soma(d.z, 10), y: soma(d.y, 10), meia: soma(d.m, 10), e: soma(d.e, 100), piso: Uint8Array.from(d.p), placas: d.c ?? [], cones: d.k ?? [], lombas: (d.l ?? []).map(([s, m]) => ({ s: s / 10, meio: m / 10 })) });
     const n = (this.n = this.x.length), s = (this.s = new Float32Array(n));
     for (let i = 1; i < n; i++) s[i] = s[i - 1] + Math.hypot(this.x[i] - this.x[i - 1], this.z[i] - this.z[i - 1]);
     this.L = s[n - 1] + (this.fechado ? Math.hypot(this.x[0] - this.x[n - 1], this.z[0] - this.z[n - 1]) : 0);
@@ -21,6 +21,9 @@ export class Percurso {
       const p = Math.hypot(ax, az) * Math.hypot(bx, bz) * Math.hypot(cx, cz);
       k[i] = p > 1e-3 ? (2 * (ax * bz - az * bx)) / p : 0;
     }
+    // crista de morro: quanto o chão foge por baixo do carro (1/m). medida em ~20 m pra cada lado, que a altura vem em decímetro
+    const crista = (this.crista = new Float32Array(n)), anda = (a, b) => (((s[b] - s[a]) % this.L) + this.L) % this.L;
+    for (let i = 0; i < n; i++) { const a = this.v(i - 4), b = this.v(i + 4), d1 = anda(a, i), d2 = anda(i, b); if (d1 > 1 && d2 > 1) crista[i] = Math.max(0, ((this.y[i] - this.y[a]) / d1 - (this.y[b] - this.y[i]) / d2) / ((d1 + d2) / 2)); }
   }
 
   /** Rota do GPS: só os pontos [x, z, y] crus, sem linha ideal. */
@@ -87,13 +90,16 @@ export class Percurso {
   perfil(f, { molhado = 0, poca = 0, ritmo = 1 } = {}) {
     const n = this.n, v = new Float32Array(n), mu0 = f.pneu.mu * ritmo, asa = (f.aero.asa[0] + f.aero.asa[1]) * 0.6 / f.massa, pot = f.cv * 735 * 0.8;
     const boia = (V) => aquaplana(laminaMedia(molhado, poca), V, f.pneu.desenho), mu = (i) => { const p = this.piso[i], terra = p > 3; return mu0 * (GRUDE[p] ?? 1) * misturar(1, (CHUVA[p] ?? 0.74) * (terra ? 1 : f.pneu.chuva ?? 1), molhado) * (terra ? f.pneu.terra ?? 1 : 1); };
-    let topo = Math.min(105, Math.cbrt((f.cv * 735 * 0.82) / (0.6 * f.aero.cxa)) * 0.98);
-    while (boia(topo) < 0.86) topo -= 0.5;
+    let reta = Math.min(105, Math.cbrt((f.cv * 735 * 0.82) / (0.6 * f.aero.cxa)) * 0.98);
+    while (boia(reta) < 0.86) reta -= 0.5;
+    // morro tira peso do carro: em cima da crista sobra pouco pneu pra curva, e na descida freia menos. sem essa conta o Aghá decolava no muro da Ilha
     // rua apertada ninguém encara no talo, e esquina de quarteirão não tem raio pra acertar a linha perfeita: sobra um muro na saída
-    for (let i = 0; i < n; i++) { const k = Math.abs(this.k[i]), m = mu(i) * 0.9, d = k - m * Math.max(asa, 0); v[i] = (d <= 1e-5 ? topo : Math.min(topo, Math.sqrt((m * G) / d))) * misturar(0.7, 1, saturar((this.meia[i] - 1.7) / 1.3)) * misturar(0.8, 1, saturar((1 / Math.max(k, 1e-3) - 5) / 19)); }
+    for (let i = 0; i < n; i++) { const k = Math.abs(this.k[i]), m = mu(i) * 0.9, topo = Math.min(reta, 27 + Math.max(0, this.meia[i] - 1.8) * 30), c = this.crista[i], d = k + m * (c - Math.max(asa, 0)); v[i] = Math.min(topo, d <= 1e-5 ? topo : Math.sqrt((m * G) / d), c > 1e-4 ? Math.sqrt((0.7 * G) / c) : topo) * misturar(0.6, 1, saturar((this.meia[i] - 1.7) / 1.3)) * misturar(0.8, 1, saturar((1 / Math.max(k, 1e-3) - 5) / 19)); }
+    // lombada grande passa a uns 85, a curtinha a 55. mais que isso o carro decola e só o seguro sabe onde para
+    for (const l of this.lombas) for (const s of [l.s - l.meio, l.s + l.meio]) { const i = this.indice(s), j = this.v(i + 1), q = l.meio > 1.4 ? 23.5 : 15.5; v[i] = Math.min(v[i], q); v[j] = Math.min(v[j], q); }
     if (!this.fechado) v[n - 1] = 2;
     const volta = this.fechado ? 2 : 1;
-    for (let q = n * volta - 1; q >= 0; q--) { const i = q % n, j = this.v(i + 1); if (j === i) continue; const d = Math.hypot(this.x[j] - this.x[i], this.z[j] - this.z[i]); v[i] = Math.min(v[i], Math.sqrt(v[j] ** 2 + 2 * mu(i) * G * 0.72 * d)); }
+    for (let q = n * volta - 1; q >= 0; q--) { const i = q % n, j = this.v(i + 1); if (j === i) continue; const d = Math.hypot(this.x[j] - this.x[i], this.z[j] - this.z[i]) || 1, freia = Math.max(1.5, G * (mu(i) * 0.72 + limitar((this.y[j] - this.y[i]) / d, -0.3, 0.3))); v[i] = Math.min(v[i], Math.sqrt(v[j] ** 2 + 2 * freia * d)); }
     for (let q = 0; q < n * volta; q++) { const i = q % n, j = this.v(i + 1); if (j === i) continue; const d = Math.hypot(this.x[j] - this.x[i], this.z[j] - this.z[i]), a = Math.min(mu(i) * G * 0.55, pot / (f.massa * Math.max(v[i], 4))); v[j] = Math.min(v[j], Math.sqrt(v[i] ** 2 + 2 * a * d + 1)); }
     return v;
   }

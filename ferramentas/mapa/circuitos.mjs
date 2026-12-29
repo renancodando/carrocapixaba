@@ -199,11 +199,28 @@ export function gravar(g, t, pasta) {
   return { id, serie, nome, cidade, texto, classe, pede, premio, transito, rivais, voltas, terra, fuga, km: +(r.L / 1000).toFixed(2), chao: +(r.terra / r.L).toFixed(2), ruas, inicio: [Math.round(a.x), Math.round(a.z), +Math.atan2(b.x - a.x, b.z - a.z).toFixed(3)], traco };
 }
 
+/** Segunda passada, com a rua já montada igual no jogo: altura de verdade em cada ponto e onde tem lombada no caminho ([s em dm, meio comprimento em dm]). */
+async function assentar(id, pasta) {
+  const [{ MundoSeco }, { Percurso }, { T }] = await Promise.all([import('../ensaio.mjs'), import('../../fonte/jogo/percurso.js'), import('../../fonte/mundo/malha_vias.js')]);
+  const d = JSON.parse(readFileSync(`${pasta}${id}.json`)), P = new Percurso(d), m = new MundoSeco(), O = {}, S = {}, l = [], perto = async (s) => { P.em(Math.min(s, P.L), 0, O); for (const [i, j] of [[0, 0], [40, 0], [-40, 0], [0, 40], [0, -40]]) await m.carregar(O.x + i, O.z + j); };
+  const y = [...P.y], pisa = (s) => { P.em(s, null, O); S.tipo = 255; return m.chao(O.x, O.z, O.y + 3, S) && S.tipo !== 255; };
+  let ini = null;
+  for (let i = 0; i < P.n; i++) { if (i % 4 === 0) await perto(P.s[i]); if (pisa(P.s[i]) && Math.abs(S.y - y[i]) < 2.5) y[i] = S.y; }
+  for (let s = 0; s < P.L; s += 0.3) {
+    const sobe = pisa(s) && S.tipo === T.lomba;
+    if (sobe) ini ??= s;
+    else if (ini != null) { if (s - ini > 0.8) l.push([Math.round((s + ini) * 5), Math.round((s - ini) * 5)]); ini = null; }
+  }
+  writeFileSync(`${pasta}${id}.json`, JSON.stringify({ ...d, y: dm(y, 10), l }));
+  return l.length;
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const { PERCURSOS, SERIES } = await import('./percursos.mjs'), g = grafo(), pasta = `${RAIZ}publico/mapa/corridas/`;
   rmSync(pasta, { recursive: true, force: true });
   mkdirSync(pasta, { recursive: true });
   const l = PERCURSOS.map((t) => { const r = gravar(g, t, pasta); console.log(t.id.padEnd(12), r.km, 'km', r.ruas.join(', ')); return r; });
   writeFileSync(`${RAIZ}publico/mapa/corridas.json`, JSON.stringify({ series: SERIES, corridas: l }));
+  for (const t of PERCURSOS) console.log(t.id.padEnd(12), await assentar(t.id, pasta), 'lombadas');
 }
 // RNCWEB

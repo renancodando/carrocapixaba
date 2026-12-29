@@ -70,13 +70,16 @@ export class Piloto {
       ang = Math.atan((2 * Math.sin(a) * c.L) / Math.max(caca, 5)) - limitar(c.wy - (v * 2 * Math.sin(a)) / Math.max(caca, 5), -1, 1) * 0.05;
     } else {
       // segue a linha pelo eixo da frente: rumo dela logo adiante + o tanto que ele tá torto
-      const folga = (s, o) => { P.em(s, null, o); const m = Math.max(o.meia - larg, 0.15); return P.em(s, limitar(o.e + this.fuga, -m, m), o); };
-      const s0 = this.s + c.L * 0.55;
+      // rua que afina: olha dois segundos na frente e já entra na largura dela. e quanto mais corre, mais longe da guia
+      const s0 = this.s + c.L * 0.55, corre = Math.max(v, 0), afina = Math.min(P.meia[P.indice(s0 + corre * 0.6)], P.meia[P.indice(s0 + corre * 1.2)], P.meia[P.indice(s0 + corre * 1.9)]) - larg - corre * 0.007;
+      const folga = (s, o) => { P.em(s, null, o); const m = Math.max(Math.min(o.meia - larg, afina), 0.15); return P.em(s, limitar(o.e + this.fuga, -m, m), o); };
       P.em(s0, null, O);
-      const m = Math.max(O.meia - larg, 0.15), aperta = Math.min(P.veloc(this.perfil, this.s + 6), P.veloc(this.perfil, this.s + 18), P.veloc(this.perfil, this.s + 8 + v * 1.3)) < 9.5, tr = this.radar(v, limitar(O.e + this.mania * Math.min(1.1, m * 0.35), -m, m), m, aperta);
+      const m = Math.max(Math.min(O.meia - larg, afina), 0.15), aperta = Math.min(P.veloc(this.perfil, this.s + 6), P.veloc(this.perfil, this.s + 18), P.veloc(this.perfil, this.s + 8 + v * 1.3)) < 9.5, tr = this.radar(v, limitar(O.e + this.mania * Math.min(1.1, m * 0.35), -m, m), m, aperta);
       if (tr.desvio != null) { this.desvio = tr.desvio; this.td = 0.8; }
       const quer = (this.td = (this.td ?? 0) - 1 / 40) > 0 && this.desvio != null ? limitar(this.desvio, -m, m) - O.e : this.mania * Math.min(1.1, m * 0.35);
-      this.fuga = (this.fuga ?? this.lado - O.e) + limitar(quer - (this.fuga ?? 0), -0.09, 0.09);
+      // trocar de faixa a 200 leva tempo. no passo de 60 por hora ele passava do ponto e abraçava o poste
+      const passo = misturar(0.09, 0.03, saturar((v - 14) / 40));
+      this.fuga = (this.fuga ?? this.lado - O.e) + limitar(quer - (this.fuga ?? 0), -passo, passo);
       if (tr.v != null) alvoV = Math.min(alvoV, tr.v);
       const fx = c.p[0] + c.Z[0] * c.L * 0.45, fz = c.p[2] + c.Z[2] * c.L * 0.45, ve = folga(s0, A), torto = (fx - ve.x) * -ve.dz + (fz - ve.z) * ve.dx, sp = s0 + 1.2 + Math.max(v, 0) * 0.2;
       folga(sp - 2.2, A); const ax = A.x, az = A.z;
