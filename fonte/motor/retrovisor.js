@@ -11,7 +11,7 @@ export class Retrovisor {
     this.tex = criarTextura({ formato: 'RGBA16F', larg, alt });
     this.rb = gl.createRenderbuffer();
     gl.bindRenderbuffer(gl.RENDERBUFFER, this.rb);
-    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, larg, alt);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, larg, alt);
     this.alvo = criarAlvo({ cor: [this.tex], prof: { rb: this.rb } });
     this.p = perspectiva(2 * Math.atan(TAN[1]), TAN[0] / TAN[1], 0.6, 420);
   }

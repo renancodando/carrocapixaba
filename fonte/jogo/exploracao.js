@@ -22,7 +22,7 @@ export class Exploracao {
   constructor(jogo, atlas) { Object.assign(this, { jogo, atlas, tipo: 'passeio', destino: null, pertinho: [], tLento: 0, limpo: 0, km0: 0, lugares: LUGARES.map((l) => { const [x, z] = pontoDe(l); return { ...l, x, z }; }) }); }
 
   /** lugar: { x, z, giro } ou nada pra sair de onde o carro tá. */
-  async preparar(lugar, andar = () => {}) {
+  async preparar(andar, lugar) {
     const { jogo } = this;
     this.conchas = await abrirConchas();
     jogo.transito.densidade = jogo.progresso.ajustes.transito;

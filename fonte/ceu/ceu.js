@@ -309,7 +309,7 @@ export class Ceu {
   }
 
   /** Primeira vez: faz tudo de uma vez, com respiro entre as partes pra barra de carregamento andar. */
-  async aquecer(q, est, aoAndar) {
+  async aquecer(q, est, aoAndar, respiro = () => new Promise((r) => setTimeout(r))) {
     this.atualizarNumeros(est, 0);
     q.por('Sol', ...this.astro.dir, 0);
     q.enviar(0);
@@ -321,7 +321,7 @@ export class Ceu {
     if (!this.temRuido) this.gerarRuido();
     this.temRuido = true;
     aoAndar?.(0.15);
-    await new Promise((r) => setTimeout(r));
+    await respiro();
     for (let volta = 0; volta < 2; volta++) {
       this.escolherEscala();
       this.fazerAr();
@@ -335,7 +335,7 @@ export class Ceu {
         this.fazerNuvem(est.cam, L / 8);
         gl.flush();
         aoAndar?.(0.15 + 0.4 * (volta + this.coluna / L));
-        await new Promise((r) => setTimeout(r));
+        await respiro();
       }
       this.vez = 0;
       this.fase = 'desenha';

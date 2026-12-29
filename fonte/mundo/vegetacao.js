@@ -78,7 +78,7 @@ export default class Vegetacao {
     });
     malhas.forEach((m, i) => { this.tam.set([m.raio, m.alt], i * 2); this.miolos.set(m.miolo, i * 4); this.copas.set([...m.copa, COPA[i][2], COPA[i][3]], i * 4); });
     this.epoca(new Date().getMonth());
-    this.pendente = true;
+    this.forno = this.assar(); // uma espécie por quadro: a mata inteira de uma vez segurava a abertura
   }
 
   /** Flamboyant pega fogo em dezembro, ipê amarela no fim do inverno, quaresmeira roxa na quaresma (dã) e de novo em setembro. */
@@ -90,16 +90,17 @@ export default class Vegetacao {
   }
 
   /** Assa grande com corte sorteado e reduz. No tamanho final e com corte seco, fiapo virava mancha e palma de coqueiro saía tracejada. */
-  assar() {
+  *assar() {
     const dobra = this.nivel.luzCor < 2048 ? 1 : 2, larg = this.cartaz.larg << dobra, alt = this.cartaz.alt << dobra, L = larg / 4, final = [this.cartaz, this.cartazN];
     const cru = final.map((t) => criarTextura({ formato: t.formato, larg, alt, niveis: dobra + 1 })), rb = gl.createRenderbuffer();
     gl.bindRenderbuffer(gl.RENDERBUFFER, rb);
     gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, larg, alt);
     const forno = criarAlvo({ cor: cru, prof: { rb } }), menor = cru.map((t) => criarAlvo({ cor: [t], nivel: dobra }));
-    this.malhas.forEach((m, e) => {
+    for (const [e, m] of this.malhas.entries()) {
       const p = this.p.assar.usar().tex('tFolha', this.folha).tex('tFolhaN', this.folhaN);
       this.mundo.mat.amarrar();
       gl.enable(gl.DEPTH_TEST);
+      gl.depthFunc(gl.LESS);
       gl.disable(gl.CULL_FACE);
       gl.disable(gl.BLEND);
       usarAlvo(forno);
@@ -122,12 +123,13 @@ export default class Vegetacao {
         gl.blitFramebuffer(0, 0, t.larg, t.alt, 0, 0, t.larg, t.alt, gl.COLOR_BUFFER_BIT, gl.NEAREST);
         apagarAlvo(a);
       });
-    });
+      gl.disable(gl.DEPTH_TEST);
+      yield;
+    }
     [forno, ...menor].forEach(apagarAlvo);
     cru.forEach(apagarTextura);
     gl.deleteRenderbuffer(rb);
     final.forEach(gerarMips);
-    this.pendente = false;
   }
 
   entrou(b) {
@@ -169,7 +171,7 @@ export default class Vegetacao {
 
   /** Recolhe quem tá perto da câmera. Só refaz a cada 6 m andados. */
   quadro(cam) {
-    if (this.pendente) this.assar();
+    if (this.forno?.next().done) this.forno = null;
     const p = cam.pos;
     if (this.base && Math.hypot(p[0] - this.base[0], p[2] - this.base[2]) < 6) return;
     this.base = [...p];

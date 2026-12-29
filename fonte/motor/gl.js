@@ -56,6 +56,8 @@ export class Programa {
     });
     gl.linkProgram(this.id);
     this.pronto = false;
+    this.quente = false;
+    this.livre = !!defs.ASSAR; // textura assada uma vez só não pode pular a vez
     fila.push(this);
   }
 
@@ -340,8 +342,15 @@ export function* malhaAosPoucos(fluxos, indices, modo) {
 }
 
 export const contagem = { chamadas: 0, tris: 0 };
+// A placa só monta o programa de verdade no primeiro desenho dele. Com a cidade inteira estreando no msm quadro o menu nascia congelado.
+// cabe: quantas estreias o quadro aguenta. so: ensaio da abertura, em que só desenha quem ainda tá frio
+export const estreia = { cabe: Infinity, so: false };
 export function desenhar(m, ini = 0, n = m.n, inst = 0) {
   if (!n) return;
+  if (!atual?.livre) {
+    if (atual?.quente) { if (estreia.so) return; } else if (estreia.cabe < 1) return;
+    else { estreia.cabe--; if (atual) atual.quente = true; }
+  }
   gl.bindVertexArray(m.vao);
   contagem.chamadas++;
   contagem.tris += (n / 3) * (inst || 1);

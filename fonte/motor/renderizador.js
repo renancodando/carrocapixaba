@@ -1,5 +1,5 @@
 // Orquestra o quadro: sombras → cena HDR → TAA → brilho → tela.
-import { gl, criarContexto, programa, criarTextura, criarAlvo, usarAlvo, apagarAlvo, apagarTextura, telaCheia, amarrar, contagem, UNIDADES, recursos } from './gl.js';
+import { gl, criarContexto, programa, criarTextura, criarAlvo, usarAlvo, apagarAlvo, apagarTextura, telaCheia, amarrar, contagem, estreia, UNIDADES, recursos } from './gl.js';
 import { Camera, Quadro } from './quadro.js';
 import { Sombras } from './sombras.js';
 import { Dinamica } from './qualidade.js';
@@ -19,6 +19,7 @@ export class Renderizador {
     this.dinamica = new Dinamica();
     this.lente = 0;
     this.preto = 1;
+    this.paciencia = 10000;
     this.branco = [1, 1, 1];
     this.chuva = { qtd: 0, cor: [0, 0, 0], eixo: [1, 0, 0, 0, 0, 1, 0, -1, 0], andou: 0, risco: 0.2 };
   }
@@ -91,6 +92,7 @@ export class Renderizador {
    * extra(q): completa o bloco uniforme (clima, mar, faróis...)
    */
   desenhar(ceu, est, cena, extra, dt) {
+    if (estreia.so) return this.estrear(ceu, cena);
     const { cam, quadro: q } = this;
     this.n++;
     contagem.chamadas = contagem.tris = 0;
@@ -142,6 +144,53 @@ export class Renderizador {
     this.finalizar(i, ceu);
     ceu.imagem = this.medirImagem(ceu.expo);
     ceu.claroes = this.fotometro.alta;
+  }
+
+  /** Só pra placa conhecer os programas: sombra, cenário e vidro nos alvos de verdade, sem céu nem acabamento. */
+  estrear(ceu, cena) {
+    const { cam, quadro: q } = this;
+    cam.preparar(this.n, this.cl, this.ca, true);
+    q.por('VP', cam.vp);
+    q.enviar(0);
+    ceu.amarrarGlobais();
+    amarrar(UNIDADES.tAnterior, this.hist[1]);
+    amarrar(UNIDADES.tProfAnterior, this.prof[1]);
+    amarrar(UNIDADES.tSombra, this.semSombra ??= criarTextura({ formato: 'DEPTH_COMPONENT24', larg: 1, alt: 1, comparar: true }));
+    gl.disable(gl.BLEND);
+    gl.enable(gl.CULL_FACE);
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LEQUAL); // estado diferente do quadro de verdade = programa montado duas vezes
+    gl.depthMask(true);
+    gl.enable(gl.SCISSOR_TEST); // interessa montar o programa, não pintar a tela
+    gl.scissor(0, 0, 8, 8);
+    gl.enable(gl.POLYGON_OFFSET_FILL);
+    usarAlvo(this.sombras.alvo);
+    this.nivel.cascatas.forEach((r, i) => cena.sombra(i, cam.planos, r));
+    gl.disable(gl.POLYGON_OFFSET_FILL);
+    usarAlvo(this.cena[0]);
+    cena.opaco(cam);
+    gl.disable(gl.CULL_FACE);
+    gl.enable(gl.BLEND);
+    gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
+    gl.depthMask(false);
+    cena.transparente(cam);
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
+    gl.disable(gl.DEPTH_TEST);
+    gl.disable(gl.SCISSOR_TEST);
+    this.sombras.esquecer();
+    this.zera = true;
+  }
+
+  /** Espera a placa engolir o que já foi mandado, sem segurar a tela. Placa que não dá sinal de vida nem em 10 s não vai dar nunca: aí segue sem esperar. */
+  async alcancar() {
+    if (document.hidden) return; // aba escondida: o navegador só deixa acordar uma vez por segundo
+    const c = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), t = performance.now();
+    gl.flush();
+    while (performance.now() - t < this.paciencia && gl.getSyncParameter(c, gl.SYNC_STATUS) !== gl.SIGNALED) await new Promise((r) => setTimeout(r, 2));
+    if (performance.now() - t >= this.paciencia) this.paciencia = 0;
+    gl.deleteSync(c);
+    await new Promise((r) => setTimeout(r));
   }
 
   /**

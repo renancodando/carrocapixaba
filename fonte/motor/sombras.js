@@ -93,4 +93,5 @@ export class Sombras {
   }
 
   amarrar() { amarrar(UNIDADES.tSombra, this.tex); }
+  esquecer() { for (const c of this.c) c.centro = null; }
 }

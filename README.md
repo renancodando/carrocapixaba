@@ -86,7 +86,7 @@ São quatro níveis, de Leve a Ultra. O jogo escolhe pelo aparelho e ajusta a re
 |---|---|---|---|
 | Triângulos por quadro, em mil | 250 a 370 | 420 a 600 | 520 a 770 |
 
-Até o menu abrir descem 2,5 MB no Leve e 4 MB no Médio, com 276 kB de código. O resto chega com o jogo já andando. Num aparelho 4 vezes mais lento que o de teste e internet de 12 Mb/s, o menu leva uns 10 segundos. Da segunda vez em diante abre sem internet. O mapa chega em blocos de 1 km com uns 25 kB cada, montados fora da linha principal. Quem quiser o estado inteiro no bolso baixa os 73 MB nos ajustes e joga sem sinal.
+Até o menu abrir descem 2,5 MB no Leve e 4 MB no Médio, com 276 kB de código. O resto chega com o jogo já andando. Num aparelho 4 vezes mais lento que o de teste e internet de 12 Mb/s, o menu leva uns 7 segundos e já responde ao toque. Céu, mata de longe e programas da placa de vídeo terminam de esquentar por trás dele, um de cada vez. Da segunda vez em diante abre sem internet. O mapa chega em blocos de 1 km com uns 25 kB cada, montados fora da linha principal. Quem quiser o estado inteiro no bolso baixa os 73 MB nos ajustes e joga sem sinal.
 
 ## Pastas
 

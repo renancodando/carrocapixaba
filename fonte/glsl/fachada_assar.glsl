@@ -128,10 +128,16 @@ Px modulo(int k, vec2 p) {
 void main() {
   int k = int(uCamada + .5);
   vec2 p = vUV * 3.;
-  Px o = modulo(k, p);
-  if (uSaida < .5) { cor = vec4(sqrt(clamp(o.c, 0., 1.)), o.tinta); return; }
+  // o relevo sai de quatro vizinhos e a cor do meio. em laço, senão os 18 módulos entram cinco vezes no programa
   float e = .012;
-  vec2 g = vec2(modulo(k, p - vec2(e, 0)).h - modulo(k, p + vec2(e, 0)).h, modulo(k, p - vec2(0, e)).h - modulo(k, p + vec2(0, e)).h) * .45 / (2. * e);
+  vec4 h = vec4(0);
+  Px o;
+  for (int i = uSaida < .5 ? 4 : 0; i < 5; i++) {
+    o = modulo(k, p + (i > 3 ? vec2(0) : i > 1 ? vec2(0, i > 2 ? e : -e) : vec2(i > 0 ? e : -e, 0)));
+    if (i < 4) h[i] = o.h;
+  }
+  if (uSaida < .5) { cor = vec4(sqrt(clamp(o.c, 0., 1.)), o.tinta); return; }
+  vec2 g = vec2(h.x - h.y, h.z - h.w) * .45 / (2. * e);
   g /= sqrt(1. + dot(g, g));
   cor = vec4(clamp(g * .5 + .5, 0., 1.), o.h, o.vidro);
 }

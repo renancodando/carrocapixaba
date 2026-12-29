@@ -14,7 +14,7 @@ export class Espelho {
     this.cubo = criarTextura({ formato: 'RGBA16F', tipo: 'cubo', larg: lado, alt: lado, niveis: 6 });
     const rb = gl.createRenderbuffer();
     gl.bindRenderbuffer(gl.RENDERBUFFER, rb);
-    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, lado, lado);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, lado, lado); // igual à cena: com 16 bits a placa montava todo programa de novo só pro espelho
     this.rb = rb;
     this.alvos = FACES.map((_, face) => criarAlvo({ cor: [this.cubo], prof: { rb }, face }));
     this.fotos = FACES.map(() => null);

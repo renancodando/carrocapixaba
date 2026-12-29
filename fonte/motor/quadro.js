@@ -22,6 +22,7 @@ export class Quadro {
       gl.bufferData(gl.UNIFORM_BUFFER, TOTAL * 4, gl.DYNAMIC_DRAW);
       return b;
     });
+    this.enviar(); // já nasce ligado: sem bloco na mesa a placa ignora o desenho calada, e a mata do Aghá sumiu inteira por isso
   }
 
   por(nome, a, b, c, d, desvio = 0) {

@@ -11,6 +11,7 @@ const respiro = () => new Promise((r) => requestAnimationFrame(() => setTimeout(
 export class Interface {
   constructor(jogo, som) {
     Object.assign(this, { jogo, som, prog: jogo.progresso, pilha: [], prontas: new Map(), raiz: document.getElementById('painel') });
+    document.documentElement.classList.add('frio');
     this.ab = TELAS.abertura();
     this.raiz.append(this.ab.raiz);
   }
@@ -29,6 +30,7 @@ export class Interface {
     this.ouvir();
     this.abrirSo('menu');
     this.ab.fechar();
+    jogo.aquecer(() => jogo.estado === 'menu');
   }
 
   /** O que aparece na multimídia do carro: hora, tempo e rádio de verdade, nada de tela pintada. */
@@ -40,6 +42,7 @@ export class Interface {
   ouvir() {
     const { jogo, painel, som } = this, em = (n, f) => jogo.em(n, f);
     em('quadro', (dt) => this.quadro(dt));
+    em('quente', () => document.documentElement.classList.remove('frio'));
     addEventListener('resize', () => this.arrumar());
     em('pedirPausa', () => this.pausar());
     em('escondeu', () => { if (jogo.estado === 'dirigindo' && !jogo.modo?.acabou) this.pausar(); som?.calar(); });
@@ -163,7 +166,7 @@ export class Interface {
   }
   async passear(lugar) {
     const { jogo } = this, m = new Exploracao(jogo, this.atlas);
-    if (await this.carregar(lugar ? `Indo pra ${lugar.nome}` : 'Dando partida', async (f) => { jogo.modo?.fim?.(); jogo.modo = null; jogo.estado = 'carregando'; await m.preparar(lugar, f); jogo.comecar(m); })) this.dirigir();
+    if (await this.carregar(lugar ? `Indo pra ${lugar.nome}` : 'Dando partida', (f) => jogo.partir(m, f, lugar))) this.dirigir();
   }
   rota(l) { this.jogo.modo.irPara({ nome: l.nome, x: l.x, z: l.z }); if (!this.jogo.modo.grossa) this.painel.aviso('Sem estrada até lá', 'amarelo', { sub: 'O mapa não liga os dois pedaços. Dá pra ir direto.', ms: 4200 }); this.continuar(); }
   rotaNoMapa() { const m = this.jogo.modo, g = m?.grossa; if (!g) return null; const t = new Path2D(); g.forEach((p, i) => t[i ? 'lineTo' : 'moveTo'](p[0], p[1])); return t; }

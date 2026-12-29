@@ -1,7 +1,7 @@
 // O maestro. Junta mundo, céu, física, carros e o modo que tiver rolando. RNCWEB
 import { Renderizador } from '../motor/renderizador.js';
 import { NIVEIS, sugerirNivel } from '../motor/qualidade.js';
-import { compilarTudo } from '../motor/gl.js';
+import { compilarTudo, estreia } from '../motor/gl.js';
 import { Ceu } from '../ceu/ceu.js';
 import { Mundo } from '../mundo/mundo.js';
 import { Rede } from '../mundo/rede.js';
@@ -41,6 +41,7 @@ export class Jogo {
     this.definirNivel(progresso.ajustes.nivel);
     this.vaga = 0;
     this.quadros = 0;
+    this.frio = true;
     tela.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.avisar('perdeu'); });
     addEventListener('resize', () => this.rend.redimensionar());
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.avisar('escondeu'); this.ultimo = null; });
@@ -83,18 +84,62 @@ export class Jogo {
     andar(0.52, 'Estacionando os carros');
     this.rend.redimensionar();
     await this.escalar(carro);
-    await this.levar(x, z, INICIO.giro, (f) => andar(0.58 + 0.3 * f, 'Montando Vila Velha'));
-    andar(0.9, 'Olhando o céu lá fora');
+    await this.levar(x, z, INICIO.giro, (f) => andar(0.6 + 0.4 * f, 'Montando Vila Velha'));
     this.amb.quadro(0.016, this.rend.cam.pos, this.mundo, [0, 0, -1]);
-    await Promise.race([espera(Math.max(400, 4000 - performance.now() + t0)), boletim]);
-    this.rend.cam.frente = [0, 0.05, -1];
-    await this.ceu.aquecer(this.rend.quadro, this.amb.quadro(0.016, this.rend.cam.pos, this.mundo, this.rend.cam.frente));
+    this.boletim = Promise.race([espera(Math.max(400, 4000 - performance.now() + t0)), boletim]);
     andar(1, 'Pronto');
     this.estado = 'menu';
     this.pronto = true;
     this.carros.trazerRua().catch((e) => console.warn('carros da rua', e.message));
     this.gente.trazer().catch((e) => console.warn('gente', e.message));
     requestAnimationFrame((t) => this.laco(t));
+  }
+
+  /**
+   * A placa só monta o programa de verdade no primeiro desenho dele. Com a cidade inteira estreando no msm quadro, o menu abria e ficava
+   * surdo por segundos. Aqui vai de pouquinho por trás da placa do menu: céu, mata, um programa de cada vez. O que faltar quando a pessoa
+   * escolher o lugar vai na viagem.
+   */
+  async aquecer(vale = () => true, andar) {
+    await this.fogo;
+    if (this.frio) await (this.fogo = this.estrear(vale, andar).catch((e) => { console.warn('aquecer', e.message); this.esquentou(); }));
+  }
+
+  esquentou() { this.frio = false; this.avisar('quente'); }
+
+  async estrear(vale, andar = () => {}) {
+    const { rend, mundo } = this, { cam } = rend, ja = this.boletim ? 0.4 : 0;
+    let k = 0;
+    // no menu espera a placa a cada passo, senão o dedo não responde. na viagem ninguém toca em nada: vai de quatro em quatro
+    const folga = () => (this.estado === 'menu' || ++k % 4 === 0 ? rend.alcancar() : espera(0));
+    this.acc = 0;
+    if (this.boletim) {
+      await this.boletim;
+      cam.frente = [0, 0.05, -1];
+      await this.ceu.aquecer(rend.quadro, this.amb.quadro(0.016, cam.pos, mundo, cam.frente), (f) => andar(ja * f), folga);
+      this.boletim = null;
+    }
+    for (let n = 0, cabe = 1, quieto = 0; quieto < 4 && n < 240; n++) {
+      if (!vale()) return;
+      const { vitrine, filmar } = this, t = performance.now(), a = n * 1.5708; // olha pros quatro lados, senão o que tava nas costas engasga na primeira curva
+      this.vitrine = null;
+      this.filmar = (_, { pos }) => { cam.pos = [pos[0] - Math.sin(a) * 6, pos[1] + 2.2, pos[2] - Math.cos(a) * 6]; cam.frente = [Math.sin(a), -0.08, Math.cos(a)]; };
+      Object.assign(estreia, { so: true, cabe });
+      try { this.quadro(0.001); } finally {
+        quieto = estreia.cabe < cabe || mundo.camadas.some((k) => k.forno) ? 0 : quieto + 1;
+        Object.assign(estreia, { so: false, cabe: 1 });
+        Object.assign(this, { vitrine, filmar });
+      }
+      await folga();
+      andar(1 - (1 - ja) * 0.94 ** n);
+      cabe = performance.now() - t < 12 ? Math.min(cabe * 2, 8) : 1; // placa boa leva de lote
+    }
+    if (!vale()) return;
+    // céu e acabamento estreiam no primeiro quadro inteiro
+    cam.posAnt = null;
+    this.quadro(0.001);
+    await rend.alcancar();
+    this.esquentou();
   }
 
   /* ---------- quem tá na pista ---------- */
@@ -180,13 +225,19 @@ export class Jogo {
   async provas() { return (this.listaProvas ??= await baixarJson('mapa/corridas.json')); }
   async correr(id, andar) {
     const info = (await this.provas()).corridas.find((c) => c.id === id);
+    return this.partir(novaProva(this, info), andar);
+  }
+  /** Prova, viagem ou sair de onde tá: monta o lugar, termina de esquentar a placa e só então solta o carro. */
+  async partir(modo, andar, ...onde) {
     this.modo?.fim?.();
     this.modo = null;
     this.estado = 'carregando';
     this.comandos.ativo = false;
-    const m = await novaProva(this, info).preparar(andar);
-    this.comecar(m);
-    return m;
+    const { frio } = this, ate = frio ? 0.6 : 1;
+    await modo.preparar((f) => andar(f * ate), ...onde);
+    if (frio) await this.aquecer(undefined, (f) => andar(ate + (1 - ate) * f));
+    this.comecar(modo);
+    return modo;
   }
 
   pausar(sim = true) {
@@ -203,6 +254,7 @@ export class Jogo {
     Object.assign(c.cmd, { acel: 0, freio: 0, est: 0, mao: 1, nitro: 0 });
     if (c.vel > 1 || c.Y[1] < 0.8) this.voltar(0);
     this.avisar('modo', null);
+    this.aquecer(() => this.estado === 'menu');
   }
 
   /* ---------- laço ---------- */
@@ -217,6 +269,8 @@ export class Jogo {
     // mapa ou ajuste tampando tudo: pra que desenhar cidade que ninguém vê? e na viagem é obrigatório parar: a câmera grudada no carro
     // velho mandava descarregar a cidade nova antes dela chegar, e Piúma nunca abria
     if (document.hidden || this.coberto || this.estado === 'carregando') return;
+    if (this.frio) { this.avisar('quadro', dt); return; } // cidade esquentando: só o relógio do menu anda
+    estreia.cabe = 1; // programa novo no meio da pista: um por quadro, que ninguém percebe
     this.quadro(dt);
     if (this.progresso.ajustes.dinamica !== false) { const e = this.rend.dinamica.medir(ms, dt); if (e) this.rend.redimensionar(); }
   }
