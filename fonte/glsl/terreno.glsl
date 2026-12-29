@@ -112,7 +112,7 @@ void main() {
   float ingreme = smoothstep(.86, .7, n.y);
   // ortofoto puxa tudo pro cinza azulado (neblina do avião). aqui o verde volta a ser verde
   float lum = dot(m.cor, vec3(.3, .55, .15)), tufo = ruidoV(xz * .12) * .6 + ruidoV(xz * .5) * .4;
-  if (k == 7) m.cor = mix(m.cor, mix((lum * .55 + .085) * mix(vec3(1.12, 1., .84), vec3(1.26, .98, .7), smoothstep(3., 9., pele.b * 16. - 4.)), lum * vec3(.9, 1.1, .42), smoothstep(.52, .62, tufo)), .72);
+  if (k == 7) m.cor = mix(m.cor, mix((lum * .55 + .085) * mix(vec3(1.13, 1., .75), vec3(1.24, 1., .64), smoothstep(3., 9., pele.b * 16. - 4.)), lum * vec3(.9, 1.1, .42), smoothstep(.52, .62, tufo)), .72);
   else if (k != 6 && k > 1) m.cor = relva(macro.rgb, xz, k);
   if (k == 8 || k == 2 || k == 3) {
     // pasto de morro: boi anda em curva de nível e deixa degrau de terra batida. mancha seca no ombro, verde no fundo da grota
@@ -127,7 +127,12 @@ void main() {
   // pátio: a foto aérea conta se é cimento ou asfalto cansado
   float claro = 0., fofa = 0., solta = 0.;
   if (k == 10) {
-    claro = smoothstep(.1, .19, lum);
+    // carro parado e sombra de árvore da foto viravam borrão preto no pátio: vale a cor média do pedaço e só um resto do detalhe
+    vec3 calma = semLona(textureLod(tCor, uv, 3.5).rgb, 10);
+    calma = calma * calma * .25 + calma * .62;
+    float media = dot(calma, vec3(.3, .55, .15));
+    m.cor = calma * clamp(lum / max(media, .01), .82, 1.25); lum = dot(m.cor, vec3(.3, .55, .15));
+    claro = smoothstep(.1, .19, media);
     m.cor = mix(lum * mix(vec3(.96, .98, 1.), vec3(1.07, 1.02, .92), claro) * mix(.8, 1., claro), m.cor, .3);
     mt = claro > .5 ? MAT[10] : vec4(1, .4, .7, 1.);
   }

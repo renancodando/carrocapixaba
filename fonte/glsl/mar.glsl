@@ -28,6 +28,9 @@ void main() {
   vP = curvar(vec3(xz.x + lado.x, y + h, xz.y + lado.y) - vec3(0, uAltCam, 0));
   vM = vec4(fundo, ab, o.w * ab, f);
   gl_Position = uVP * vec4(vP, 1.);
+  // na beirada quem decide onde a água acaba é a altura por pixel. o triângulo da areia cortava a espuma em linha reta: aqui a água sobe um dedo, só na profundidade
+  float sobe = .14 * smoothstep(2., .4, fundo) * smoothstep(400., 150., r);
+  if (sobe > 0.) { vec4 q = uVP * vec4(vP * (1. - min(sobe / max(uAltCam - y, .3), .25)), 1.); gl_Position.z = q.z / q.w * gl_Position.w; }
 }
 //@fragmento
 #incluir mundo
@@ -78,7 +81,7 @@ void main() {
   vec3 areia = texture(tCor, uv).rgb * .5 * mix(1., .75, smoothstep(0., .5, d)), some = exp(-kd * d * (1. + .8 / nv * .4));
   vec3 agua = (corpo * (1. - some) + areia * some) * luz;
   // luz atravessando a crista: aquele verde-garrafa que dura meio segundo antes de quebrar
-  float crista = smoothstep(.02, .1, f) * smoothstep(.34, .1, f) * quebra;
+  float crista = smoothstep(.02, .1, f) * smoothstep(.34, .1, f) * quebra * smoothstep(.12, .8, dd);
   agua += vec3(.02, .11, .085) * uSolCor.rgb * pow(max(dot(-v, uSol.xyz), 0.) * .5 + .5, 3.) * (max(a.z, 0.) * .25 * ab + crista * .5);
   // onda miúda é um milhão de espelhinhos tortos: o céu chega esticado na vertical, nunca nítido
   vec3 r = reflect(-v, normalize(vec3(nor.x * .62, nor.y, nor.z * .62)));
