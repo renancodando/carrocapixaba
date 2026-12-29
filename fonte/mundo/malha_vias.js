@@ -27,6 +27,37 @@ function direcao(v, s, r) {
   return r;
 }
 
+/**
+ * O mapa guarda curva como um punhado de retas, e a faixa amarela mostrava cada quina. Aqui sai o quanto o miolo da pista
+ * foge da reta pra virar curva de verdade: o eixo de metro em metro, borrado duas vezes. A borda não mexe, ela é da guia.
+ */
+function curvar(v) {
+  const n = Math.floor(v.L) + 1;
+  if (n < 14 || v.c.length < 3) return null;
+  const r = {}, eixo = new Float32Array(n * 2), R = 4;
+  for (let i = 0; i < n; i++) { emVia(v, i, r); eixo[i * 2] = r.x; eixo[i * 2 + 1] = r.z; }
+  let a = eixo;
+  for (let volta = 0; volta < 2; volta++) {
+    const b = new Float32Array(a);
+    for (let i = 1; i < n - 1; i++) {
+      const k = Math.min(R, i, n - 1 - i);
+      let x = 0, z = 0;
+      for (let q = -k; q <= k; q++) { x += a[(i + q) * 2]; z += a[(i + q) * 2 + 1]; }
+      b[i * 2] = x / (2 * k + 1); b[i * 2 + 1] = z / (2 * k + 1);
+    }
+    a = b;
+  }
+  let maior = 0;
+  const teto = v.meia * 0.3, d = a.map((q, i) => q - eixo[i]);
+  for (let i = 0; i < n; i++) {
+    const h = Math.hypot(d[i * 2], d[i * 2 + 1]), k = suave(Math.min(i - v.t0, v.t1 - i) / 9) * (h > teto ? teto / h : 1);
+    d[i * 2] *= k; d[i * 2 + 1] *= k;
+    maior = Math.max(maior, h * k);
+  }
+  if (maior < 0.025) return null;
+  return (q) => { const u = limitar(q, 0, n - 1.001), i = Math.floor(u), f = u - i; return [d[i * 2] + (d[i * 2 + 2] - d[i * 2]) * f, d[i * 2 + 1] + (d[i * 2 + 3] - d[i * 2 + 1]) * f]; };
+}
+
 // Terceira Ponte: meio do vão central (z do mundo) e metade dele. são 260 m livres, é por ali que o navio entra
 const MEIO = -2340, VAO = 130;
 const suave = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x)), limitar = (x, a, b) => Math.min(Math.max(x, a), b), saturar = (x) => limitar(x, 0, 1);
@@ -201,7 +232,7 @@ export function malhaVias(vs, det, cz, gs, H, chaoBaixo, todas = vs, oz = 0) {
       ini = e.s + e.meio;
     }
     if (ini < v.t1 - 0.05) trechos.push([ini, v.t1, null]);
-    const nl = v.meia > 5 ? 5 : 3, r = {};
+    const nl = v.meia > 5 ? 5 : 3, r = {}, curva = v.ponte ? null : curvar(v);
     // às vezes é o contrário: a rua de terra é a principal e o cruzamento inteiro é de barro. aí quem suja é a ponta da fita
     const deBarro = (s, cruza) => cruza && !v.ponte && v.piso < 3 && (emVia(v, limitar(s, 0, v.L), r), areaEm(r.x, r.z) > 3), sujaA = deBarro(v.t0 - 0.8, v.cruzA), sujaB = deBarro(v.t1 + 0.8, v.cruzB);
     for (const [a, b, e] of trechos) {
@@ -218,6 +249,7 @@ export function malhaVias(vs, det, cz, gs, H, chaoBaixo, todas = vs, oz = 0) {
       }
       // entra um tiquinho por baixo do cruzamento pra não aparecer fresta de arredondamento
       if (!v.ponte) quebraNaLadeira(v, s);
+      if (curva && !e) quebraNaCurva(curva, s);
       // emenda sem cruzamento (cabeceira de ponte, curva partida) entra mais: em ângulo sobrava uma cunha aberta do lado de fora
       // e só a pontinha afunda: antes o último gomo inteiro descia junto, e toda esquina dava um toc na suspensão
       const pontaA = a === v.t0, pontaB = b === v.t1;
@@ -230,9 +262,9 @@ export function malhaVias(vs, det, cz, gs, H, chaoBaixo, todas = vs, oz = 0) {
           const px = -r.tz, pz = r.tx, fim = Math.min(v.cruzA ? saturar((q - v.t0) / 16) : 1, v.cruzB ? saturar((v.t1 - q) / 16) : 1);
           const meio = v.ponte ? 0 : concerta(H, r.x, r.z, px * v.meia, pz * v.meia) * fim;
           const beira = v.ponte ? 0 : (temGuia(r.x - px * v.meia, r.z - pz * v.meia) ? 0 : 8) | (temGuia(r.x + px * v.meia, r.z + pz * v.meia) ? 0 : 16);
-          const suja = (sujaA && q < v.t0 + 6) || (sujaB && q > v.t1 - 6) ? 128 : 0, agora = [], lom = e?.tipo === T.lomba ? perfilLomba(q - e.s, e.meio, e.alt) : 0, enterra = q < v.t0 || q > v.t1 ? 0.025 : 0;
+          const suja = (sujaA && q < v.t0 + 6) || (sujaB && q > v.t1 - 6) ? 128 : 0, agora = [], foge = e?.tipo === T.faixa ? null : curva?.(q), lom = e?.tipo === T.lomba ? perfilLomba(q - e.s, e.meio, e.alt) : 0, enterra = q < v.t0 || q > v.t1 ? 0.025 : 0;
           for (let i = 0; i < nl; i++) {
-            const u = (i / (nl - 1) * 2 - 1) * v.meia, x = r.x + px * u, z = r.z + pz * u, bomba = Math.min((v.meia - Math.abs(u)) * 0.02, 0.07) * fim;
+            const u = (i / (nl - 1) * 2 - 1) * v.meia, dv = i && i < nl - 1 ? foge : null, x = r.x + px * u + (dv ? dv[0] : 0), z = r.z + pz * u + (dv ? dv[1] : 0), bomba = Math.min((v.meia - Math.abs(u)) * 0.02, 0.07) * fim;
             const y = (v.ponte ? r.y : H.em(x, z)) + bomba + meio * (1 - (u / v.meia) ** 2) + lom * suave((v.meia - Math.abs(u)) / 0.35 + 0.15) - enterra;
             const n = v.ponte ? [0, 1, 0] : H.normal(x, z);
             agora.push(vert(x, y, z, e ? q - e.s : q + v.desl, u, v.meia, v.cruzA ? q - v.t0 : 900, v.cruzB ? v.t1 - q : 900, e ? e.tipo : T.fita, piso | suja, flags, trato | recuo | beira, n[0] - px * u * 0.004, n[1], n[2] - pz * u * 0.004));
@@ -244,6 +276,13 @@ export function malhaVias(vs, det, cz, gs, H, chaoBaixo, todas = vs, oz = 0) {
     }
     if (v.ponte) ponte(v, flags);
   });
+
+  function quebraNaCurva(curva, s) {
+    for (let k = 1; k < s.length;) {
+      const a = s[k - 1], b = s[k], c = (a + b) / 2, [x0, z0] = curva(a), [x1, z1] = curva(b), [x, z] = curva(c);
+      if (b - a > 2.4 && Math.hypot(x - (x0 + x1) / 2, z - (z0 + z1) / 2) > 0.03) s.splice(k, 0, c); else k++;
+    }
+  }
 
   /** Fileira a mais só onde o terreno dobra. Na planície a rua fica com meia dúzia de triângulo e tá ótimo. */
   function quebraNaLadeira(v, s) {

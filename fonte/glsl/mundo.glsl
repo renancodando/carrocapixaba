@@ -45,7 +45,7 @@ float areiaSolta(vec2 xz, float perto, float baixo) {
   float q = m - 1.02 + perto * .56;
   return smoothstep(0., .3, q) * .8 + smoothstep(-.3, .1, q) * .16; // montinho + aquele véu fininho que range no chinelo
 }
-#if defined(SSR) || defined(MACIO)
+#if defined(SSR) || defined(MACIO) || defined(SSR_LEVE)
 uniform sampler2D tProfAnterior;
 float linear(float z) { return 2. * .22 * 90000. / (90000.22 - (z * 2. - 1.) * 89999.78); }
 // quantos metros de ar tem entre o ponto e o que tava atrás dele no quadro passado
@@ -55,12 +55,21 @@ float folga(vec3 p) {
   return c.w < .2 || s.x < 0. || s.y < 0. || s.x > 1. || s.y > 1. ? 99. : linear(textureLod(tProfAnterior, s, 0.).r) - c.w;
 }
 #endif
-#ifdef SSR
+#if defined(SSR) || defined(SSR_LEVE)
 uniform sampler2D tAnterior;
+#ifdef SSR
+#define PASSOS 16
+#define PULO 1.48
+#define AFINA 4
+#else
+#define PASSOS 8
+#define PULO 2.05
+#define AFINA 2
+#endif
 // reflexo de verdade no asfalto molhado, catando o quadro passado. piso = altura mínima do que vale refletir (água não reflete água)
 vec4 espelho(vec3 p, vec3 r, float piso) {
   float t = .25 + .02 * length(p) * (.5 + grao(gl_FragCoord.xy + 5.588 * mod(uQuadroN, 16.))), ant = 0., fora;
-  for (int i = 0; i < 16; i++) {
+  for (int i = 0; i < PASSOS; i++) {
     vec4 c = uVPant * vec4(p + r * t, 1.);
     if (c.w <= .2) break;
     vec2 s = c.xy / c.w * .5 + .5;
@@ -71,7 +80,7 @@ vec4 espelho(vec3 p, vec3 r, float piso) {
     float z = linear(textureLod(tProfAnterior, s, 0.).r), f = c.w - z;
     if (f > 0. && f < (t - ant) * 1.6 + .4 && r.y * t >= piso) {
       float a = ant, b = t;
-      for (int k = 0; k < 4; k++) {
+      for (int k = 0; k < AFINA; k++) {
         float m = (a + b) * .5;
         vec4 q = uVPant * vec4(p + r * m, 1.);
         vec2 u = q.xy / q.w * .5 + .5;
@@ -81,10 +90,12 @@ vec4 espelho(vec3 p, vec3 r, float piso) {
       return vec4(textureLod(tAnterior, s, 0.).rgb, smoothstep(0., .08, s.y) * smoothstep(1., .92, s.y) * smoothstep(.5, .15, fora));
     }
     ant = t;
-    t *= 1.48;
+    t *= PULO;
   }
   return vec4(0);
 }
+#endif
+#ifdef SSR
 // sombra de contato: apalpa a profundidade do quadro passado em volta do ponto. sai de graça, sem passe nenhum a mais
 float contato(vec3 p, vec3 n) {
   float d = length(p);
@@ -139,6 +150,24 @@ void molhar(inout Material m, vec2 xz, float poros, float baixo, float plano) {
   }
   m.espelha = max(poca, w * .55);
 }
+#ifdef LUZES
+uniform vec4 uReflexos[LUZES]; // lâmpada da rua: posição a partir da câmera e força
+// asfalto visto de raspão contra a luz brilha até seco. molhado vira aquele risco comprido que vem até o para-choque
+vec3 riscos(Material m, vec3 p, vec3 v) {
+  float a = max(m.rug * m.rug, .016), nv = max(dot(m.n, v), .03), s = 0.;
+  for (int i = 0; i < LUZES; i++) {
+    vec4 q = uReflexos[i];
+    if (q.w <= 0.) continue;
+    vec3 l = q.xyz - p;
+    float d2 = dot(l, l);
+    l *= inversesqrt(d2);
+    vec3 h = normalize(l + v);
+    float nl = max(dot(m.n, l), 0.);
+    s += fresnel(max(dot(v, h), 0.), m.f0) * q.w * nl * smoothstep(0., .22, l.y) / (d2 + 1.) * min(ggx(max(dot(m.n, h), 0.), a * a) * visib(nl, nv, a), 300.);
+  }
+  return s * vec3(1., .86, .68);
+}
+#endif
 vec3 acender(Material m, vec3 p, float sol, float poste) {
   // espelha acima de 1 é lagoa: o reflexo vale até a outra margem. poça de rua para em 120 m, ninguém enxerga
   float longe = m.espelha > 1. ? 2e5 : 14400.;
@@ -150,21 +179,30 @@ vec3 acender(Material m, vec3 p, float sol, float poste) {
   m.oc *= contato(p, m.n);
 #endif
   vec3 c = iluminar(m.cor, m.n, p, m.rug, m.f0, Luzes(sol, m.oc, poste));
+  float tapa = 0.;
   if (m.espelha > .02) {
     // de raspão o chão molhado olha pro horizonte, e ali tem prédio e árvore, não céu. sem isso calçada na chuva virava neve.
     // o tanto de céu que sobra no ponto diz até que altura vai a parede em volta
     vec3 v = normalize(p), r = reflect(v, m.n), ceu = ceuReflexo(r, m.rug) * m.oc, pra = normalize(vec3(-r.x, .15, -r.z));
     float parede = sqrt(max(1. - ceuLivre, 0.));
     vec3 quer = mix(vec3(.2, .195, .17) * harmonico(pra), ceu, smoothstep(parede - .1, parede + .07, r.y));
-#ifdef SSR
+#if defined(SSR) || defined(SSR_LEVE)
     if (dot(p, p) < longe) {
       vec4 e = espelho(p, vec3(r.x, abs(r.y), r.z), longe > 2e4 ? .2 : 0.);
       if (e.a > .001) quer = mix(quer, e.rgb, e.a);
+      tapa = e.a;
     }
 #endif
     c += (quer - ceu) * envBRDF(vec3(m.f0), m.rug, max(dot(m.n, -v), .02)).x * min(m.espelha * 1.8, 1.);
   }
+#ifdef LUZES
+  if (uPoste.r > 1e-5) c += riscos(m, p, -normalize(p)) * (1. - .85 * tapa);
+#endif
   return c;
 }
 // luz de poste sem LUT: brilho na horizontal e reflexo comprido quando molha
+#ifdef LUZES
+vec3 claraoPoste(Material m, float poste) { return uPoste.rgb * poste * m.f0 * (1. - m.rug); } // o grosso já veio dos riscos
+#else
 vec3 claraoPoste(Material m, float poste) { return uPoste.rgb * poste * m.f0 * (1. - m.rug) * 6.; }
+#endif

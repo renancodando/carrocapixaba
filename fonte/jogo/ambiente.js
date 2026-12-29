@@ -100,6 +100,7 @@ export class Ambiente {
     u.por('Mar', v.onda, v.ondaT, v.ondaDir, 0);
     if (farol?.forca > 0) { u.por('FarolP', farol.p[0] - cam.pos[0], farol.p[1] - cam.pos[1], farol.p[2] - cam.pos[2], farol.forca * e); u.por('FarolD', farol.d[0], farol.d[1], farol.d[2], farol.alto); } else u.por('FarolP', 0, 0, 0, 0);
     mundo.uniformes(u, cam, this.ar.mar);
+    mundo.luzesPista.quadro(mundo, cam, 3400 * this.acesas * e * 1e-4);
   }
 
   /** A chuva do ponto de vista da câmera: rumo do risco, quanto já caiu e cor do pingo. Embaixo de viaduto não pinga, óbvio. */

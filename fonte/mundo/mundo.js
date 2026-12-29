@@ -6,6 +6,7 @@ import { pisoVia, vizinhas } from './colisao.js';
 import { fundura, pele } from './buraco.js';
 import { Materiais } from './materiais.js';
 import { alcanceCapim } from './grama.js';
+import { LuzesPista } from './luzes_pista.js';
 
 export const LADO = 1024, ATLAS = 8192, LESTE0 = 360000, NORTE0 = 7750000;
 export const blocoDe = (x, z) => [Math.floor((x + LESTE0) / LADO), Math.floor((NORTE0 - z) / LADO)];
@@ -24,7 +25,9 @@ export class Mundo {
     recortar(this.tAltura, 0, 0, 0, 1024, 1024, new Float32Array(1024 * 1024).fill(FUNDO), gl.FLOAT);
     this.mat = new Materiais(nivel);
     const defs = { SSR: nivel.ssr, SOMBRA_LEVE: nivel.sombraLeve, ALCANCE: nivel.alcanceArv.toFixed(1), CAPIM: alcanceCapim(nivel) ? alcanceCapim(nivel).toFixed(1) : false };
-    this.p = Object.fromEntries(['terreno', 'vias', 'predios'].flatMap((n) => [[n, programa(n, defs)], [`${n}_s`, programa(n, { PASSE_SOMBRA: true })]]));
+    this.luzesPista = new LuzesPista(nivel.luzesPista);
+    const daPista = { ...defs, LUZES: nivel.luzesPista, SSR_LEVE: nivel.ssrLeve };
+    this.p = Object.fromEntries(['terreno', 'vias', 'predios'].flatMap((n) => [[n, programa(n, n === 'vias' ? daPista : defs)], [`${n}_s`, programa(n, { PASSE_SOMBRA: true })]]));
     this.blocos = new Map();
     this.pedidos = new Map();
     this.fila = [];
@@ -252,7 +255,7 @@ export class Mundo {
     const p = cam.pos, k = this.nivel.longe;
     for (const c of this.camadas) c.antes?.();
     this.amarrar();
-    const v = this.p.vias.usar().tex('tPlacas', this.mat.placas);
+    const v = this.p.vias.usar().tex('tPlacas', this.mat.placas).vs('uReflexos', this.luzesPista.v);
     for (const { b } of this.perto) {
       const m = b.via && this.quadras(b, b.cv, p, cam.planos, 1700 * k * b.cabe[0], 620 * k, 170 * k, 480 * k, b.ponte ? 1e9 : 0);
       if (m) { v.v3('uBloco', b.ox - p[0], -p[1], b.oz - p[2]); this.pedacos(b.via, b.fv, m); }
