@@ -126,7 +126,9 @@ vec3 aneis(vec2 m) {
     vec2 d = fract(q) - .3 - .4 * acaso2(c + g * 3.7);
     float r = length(d) / e, l = t * .17, w = sin((r - l) * 260.) * smoothstep(.022, 0., abs(r - l)) * (1. - t) * (1. - t);
     s.xy += normalize(d + 1e-4) * w;
-    s.z += smoothstep(.02, .006, r) * step(t, .14) * step(.35, h.y);
+    // a gota abre uma coroa rasgada de 2 cm e some. bolinha branca cheia parecia granizo
+    float b = t / .15, fio = max(.0032, px * .8), abre = .0045 + .017 * sqrt(b);
+    if (b < 1. && h.y > .35) s.z += (1. - b) * (smoothstep(fio, 0., abs(r - abre)) * (.0032 / fio) * (.5 + .7 * sin(atan(d.y, d.x) * 7. + h.x * 40.) * smoothstep(.008, .003, px)) * 1.5 + smoothstep(.0055, .002, r) * (1. - b));
   }
   return s * perto;
 }
