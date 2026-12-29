@@ -580,6 +580,47 @@ def so_mangue(b):
     return m
 
 
+def lattice(e, n, passo, s):
+    """Ruído pregado na coordenada do mundo, senão cada bloco sorteava o seu e a emenda aparecia."""
+    x, y = e / passo, n / passo
+    i, j = np.floor(x).astype("i8"), np.floor(y).astype("i8")
+    u, v = (f * f * (3 - 2 * f) for f in (x - i, y - j))
+
+    def h(a, b):
+        k = (a * 374761393 + b * 668265263 + s * 1442695041) & 0xffffffff
+        k = ((k ^ (k >> 13)) * 1274126177) & 0xffffffff
+        return ((k ^ (k >> 16)) & 0xffff) / 65535
+    return (h(i, j) * (1 - u) + h(i + 1, j) * u) * (1 - v) + (h(i, j + 1) * (1 - u) + h(i + 1, j + 1) * u) * v
+
+
+# cor média de cada piso nos blocos que têm foto. água e areia do fundo ficam como estão, que o shader resolve
+COR_PISO = np.array([(37, 44, 39), (205, 193, 164), (72, 76, 60), (56, 65, 52), (33, 45, 37), (118, 100, 84), (50, 56, 48), (92, 89, 81), (62, 67, 52), (43, 51, 42), (98, 100, 92)], "f4")
+
+
+def sem_foto(b):
+    """O voo do governo acaba em cima da divisa. Pra lá a foto vem branca, e a pessoa saía do estado dirigindo na neve."""
+    arq = SAIDA / "b" / f"{b[0]}_{b[1]}.bin"
+    cab, sec = abre(arq)
+    rgb, piso = np.asarray(Image.open(io.BytesIO(sec["cor"].tobytes())).convert("RGB")).astype("f4"), sec["piso"].reshape(128, 128)
+    p2 = piso.repeat(2, 0).repeat(2, 1)
+    vazio = nd.binary_opening(nd.uniform_filter((rgb.min(-1) > 247).astype("f4"), 9, mode="nearest") > .93, iterations=2)
+    if (vazio & ~np.isin(p2, (0, 1))).sum() < 60:
+        return 0
+    e, n = np.meshgrid(b[0] * 256 + np.arange(256) + .5, (b[1] + 1) * 256 - np.arange(256) - .5)
+    larga, media, fina = lattice(e, n, 41, 1), lattice(e, n, 11, 2), lattice(e, n, 2.3, 3)
+    cor = nd.gaussian_filter(COR_PISO[np.minimum(p2, 10)], (1.2, 1.2, 0), mode="nearest")
+    cor = cor * (.72 + .3 * larga + .16 * media + .12 * fina)[..., None] + (media - .5)[..., None] * np.array((9, 2, -3), "f4")
+    k = np.clip(nd.gaussian_filter(nd.binary_dilation(vazio, iterations=5).astype("f4"), 1.4, mode="nearest") * 1.6 - .1, 0, 1)[..., None]
+    buf = io.BytesIO()
+    Image.fromarray(np.clip(rgb * (1 - k) + cor * k, 0, 255).astype("u1")).save(buf, "WEBP", quality=52, method=6)
+    sec["cor"] = np.frombuffer(buf.getvalue(), "u1")
+    # sem foto também não teve quem contasse copa
+    falta, m = vazio.reshape(64, 4, 64, 4).mean((1, 3)) > .5, piso[::2, ::2]
+    copa = np.select([m == 4, m == 3, m == 9], [.62 + .38 * media[2::4, 2::4], .3 + .35 * media[2::4, 2::4], .12 + .3 * media[2::4, 2::4]], 0)
+    sec["mata"] = np.where(falta.ravel(), np.maximum(sec["mata"], np.round(copa.ravel() * 15)), sec["mata"]).astype("u1")
+    return grava(arq, cab, sec)
+
+
 def remenda(b):
     """Refaz largura, preferência, cruzamento, calçada, canteiro e gramado de um bloco pronto. O resto do .bin não é tocado."""
     carrega()
@@ -807,7 +848,7 @@ def macro(m):
 
 if __name__ == "__main__":
     t = time.time()
-    for modo, fn in (("--mangue", so_mangue), ("--mato", so_mato)):
+    for modo, fn in (("--mangue", so_mangue), ("--mato", so_mato), ("--foto", sem_foto)):
         if modo in sys.argv:
             quais = sorted(tuple(map(int, a.stem.split("_"))) for a in (SAIDA / "b").glob("*.bin"))
             with Pool(4) as p:

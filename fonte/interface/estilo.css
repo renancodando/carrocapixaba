@@ -176,7 +176,7 @@ h1, h2, h3 { font-size: inherit; font-weight: 900; line-height: 1.05; text-wrap:
 .km[aria-pressed=true] .tem { color: #b67a00; }
 
 .ficha { position: absolute; z-index: 2; right: calc(var(--sr) + var(--beira)); bottom: calc(var(--sb) + var(--beira)); width: min(24rem, 46vw); max-height: calc(100% - var(--st) - var(--sb) - var(--beira) * 2); padding: 1.05rem 1.2rem 1rem; display: flex; flex-direction: column; gap: .75rem; }
-.ficha .rola { min-height: 0; display: grid; gap: .7rem; align-content: start; }
+.ficha .rola { min-height: 0; display: grid; gap: .7rem; align-content: start; padding: .4rem; margin: -.4rem; }
 .ficha h2 { font-size: 1.6rem; }
 .ficha p { font-size: .98rem; line-height: 1.32; }
 .dados { display: grid; grid-template-columns: repeat(auto-fit, minmax(6.2rem, 1fr)); gap: .5rem .9rem; }

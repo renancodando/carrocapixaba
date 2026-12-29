@@ -361,6 +361,19 @@ export class Mundo {
     for (const l of [this.avulsos, this.estacas]) if (l) for (const [tx, tz, r] of l) if (Math.abs(tx - x) < raio + r + 1 && Math.abs(tz - z) < raio + r + 1) fnT(tx, tz, r); // pé do pórtico, antena, tanque
   }
 
+  /** De que lado tá o mar, se der pra ver ele daqui. É pra lá que a câmera do menu olha. */
+  rumoDoMar(x, z) {
+    const s = {};
+    let sx = 0, sz = 0, soma = 0;
+    for (let k = 0; k < 32; k++) for (let d = 40; d < 460; d += 30) {
+      const a = (k * Math.PI) / 16;
+      if (!this.chao(x + Math.sin(a) * d, z + Math.cos(a) * d, 1e4, s) || s.y > -0.2) continue;
+      const w = 1 / (d + 80);
+      sx += Math.sin(a) * w; sz += Math.cos(a) * w; soma += w;
+    }
+    return soma > 0.15 && Math.hypot(sx, sz) > soma * 0.35 ? Math.atan2(sx, sz) : null;
+  }
+
   /** Quanta luz de poste chega aqui (0–1), pra exposição. */
   posteEm(x, z) {
     const b = this.em(x, z);

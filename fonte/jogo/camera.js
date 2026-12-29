@@ -37,6 +37,7 @@ export class CameraJogo {
 
   /** pose = { pos, q, compr, alt } já interpolada; c = carro da física. */
   seguir(pose, c, dt, { atras = false, olhar = [0, 0] } = {}) {
+    this.mar = undefined;
     const { cam } = this, F = qGirar(pose.q, [0, 0, 1]), U = qGirar(pose.q, [0, 1, 0]), v = c.vel, banco = this.vista === 'dentro' ? pose.banco : null, dentro = this.vista !== 'perto' && this.vista !== 'longe';
     const aspecto = (cam.aspecto ?? 1.7), pe = aspecto < 1 ? 1 : 0;
     if (Math.abs(olhar[0]) + Math.abs(olhar[1]) > 0.02) { this.livre = [aproximar(this.livre[0], olhar[0] * 2.4, 9, dt), aproximar(this.livre[1], olhar[1] * 0.5, 9, dt)]; this.solta = 0.15; }
@@ -102,10 +103,25 @@ export class CameraJogo {
     cam.fov = aproximar(cam.fov, (pe ? 1.18 : 0.88) + 0.26 * saturar(v / 80) + (c.nitroOn ? 0.09 : 0), 5, dt);
   }
 
-  /** Volta devagar em torno do carro parado (menu, garagem). */
-  orbitar(pose, dt, { vel = 0.09, dist = 6.2, sobe = 0.18, alvo = 0.5, fov = 0.72, lado = 0 } = {}) {
-    const { cam } = this;
-    this.orb = (this.orb ?? 0.7) + dt * vel + this.livre[0];
+  /** Volta devagar em torno do carro parado (menu, garagem). Com mar por perto ela vai e volta com ele no fundo: rodando a esmo, metade do tempo o menu mostrava muro. */
+  orbitar(pose, dt, { vel = 0.09, dist = 6.2, sobe = 0.18, alvo = 0.5, fov = 0.72, lado = 0, vao = null } = {}) {
+    const { cam } = this, abre = Math.tan(fov / 2) * (cam.aspecto ?? 1.7);
+    if (vao) { lado = (1 - vao[0] - vao[1]) * abre; dist = Math.max(dist, 2.5 / (Math.max(vao[1] - vao[0], 0.2) * abre)); }
+    if (this.mar === undefined) {
+      this.mar = this.mundo.rumoDoMar(pose.pos[0], pose.pos[2]);
+      if (this.mar !== null) {
+        const F = qGirar(pose.q, [0, 0, 1]), costas = this.mar + Math.PI, frente = Math.atan2(F[0], F[2]) - costas;
+        this.mar = costas + 0.35 * Math.sign(Math.sin(frente));
+        this.vai = Math.sign(Math.sin(frente)) || 1;
+        this.fase = this.solto = 0;
+      }
+    }
+    if (this.mar === null) this.orb = (this.orb ?? 0.7) + dt * vel + this.livre[0];
+    else {
+      this.fase += dt * vel * 1.5;
+      this.solto += this.livre[0];
+      this.orb = this.mar + this.solto + 0.7 * this.vai * Math.cos(this.fase);
+    }
     this.orbS = limitar((this.orbS ?? sobe) + this.livre[1], 0.02, 1.1);
     this.livre = [this.livre[0] * Math.exp(-dt * 7), this.livre[1] * Math.exp(-dt * 7)];
     const pe = (cam.aspecto ?? 1.7) < 1 ? 1.42 : 1, d = dist * pe, g = this.orb, my = pose.pos[1] + alvo, h = Math.sin(this.orbS) * d, r = Math.cos(this.orbS) * d;

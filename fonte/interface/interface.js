@@ -40,6 +40,7 @@ export class Interface {
   ouvir() {
     const { jogo, painel, som } = this, em = (n, f) => jogo.em(n, f);
     em('quadro', (dt) => this.quadro(dt));
+    addEventListener('resize', () => this.arrumar());
     em('pedirPausa', () => this.pausar());
     em('escondeu', () => { if (jogo.estado === 'dirigindo' && !jogo.modo?.acabou) this.pausar(); som?.calar(); });
     em('mapa', () => { if (jogo.modo?.tipo === 'passeio') { jogo.pausar(); this.ir('explorar'); } });
@@ -118,7 +119,15 @@ export class Interface {
     jogo.coberto = !!this.topo?.cobre;
     const pe = innerHeight > innerWidth;
     jogo.vitrine = v ? { ...v, ...(pe ? v.pe : null) } : t ? { vel: 0.05, dist: 7, sobe: 0.25, alvo: 0.5 } : null;
-    if (jogo.vitrine) jogo.camera.orbS = jogo.vitrine.sobe;
+    if (jogo.vitrine) { jogo.camera.orbS = jogo.vitrine.sobe; jogo.vitrine.vao = pe || !t.vitrine ? null : this.vao(t.raiz); }
+  }
+
+  /** Pedaço da largura que a placa deixou livre. O carro tem que caber ali: com deslocamento chutado, em tela pequena ele ia parar atrás da placa. */
+  vao(raiz) {
+    const p = raiz.querySelector('.totem, .ficha:not(.acoes)');
+    if (!p) return null;
+    const e = p.offsetLeft / innerWidth, d = e + p.offsetWidth / innerWidth, seta = raiz.matches('.garagem') ? 0.06 : 0; // as setas de trocar de carro comem as pontas
+    return e + d < 1 ? [d + seta, 1 - seta] : [seta, e - seta];
   }
 
   quadro(dt) {
