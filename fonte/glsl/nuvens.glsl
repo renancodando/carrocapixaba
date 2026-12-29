@@ -52,6 +52,7 @@ void main() {
       if (t > t1 || T < .012) break;
       float h = (altura(uOlho.z, d.y, t) - uNuvA.x) / uNuvA.y;
       vec2 xz = d.xz * t + uOlho.xy;
+      gLonge = t;
       if (!dentro) {
         if (campoNuvem(xz, h, false) > 0.) { dentro = true; vazio = 0.; t -= larga * .9; }
         else t += larga;

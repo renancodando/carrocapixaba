@@ -77,7 +77,9 @@ vec3 pintura(vec3 c, vec2 p, vec2 tam, float s, float quer) {
   bool letra = q < quer * .6 && tam.x > 3.2;
   if (!letra && q > quer) return c;
   if (!letra) id = mod(id, 4.);
-  vec2 w = letra ? vec2(1., .25) * min(tam.x - .4, 4.6) : vec2(2.1, .8) * (.75 + .5 * acaso1(s * .7)) * vec2(.75 + .6 * acaso1(s * .43), 1.), l = (p - vec2(letra ? tam.x * .5 : mix(w.x * .5, max(tam.x - w.x * .5, w.x * .5), acaso1(s * .53)), min(tam.y * .56, 1.5))) / w + .5;
+  vec2 w = letra ? vec2(1., .25) * min(tam.x - .4, 4.6) : vec2(2.1, .8) * (.75 + .5 * acaso1(s * .7)) * vec2(.75 + .6 * acaso1(s * .43), 1.);
+  w *= min(1., tam.x * .94 / w.x);
+  vec2 l = (p - vec2(letra ? tam.x * .5 : mix(w.x * .5, max(tam.x - w.x * .5, w.x * .5), acaso1(s * .53)), min(tam.y * .56, 1.5))) / w + .5;
   if (!letra && acaso1(s * .91) > .5) l.x = 1. - l.x; // pixo ninguém lê mesmo: espelhado vira outro
   vec2 e = abs(l - .5), k = vec2(.25, letra ? .0625 : .09375), o = vec2(mod(id, 2.) * .25, (letra ? .625 : .8125) + floor(id / 2.) * k.y);
   float gasta = .72 + .28 * ruidoV(p * 7. + s);
@@ -300,7 +302,17 @@ void main() {
       float suja = fio * smoothstep(5., 0., topo) * .3 + smoothstep(.8, 0., vUV.y) * (.12 + .22 * ruidoV(vec2(vUV.x * 1.3, s)));
       suja += smoothstep(.7, 1., idade) * .3 * smoothstep(.55, .85, ruidoV(vUV * vec2(.45, .16) + s));
       parede *= (.95 + .1 * ruidoV(vUV * .21 + s)) * (1. - suja * vec3(.72, .78, .9) * (.3 + .7 * idade));
-      if (t < 3 && k == 0 && dist < 90. && vUV.y < min(pe, 3.)) parede = pintura(parede, vec2(vUV.x, vUV.y), vec2(larg, min(pe, 3.)), s + floor(larg * 3.) * 5.1, t == 1 ? .1 : .2);
+      if (t < 3 && k == 0 && dist < 90. && vUV.y < min(pe, 3.)) {
+        // o anúncio cabe no pedaço cego da parede. antes a janela cortava a palavra no meio
+        float grupo = floor(cel.x / 6.) * 6., sorte = s + floor(larg * 3.) * 5.1 + grupo * 3.7, quer = t == 1 ? .1 : .2, a0 = cel.x, b0 = cel.x, nada;
+        if (acaso1(sorte * .137 + 3.) <= quer) {
+          for (int i = 0; i < 5; i++) {
+            if (a0 > grupo && modulo(t, vec2(a0 - 1., cel.y), nc, vD.y, frente, est, s, nada) == 0) a0--;
+            if (b0 < min(grupo + 5., nc - 1.) && modulo(t, vec2(b0 + 1., cel.y), nc, vD.y, frente, est, s, nada) == 0) b0++;
+          }
+          parede = pintura(parede, vec2(vUV.x - a0 * lc, vUV.y), vec2((b0 - a0 + 1.) * lc, min(pe, 3.)), sorte, quer);
+        }
+      }
       if (t == 1) parede *= 1. - .22 * smoothstep(.035, .015, abs(fract(vUV.y / pe + .5) - .5) * pe) * smoothstep(90., 40., dist);
       if (t == 3) {
         // chapa de galpão: folha de 1 m que nunca é do mesmo lote, parafuso chorando ferrugem e o pé apodrecendo primeiro

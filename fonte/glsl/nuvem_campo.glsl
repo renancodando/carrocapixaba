@@ -2,6 +2,7 @@ uniform sampler3D tForma;
 uniform sampler3D tFino;
 uniform vec4 uNuvA; // base (km), espessura (km), cobertura, extinção (1/km)
 uniform vec4 uNuvB; // vento acumulado x,z (km), evolução, tipo (0 lençol, 1 cúmulo gordo)
+float gLonge = 0.; // km até a amostra. fiapo menor que um pixel do mapa vira serrilha no horizonte, então ele some com a distância
 float remapa(float v, float a, float b) { return clamp((v - a) / max(b - a, 1e-4), 0., 1.); }
 float campoNuvem(vec2 xz, float h, bool fino) {
   if (h <= 0. || h >= 1.) return 0.;
@@ -17,7 +18,7 @@ float campoNuvem(vec2 xz, float h, bool fino) {
   float d = remapa(base * perfil, 1. - c, 1.34 - c);
   if (fino && d > 0.) {
     vec4 w = textureLod(tFino, vec3(q / 1.13, y / 1.13 + uNuvB.z * 2.), 0.), k = textureLod(tFino, vec3(q / .31 + w.g * .2, y / .31), 0.);
-    float e = w.r * .68 + k.r * .32;
+    float e = mix(w.r, .5, smoothstep(14., 40., gLonge)) * .68 + mix(k.r, .5, smoothstep(5., 15., gLonge)) * .32;
     d = remapa(d, mix(1. - e, e, clamp(h * 5., 0., 1.)) * .62 * (1. - d * .8), 1.);
   }
   return d;
