@@ -30,43 +30,60 @@ O jogo pronto sai em `dist/`. É tudo arquivo estático, então qualquer hospeda
 
 | | Teclado | Celular |
 |---|---|---|
-| Acelerar e frear | W e S, ou setas | Pedais |
+| Acelerar e frear | W e S, ou setas | Pedais, ou acelera sozinho nos ajustes |
 | Virar | A e D, ou setas | Volante, botões ou inclinar o aparelho |
-| Freio de mão | Espaço | Botão com o P |
-| Marcha | E sobe, Q desce | Automática, ou manual nos ajustes |
-| Buzina e farol | H e L | Botões |
-| Câmera, olhar pra trás | C e V | Botão, arrastar a tela |
-| Voltar pra pista | R | Aparece quando atola |
-| Mapa, foto, rádio | M, F e N | Botões |
+| Freio de mão | Espaço | Botão do freio de mão |
+| Marcha | E sobe, Q desce | Automática. No manual aparecem + e − do lado do freio |
+| Buzina | H | Botão da buzina |
+| Farol | L, e de noite troca baixo e alto | Acende sozinho qdo escurece |
+| Câmera | C | Botão da câmera |
+| Olhar em volta | V olha pra trás | Botão do retrovisor, ou arrasta a tela |
+| Voltar pra pista | R | Botão que aparece se atolar, capotar ou furar pneu |
+| Mapa | M | Botão do mapa, no passeio |
+| Foto e rádio | F e N | No menu de pausa |
 | Pausa | P ou Esc | Botão |
 
-Controle de videogame funciona direto, sem configurar.
+São cinco câmeras: perto, longe, banco do motorista, capô e para-choque. Controle de videogame funciona direto, sem configurar, e treme junto com o piso.
 
 ## O que é real
 
-- **Mapa.** Rua, prédio, praia, ponte e bairro vêm do OpenStreetMap e do Overture. O relevo e a cor do chão vêm do levantamento aéreo do governo do estado, de 5 m e 25 cm. Terceira Ponte, Convento da Penha, Farol de Santa Luzia, Monte Aghá e o porto têm modelo próprio.
+- **Mapa.** Rua, prédio, praia, ponte e bairro vêm do OpenStreetMap e do Overture. O relevo e a cor do chão vêm do levantamento aéreo do governo do estado, de 5 m e 25 cm. Terceira Ponte, Convento da Penha, Catedral de Vitória, Santuário de Anchieta, Farol de Santa Luzia, Monte Aghá e o porto têm modelo próprio.
 - **Céu.** Sol, lua e 4.450 estrelas nas posições calculadas pra data, hora e coordenada, com a fase e a inclinação certas da lua. A atmosfera é simulada: o pôr do sol fica laranja pq a conta dá laranja.
 - **Tempo.** Nuvem, chuva, vento, neblina e temperatura chegam do Open-Meteo, com o MET Norway de reserva. Sem internet o jogo monta um tempo provável pra época.
-- **Mar.** Altura, direção e período da onda e a maré são os da previsão marinha. Dentro da baía a onda morre, na praia aberta ela quebra.
-- **Luz.** Tudo em unidade física, com exposição automática igual câmera. De noite quem ilumina é poste, janela e farol.
+- **Mar.** Altura, direção e período da onda e a maré são os da previsão marinha. Dentro da baía a onda morre, na praia aberta ela quebra e a espuma escorre de volta pela areia.
+- **Luz.** Tudo em unidade física, com exposição automática igual câmera. De noite quem ilumina é poste, janela, vitrine e farol, e o asfalto molhado devolve o risco de luz de cada um.
+- **Rua.** Faixa, retenção, seta e placa de PARE seguem a esquina de verdade. O asfalto tem remendo, trinca, bueiro, areia soprada da praia e poça que enche conforme chove e seca devagar.
+- **Vida.** Gente na calçada e na praia, garça, gaivota e urubu, boi no pasto com cerca que arrebenta. Prédio tem cômodo atrás do vidro, loja tem prateleira e as janelas apagam conforme a madrugada chega.
 
 A coordenada mandada pros serviços de tempo é arredondada em 2 casas e é a do carro no mapa, nunca a do aparelho.
 
 ## Modos
 
-**Carreira.** Dezessete provas, da orla de Vila Velha às dunas de Itaúnas: circuito, ponto a ponto e fuga da polícia. Os rivais usam a mesma física do jogador.
+**Carreira.** Dezessete provas, da orla de Vila Velha às dunas de Itaúnas: circuito, ponto a ponto e fuga da polícia. Os rivais usam a mesma física do jogador, então eles também aliviam na chuva, na crista e na lombada. Oito carros pra juntar, do Besouro ao Colibri R de 424 km/h.
 
 **Exploração.** O litoral inteiro aberto, com trânsito, radar, rota no GPS, 28 conchas escondidas e os lugares que todo capixaba conhece.
 
 ## Física
 
-Corpo rígido com seis graus de liberdade a 240 passos por segundo. Pneu com curva de Pacejka combinada, temperatura de superfície e de miolo, desgaste e aquaplanagem. Motor com curva de torque, embreagem, câmbio e diferencial. Suspensão por roda, barra estabilizadora, transferência de peso, vácuo, vento lateral, areia fofa que afunda e carro que boia mal.
+Corpo rígido com seis graus de liberdade a 240 passos por segundo.
+
+- **Pneu.** Curva de Pacejka combinada com relaxamento, cambagem, temperatura de superfície e de miolo, desgaste e aquaplanagem. Guia alta em velocidade fura, e o carro passa a rodar no aro.
+- **Carro.** Suspensão por roda com mergulho e rolagem, barra estabilizadora, câmbio, embreagem, semi-eixo que torce, diferencial autoblocante, turbo com atraso, freio que cansa. ABS, tração e estabilidade são de verdade e dá pra desligar um por um.
+- **Ar.** Vácuo atrás do rival, ar sujo na curva, vento lateral na ponte.
+- **Chão.** Buraco, poça, barro e areia são sentidos no msm lugar onde são desenhados. Areia fofa afunda, água segura, e o carro boia mal.
+- **Batida.** Lataria amassa e risca onde pegou, farol quebra, radiador solta vapor. Placa, cone, cerca, cadeira e guarda-sol saem voando com o peso que têm. Boi não sai voando.
 
 Os números de 0 a 100, máxima e freada da garagem são medidos em pista pelo `ferramentas/medir.mjs`, não copiados de folheto.
 
 ## Desempenho
 
-São quatro níveis, de Leve a Ultra. O jogo escolhe pelo aparelho e ajusta a resolução sozinho pra segurar os quadros. O mapa chega em blocos de 1 km com uns 25 kB cada, montados fora da linha principal.
+São quatro níveis, de Leve a Ultra. O jogo escolhe pelo aparelho e ajusta a resolução sozinho pra segurar os quadros.
+
+| | Leve | Médio | Alto |
+|---|---|---|---|
+| Triângulos por quadro, em mil | 250 a 370 | 420 a 600 | 520 a 770 |
+
+Até o menu abrir descem 6,3 MB, com 250 kB de código. O mapa chega em blocos de 1 km com uns 25 kB cada, montados fora da linha principal. Quem quiser o estado inteiro no bolso baixa os 74 MB nos ajustes e joga sem sinal.
 
 ## Pastas
 
@@ -76,15 +93,16 @@ fonte/
   motor/       WebGL2: programas, sombra, reflexo, qualidade
   glsl/        shaders
   ceu/         atmosfera, astros, tempo
-  mundo/       relevo, ruas, prédios, plantas, mar, marcos
-  carros/      catálogo, modelos, pintura
-  fisica/      carro, pneu, batida
+  mundo/       relevo, ruas, prédios, plantas, mar, marcos, gente, bicho
+  carros/      catálogo, modelos, pintura, cabine
+  fisica/      carro, pneu, batida, coisa que sai voando
+  entrada/     teclado, toque, controle
   jogo/        modos, câmera, trânsito, pilotos, progresso
   som/         motor, ambiente, rádio
   interface/   telas, painel, mapa, toque
 ferramentas/   geram mapa, modelo, textura e ícone
 publico/       tudo que o jogo baixa
-testes/        astronomia e física
+testes/        astronomia, física e lugares
 ```
 
 ## Testar
@@ -97,6 +115,12 @@ O ensaio geral corre as provas sem tela, com a física e as ruas de verdade, e a
 
 ```bash
 node ferramentas/ensaio.mjs
+```
+
+Dá pra escolher prova, carro e chuva em milímetros por hora:
+
+```bash
+CARRO=colibri CHUVA=22 node ferramentas/ensaio.mjs ponte ilha
 ```
 
 ## Refazer o mapa
@@ -114,6 +138,32 @@ python vias.py && python pegadas.py ../../.cache-mapa/predios.duckdb && python g
 ```bash
 python marcos.py && python atlas.py && python abrigo.py && node silhueta.mjs && node circuitos.mjs && node conchas.mjs
 ```
+
+`terraplenagem.py` alisa o relevo que o `gerar.py` acabou de fazer, então roda uma vez só por geração. Pra mexer em uma parte sem refazer tudo:
+
+| Comando | Refaz |
+|---|---|
+| `python vias.py --cidade` | Quais ruas contam como cidade: calçada, poste e faixa |
+| `python vias.py --respiro` | Canteiro entre as pistas de avenida |
+| `python gerar.py --ruas` | Ruas, esquinas e guias dos blocos prontos |
+| `python gerar.py --mangue` ou `--mato` | Mangue ou mata |
+| `python marcos.py --barcos` | Barcos e navios |
+
+Mudou rua? Roda `node ferramentas/mapa/circuitos.mjs` da raiz, que ele traça as provas de novo.
+
+## Refazer carro, planta, gente e boi
+
+```bash
+node ferramentas/modelos/gente.mjs && node ferramentas/modelos/gado.mjs
+```
+
+Gente e gado são esculpidos por código, não precisam de arquivo nenhum. Carro e folhagem partem dos modelos dos créditos, que não vão no repositório:
+
+```bash
+node ferramentas/modelos/carros.mjs pasta-dos-glb besouro
+```
+
+`SO=cabine` refaz só o interior. As duas usam `python3` com pillow, ou o que estiver em `PYTHON`.
 
 ## Créditos
 

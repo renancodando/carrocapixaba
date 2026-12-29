@@ -51,7 +51,7 @@ export default defineConfig(({ command }) => ({
     target: 'es2022',
     assetsInlineLimit: 0,
     // um pacote só: em 4G, cada ida e volta a mais dói mais que 30 KB
-    chunkSizeWarningLimit: 600,
+    chunkSizeWarningLimit: 700,
   },
   worker: { format: 'es' },
   server: { port: 5128 },
