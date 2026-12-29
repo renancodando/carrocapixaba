@@ -16,6 +16,8 @@ const RECEITAS = {
   caco: [0.8, () => { const g = Array.from({ length: 26 }, () => [Math.random() ** 2 * 0.55, 2600 + Math.random() * 6400, 0.006 + Math.random() * 0.03, Math.random() * 0.3]); return (t) => { let s = r() * Math.exp(-t * 60) * 0.35; for (const [a, f, q, k] of g) if (t > a) s += Math.sin(DP * f * (t - a)) * Math.exp(-(t - a) / q) * k; return s; }; }],
   raspa: [1.6, (sr) => { const a = faixa(1350, 6, sr), b = faixa(2900, 9, sr), c = faixa(520, 4, sr); let k = 1; return (t, i) => { if (i % 700 === 0) k = 0.4 + Math.random() * 0.8; const x = r() * k; return a(x) * 1.4 + b(x) * 1.1 + c(x) * 1.2; }; }, true],
   palheta: [0.62, (sr) => { const f = faixa(1150, 1.1, sr), g = lixa(260, sr); return (t) => { const x = r(), u = Math.min(1, t / 0.5); return f(x) * Math.sin(u * Math.PI) ** 1.5 * (0.7 + 0.3 * Math.sin(DP * 71 * t)) * 0.8 + (t > 0.47 ? (Math.sin(DP * 96 * (t - 0.47)) + g(x)) * Math.exp(-(t - 0.47) * 42) * 0.9 : 0); }; }],
+  madeira: [0.35, () => modos([[165, 0.06, 0.6], [372, 0.035, 0.5], [690, 0.022, 0.4], [1240, 0.012, 0.3]])],
+  arame: [1.4, () => modos([[318, 0.42, 0.34], [797, 0.3, 0.3], [1361, 0.22, 0.28], [2140, 0.14, 0.26], [3420, 0.08, 0.22], [5100, 0.05, 0.18]].map(([f, q, k]) => [f * (0.94 + Math.random() * 0.12), q, k]))],
   cone: [0.25, () => modos([[190, 0.05, 0.6], [410, 0.035, 0.5], [930, 0.02, 0.3]])],
   placa: [1.1, () => modos([[412, 0.2, 0.5], [873, 0.15, 0.42], [1490, 0.1, 0.3], [2310, 0.07, 0.24], [3390, 0.04, 0.2]].map(([f, q, k]) => [f * (0.96 + Math.random() * 0.08), q, k]))],
   fundo: [0.4, (sr) => { const f = lixa(900, sr); return (t) => Math.sin(DP * (62 * t - 40 * t * t)) * Math.exp(-t * 16) + f(r()) * Math.exp(-t * 60) * 0.7; }],
@@ -42,6 +44,16 @@ const RECEITAS = {
   grilo: [1.3, () => (t) => Math.sin(DP * 4350 * t) * (t < 0.72 ? Math.max(0, Math.sin(DP * 27 * t)) ** 2 : 0) * 0.35, true],
   sapo: [0.5, () => (t) => (Math.sin(DP * 620 * t) + Math.sin(DP * 1240 * t) * 0.5) * Math.max(0, Math.sin(DP * 46 * t)) * Math.sin(Math.min(1, t / 0.28) * Math.PI) * 0.4],
   gaivota: [0.9, () => { let f = 0; return (t, i, sr) => { const u = t / 0.75; if (u > 1) return 0; f += (1500 + 900 * Math.sin(u * 2.6) + 70 * Math.sin(DP * 24 * t)) / sr; return (((f % 1) - 0.5) * 0.5 + Math.sin(DP * f) * 0.4) * Math.sin(u * Math.PI) * 0.5; }; }],
+  // garganta de boi: dente de serra grave passando por três ressonâncias que abrem do "m" pro "u"
+  mugido: [1.9, () => { let f = 0; const r = [[0, 0], [0, 0], [0, 0]]; return (t, i, sr) => {
+    const u = t / 1.82, abre = Math.sin(Math.min(1, Math.max(0, (u - 0.14) / 0.72)) * Math.PI) ** 0.7;
+    if (u > 1) return 0;
+    f += (96 + 46 * Math.sin(Math.min(1, u * 1.12) * Math.PI) + 2.6 * Math.sin(DP * 5.4 * t)) / sr;
+    const g = (f % 1) * 2 - 1 + (Math.random() - 0.5) * 0.35 * abre;
+    let s = 0;
+    [[250 + 320 * abre, 75, 1], [700 + 260 * abre, 120, 0.1 + 0.5 * abre], [2350, 240, 0.16 * abre]].forEach(([q, larga, a], k) => { const e = Math.exp((-Math.PI * larga) / sr), y = g * (1 - e) + 2 * e * Math.cos((DP * q) / sr) * r[k][0] - e * e * r[k][1]; r[k][1] = r[k][0]; r[k][0] = y; s += y * a; });
+    return s * Math.min(1, u * 9) * Math.min(1, (1 - u) * 5) * 0.2;
+  }; }],
   // pisos em laço, a velocidade da fita acompanha o carro
   asfalto: [3, (sr) => { const a = lixa(620, sr), b = faixa(190, 1.2, sr); return () => { const x = r(); return a(x) * 1.5 + b(x) * 0.9; }; }, true],
   pedra: [2.4, (sr) => { const a = lixa(420, sr); let e = 0, prox = 0; return (t, i) => { if (i >= prox) { e = 0.55 + Math.random() * 0.55; prox = i + sr * 0.018 * (0.8 + Math.random() * 0.4); } e *= 0.9975; return a(r()) * e * 3.4; }; }, true],

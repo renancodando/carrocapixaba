@@ -8,6 +8,7 @@ import { plantar, postes, mapaLuz, mapaAreia, mascaraRua } from './plantio.js';
 import { gradeVias, gradeParedes } from './colisao.js';
 import { jeitoDaRua, buracosDe } from './buraco.js';
 import { mapaBeira } from './beira.js';
+import { cercar } from './pasto.js';
 
 const lazer = (b, nome, f) => (b[nome] ??= f(b)); // calcula na primeira vez que alguém pede
 
@@ -198,7 +199,7 @@ export async function montar(bx, by, pegar, pintar) {
     if (n) vizinhos.push({ ox: dx * 1024, oz: -dy * 1024, vias: lazer(n, 'vias', vias), cruz: lazer(n, 'cruz', (q) => cruzamentos(q.s)), guias: lazer(n, 'gs', (q) => guias(q.s)) });
   }
   mapaBeira(pele, vizinhos, classeEm(em));
-  const plant = plantar(b, vs, R, casa.ocup, b.s.piso, z, po.l, rua);
+  const plant = plantar(b, vs, R, casa.ocup, b.s.piso, z, po.l, rua), roca = cercar(b, todas, R, b.s.piso, (x, zz) => !casa.ocup[(zz >> 1) * 512 + (x >> 1)], plant.troncos, pr);
   // fio de luz com barriga: guarda só as pontas, a curva é do shader
   const fios = new Float32Array((po.fios.length / 2) * 6);
   for (let k = 0; k < po.fios.length; k += 2) { const p = po.l[po.fios[k]], q = po.l[po.fios[k + 1]]; fios.set([p.x, p.y + p.alt * 0.96, p.z, q.x, q.y + q.alt * 0.96, q.z], k * 3); }
@@ -212,8 +213,8 @@ export async function montar(bx, by, pegar, pintar) {
   const chao = gradeVias([[via.malha.v, via.cru, via.col], ...(extra ? [[extra.malha.v, extra.cru, extra.col]] : [])]), muro = Float32Array.from([...casa.paredes, ...via.muros, ...(extra?.muros ?? [])]);
   return {
     bx, by, min, max, terreno, alt: z, err, piso, cor, luz: pele, areia: areia.some((q) => q > 5) ? areia : null, buracos: buracosDe(todas, emVia),
-    via: via.malha, casa: casa.malha, chao, muro: gradeParedes(muro, plant.troncos),
-    postes: Float32Array.from(po.l.flatMap((p) => [p.x, p.y, p.z, p.giro, p.tipo, p.alt, p.braco, p.luz ? 1 : 0, p.trafo ? 1 : 0])), fios, arv: plant.arv, carros: plant.carros, sois: plant.sois, sinais: plant.sinais, miudos: casa.miudos,
+    via: via.malha, casa: casa.malha, chao, muro: gradeParedes(muro, Float32Array.from(plant.troncos)),
+    postes: Float32Array.from(po.l.flatMap((p) => [p.x, p.y, p.z, p.giro, p.tipo, p.alt, p.braco, p.luz ? 1 : 0, p.trafo ? 1 : 0])), fios, arv: plant.arv, carros: plant.carros, sois: plant.sois, sinais: plant.sinais, miudos: casa.miudos, ...roca,
     rede: empacotarRede(b.nomes, vs),
   };
 }

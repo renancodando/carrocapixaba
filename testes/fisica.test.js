@@ -221,6 +221,7 @@ test('placa, cone e guarda-sol voam, caem no chão e sossegam', () => {
     assert.ok(o.parou, `${tipo} a ${v} m/s não parou nunca`);
     assert.ok(o.p[1] > -0.02 && o.p[1] < 1.6, `${tipo} parou na altura ${o.p[1]}`);
     assert.ok(o.z > 9 && o.z < 95, `${tipo} foi parar em ${o.z}`);
-    assert.ok(perdeu < 1.2, `${tipo} segurou o carro: ${perdeu} m/s`);
+    // esticador de cerca é tora enterrada meio metro: segura mais que placa, mas não é parede
+    assert.ok(perdeu < 1.2 + MOLDES[tipo].prende / 800, `${tipo} segurou o carro: ${perdeu} m/s`);
   }
 });

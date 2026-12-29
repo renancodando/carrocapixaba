@@ -2,33 +2,10 @@
  * Gente. Não tem foto nem scan: o corpo é uma conta (elipsoide e cápsula fundidos), a roupa é outra conta por cima, e a malha sai do encontro das duas.
  * uso: node ferramentas/modelos/gente.mjs [saida.bin]
  */
-import fs from 'node:fs';
-import zlib from 'node:zlib';
-import { MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
+import { assar, ate, caps, cone, corta, elip, gravar, suave, tira, veste, medir } from './implicito.mjs';
 
-await Promise.all([MeshoptEncoder.ready, MeshoptSimplifier.ready]);
 const saida = process.argv[2] ?? new URL('../../publico/modelos/gente.bin', import.meta.url).pathname;
-const M = { pele: 0, cima: 1, baixo: 2, cabelo: 3, pe: 4, extra: 5 }, CEL = 0.0075, ABRE = (28 * Math.PI) / 180;
-const suave = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-
-/* ---- formas. x já chega positivo: o corpo é espelhado ---- */
-const elip = (c, r, k = 0.03) => ({ k, f: (x, y, z) => { const a = (x - c[0]) / r[0], b = (y - c[1]) / r[1], d = (z - c[2]) / r[2], q = Math.hypot(a, b, d), g = Math.hypot(a / r[0], b / r[1], d / r[2]); return g < 1e-9 ? -Math.min(...r) : (q * (q - 1)) / g; } });
-const caps = (a, b, ra, rb, k = 0.03, ch = 1) => {
-  const dx = b[0] - a[0], dy = b[1] - a[1], dz = (b[2] - a[2]) / ch, L = dx * dx + dy * dy + dz * dz;
-  return { k, f: (x, y, z) => { const px = x - a[0], py = y - a[1], pz = (z - a[2]) / ch, t = Math.min(1, Math.max(0, (px * dx + py * dy + pz * dz) / L)); return (Math.hypot(px - dx * t, py - dy * t, pz - dz * t) - ra - (rb - ra) * t) * Math.min(1, ch * 1.1); } };
-};
-/** saia: tronco de cone oval, com a barra mais aberta na frente e atrás */
-const cone = (y0, y1, a, b, k = 0.02) => ({ k, f: (x, y, z) => { const t = Math.min(1, Math.max(0, (y0 - y) / (y0 - y1))), u = t ** 0.8, rx = a[0] + (b[0] - a[0]) * u, rz = a[1] + (b[1] - a[1]) * u; return Math.max((Math.hypot(x / rx, z / rz) - 1) * Math.min(rx, rz) * 0.92, y1 - y, y - y0 - 0.02); } });
-const corta = (n, d) => { const l = Math.hypot(...n); return { corta: true, f: (x, y, z) => (x * n[0] + y * n[1] + z * n[2] - d) / l }; };
-const tira = (o, k = 0.012) => ({ ...o, tira: true, k });
-const smin = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / (k || 1); return Math.min(a, b) - h * h * k * 0.25; };
-const medir = (l, x, y, z) => { let d = 1e3; for (const o of l) { const v = o.f(x, y, z); d = o.corta ? Math.max(d, v) : o.tira ? -smin(-d, v, o.k) : smin(d, v, o.k); } return d; };
-/** corta o que passar de p no sentido de d */
-const ate = (p, d) => corta(d, p[0] * d[0] + p[1] * d[1] + p[2] * d[2]);
-/** a msma forma, e milímetros mais gorda: é assim que a calça veste a perna sem a coxa furar */
-const veste = (l, e, k = 0.03) => ({ k, f: (x, y, z) => medir(l, x, y, z) - e });
-/** tecido feito de várias partes que se fundem. cada parte tem os próprios cortes */
-const doGrupo = (g, x, y, z) => { let d = 1e3; for (const p of g.p) d = smin(d, medir(p.l, x, y, z), g.k); return d; };
+const M = { pele: 0, cima: 1, baixo: 2, cabelo: 3, pe: 4, extra: 5 }, ABRE = (28 * Math.PI) / 180;
 
 function montar(q) {
   const om = [q.ombro, 1.395, -0.012], s = Math.sin(ABRE), c = Math.cos(ABRE), no = (d, z = -0.012) => [om[0] + s * d, om[1] - c * d, z], B = q.braco, P = q.perna;
@@ -76,38 +53,6 @@ function montar(q) {
   return { l: Object.values(g), om, cot, pul, dir };
 }
 
-/** Superfície por "surface nets": um vértice por célula cortada, na média dos cortes. */
-function malha(c) {
-  const X = Math.ceil(0.56 / CEL), Y = Math.ceil(1.8 / CEL), Z = Math.ceil(0.46 / CEL), oz = -0.22, oy = -0.012, W = 2 * X + 1, campo = new Float32Array(W * Y * Z), id = (i, j, k) => (k * Y + j) * W + i;
-  for (let k = 0; k < Z; k++) for (let j = 0; j < Y; j++) for (let i = 0; i <= X; i++) {
-    let d = 1e3;
-    for (const g of c.l) d = Math.min(d, doGrupo(g, i * CEL, oy + j * CEL, oz + k * CEL));
-    campo[id(X + i, j, k)] = campo[id(X - i, j, k)] = d;
-  }
-  const vert = new Int32Array(W * Y * Z).fill(-1), pos = [], tri = [];
-  for (let k = 0; k < Z - 1; k++) for (let j = 0; j < Y - 1; j++) for (let i = 0; i < W - 1; i++) {
-    let n = 0, sx = 0, sy = 0, sz = 0;
-    const q = [];
-    for (let e = 0; e < 8; e++) q.push(campo[id(i + (e & 1), j + ((e >> 1) & 1), k + (e >> 2))]);
-    for (const [a, b] of [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]]) {
-      if (q[a] < 0 === q[b] < 0) continue;
-      const t = q[a] / (q[a] - q[b]);
-      sx += (a & 1) + ((b & 1) - (a & 1)) * t; sy += ((a >> 1) & 1) + (((b >> 1) & 1) - ((a >> 1) & 1)) * t; sz += (a >> 2) + ((b >> 2) - (a >> 2)) * t; n++;
-    }
-    if (!n) continue;
-    vert[id(i, j, k)] = pos.length / 3;
-    pos.push((i + sx / n - X) * CEL, oy + (j + sy / n) * CEL, oz + (k + sz / n) * CEL);
-  }
-  const quad = (a, b, d, e, vira) => { if (Math.min(a, b, d, e) < 0) return; if (vira) tri.push(a, d, b, a, e, d); else tri.push(a, b, d, a, d, e); };
-  for (let k = 1; k < Z - 1; k++) for (let j = 1; j < Y - 1; j++) for (let i = 1; i < W - 1; i++) {
-    const a = campo[id(i, j, k)] < 0;
-    if (a !== campo[id(i + 1, j, k)] < 0) quad(vert[id(i, j - 1, k - 1)], vert[id(i, j, k - 1)], vert[id(i, j, k)], vert[id(i, j - 1, k)], !a);
-    if (a !== campo[id(i, j + 1, k)] < 0) quad(vert[id(i - 1, j, k - 1)], vert[id(i - 1, j, k)], vert[id(i, j, k)], vert[id(i, j, k - 1)], !a);
-    if (a !== campo[id(i, j, k + 1)] < 0) quad(vert[id(i - 1, j - 1, k)], vert[id(i, j - 1, k)], vert[id(i, j, k)], vert[id(i - 1, j, k)], !a);
-  }
-  return { pos: Float32Array.from(pos), tri: Uint32Array.from(tri) };
-}
-
 /** Quanto cada junta puxa o vértice. Perna: [coxa esq, coxa dir, joelho, tornozelo]. Resto: [cintura, ombro, cotovelo, cabeça]. */
 function pesos(c, g, x, y, z) {
   const a = Math.abs(x), eixo = (o) => (a - o[0]) * c.dir[0] + (y - o[1]) * c.dir[1], d = { tronco: 1, membro: 1, perna: 1, saia: 1 };
@@ -126,58 +71,15 @@ function pesos(c, g, x, y, z) {
   return [1, suave(0.97, 1.17, y), 0, 0, suave(1.455, 1.555, y)];
 }
 
-function assar(nome, q) {
-  const c = montar(q), { pos, tri } = malha(c), donos = [];
-  // cada triângulo tem uma roupa só: vértice da divisa vira dois
-  const dono = (x, y, z) => { let m = 1e3, r = 0; c.l.forEach((g, i) => { const d = doGrupo(g, Math.abs(x), y, z); if (d < m) { m = d; r = i; } }); return r; };
-  const mapa = new Map(), v = [], de = [], idx = [];
-  for (let t = 0; t < tri.length; t += 3) {
-    const [a, b, d] = [tri[t] * 3, tri[t + 1] * 3, tri[t + 2] * 3], g = dono((pos[a] + pos[b] + pos[d]) / 3, (pos[a + 1] + pos[b + 1] + pos[d + 1]) / 3, (pos[a + 2] + pos[b + 2] + pos[d + 2]) / 3);
-    for (const i of [a, b, d]) { const k = (i / 3) * 16 + g; let j = mapa.get(k); if (j === undefined) { mapa.set(k, (j = donos.length)); donos.push(g); de.push(i / 3); } idx.push(j); }
-  }
-  const N = donos.length, p = new Float32Array(N * 3), nor = new Float32Array(N * 3), oc = new Float32Array(N), pe = [], E = 0.004;
-  for (let i = 0; i < N; i++) {
-    const [x, y, z] = [pos[de[i] * 3], pos[de[i] * 3 + 1], pos[de[i] * 3 + 2]], g = c.l[donos[i]], f = (u, w, s) => doGrupo(g, Math.abs(u), w, s), n = [f(x + E, y, z) - f(x - E, y, z), f(x, y + E, z) - f(x, y - E, z), f(x, y, z + E) - f(x, y, z - E)], l = Math.hypot(...n) || 1;
-    p.set([x, y, z], i * 3); nor.set(n.map((e) => e / l), i * 3);
-    let s = 0;
-    for (const [h, w] of [[0.02, 0.9], [0.05, 0.6], [0.1, 0.35], [0.17, 0.2]]) { let d = 1e3; for (const o of c.l) d = Math.min(d, doGrupo(o, Math.abs(x + (n[0] / l) * h), y + (n[1] / l) * h, z + (n[2] / l) * h)); s += (Math.max(0, h - d) / h) * w; }
-    oc[i] = Math.max(0.12, 1 - s * 0.62);
-    pe.push(pesos(c, g, x, y, z));
-  }
-  // descansa o braço: modelado aberto pra axila não colar, guardado reto pra baixo
-  for (let i = 0; i < N; i++) {
+/** Modelado de braço aberto pra axila não colar, guardado com ele reto pra baixo. */
+const descansar = (c) => (p, nor, pe) => {
+  for (let i = 0; i < pe.length; i++) {
     const w = pe[i][0] ? pe[i][2] : 0;
     if (!w) continue;
     const s = Math.sign(p[i * 3]) || 1, a = -ABRE * w, k = Math.cos(a), e = Math.sin(a), x = p[i * 3] * s - c.om[0], y = p[i * 3 + 1] - c.om[1], nx = nor[i * 3] * s, ny = nor[i * 3 + 1];
     p[i * 3] = (c.om[0] + x * k - y * e) * s; p[i * 3 + 1] = c.om[1] + x * e + y * k; nor[i * 3] = (nx * k - ny * e) * s; nor[i * 3 + 1] = nx * e + ny * k;
   }
-  const at = new Float32Array(N * 9);
-  for (let i = 0; i < N; i++) at.set([nor[i * 3], nor[i * 3 + 1], nor[i * 3 + 2], oc[i], pe[i][0], ...pe[i].slice(1)], i * 9);
-  const niveis = [];
-  let atual = Uint32Array.from(idx);
-  for (const quer of [q.tris ?? 1700, 520, 150]) {
-    const [r] = MeshoptSimplifier.simplifyWithAttributes(atual, p, 3, at, 9, [0.35, 0.35, 0.35, 0.06, 0.4, 0.15, 0.15, 0.15, 0.15], null, quer * 3, quer < 200 ? 0.2 : 0.05, []);
-    atual = r;
-    niveis.push(r);
-  }
-  /* 16 bytes: posição (décimo de mm), material + tipo, oclusão, normal, pesos */
-  const partes = niveis.map((r) => {
-    const ordem = new Map(), l = [], novo = [];
-    for (const i of r) { let j = ordem.get(i); if (j === undefined) { ordem.set(i, (j = l.length)); l.push(i); } novo.push(j); }
-    const b = Buffer.alloc(l.length * 16);
-    l.forEach((i, n) => {
-      const o = n * 16;
-      for (let e = 0; e < 3; e++) { b.writeInt16LE(Math.round(p[i * 3 + e] * 10000), o + e * 2); b.writeInt8(Math.round(nor[i * 3 + e] * 127), o + 8 + e); }
-      b[o + 6] = c.l[donos[i]].mat + (pe[i][0] ? 8 : 0);
-      b[o + 7] = Math.round(oc[i] * 255);
-      for (let e = 0; e < 4; e++) b[o + 12 + e] = Math.round(pe[i][e + 1] * 255);
-    });
-    return { v: b, i: Buffer.from(Uint16Array.from(novo).buffer), nv: l.length, ni: novo.length };
-  });
-  const reto = (o) => { const x = o[0] - c.om[0], y = o[1] - c.om[1], k = Math.cos(-ABRE), e = Math.sin(-ABRE); return [+(c.om[0] + x * k - y * e).toFixed(4), +(c.om[1] + x * e + y * k).toFixed(4), o[2]]; };
-  console.log(nome.padEnd(10), 'cheia', tri.length / 3, 'níveis', partes.map((e) => `${e.ni / 3}t/${e.nv}v`).join(' '));
-  return { nome, esc: q.esc, eixos: { ombro: c.om, cotovelo: reto(c.cot), pulso: reto(c.pul) }, praia: q.praia ?? 0, corre: q.corre ?? 0, partes };
-}
+};
 
 const homem = { ombro: 0.178, peito: 0.168, cintura: 0.14, quadril: 0.155, barriga: 0, braco: 1, perna: 1, rosto: 1, pescoco: 1, cabelo: 'curto', esc: 1 }, mulher = { ombro: 0.152, peito: 0.143, cintura: 0.118, quadril: 0.163, barriga: 0, braco: 0.8, perna: 0.96, rosto: 0.93, pescoco: 0.82, busto: true, cabelo: 'longo', esc: 0.94, folga: 0.01 };
 const povo = {
@@ -188,15 +90,11 @@ const povo = {
   jeans: { ...mulher, cima: 'camiseta', manga: 0.1, baixo: 'calca', boca: 0.05, sola: 'tenis', cabelo: 'rabo', corre: 1 },
   verao: { ...mulher, cima: 'regata', barra: 0.93, baixo: 'short', cabelo: 'rabo', praia: 1 },
 };
-const blocos = [], cab = {};
-let onde = 0;
-const guarda = (n, b, extra) => { const sobra = (4 - (b.length % 4)) % 4; cab[n] = extra ? [onde, b.length, extra] : [onde, b.length]; blocos.push(b, Buffer.alloc(sobra)); onde += b.length + sobra; };
-for (const [n, q] of Object.entries(povo)) { const { partes, ...extra } = assar(n, q); partes.forEach((p, k) => { guarda(`${n}${k}v`, p.v, k ? null : extra); guarda(`${n}${k}i`, p.i); }); }
-let txt = JSON.stringify(cab);
-while (Buffer.byteLength(txt) % 4) txt += ' ';
-const ini = Buffer.alloc(4);
-ini.writeUInt32LE(Buffer.byteLength(txt));
-const fim = zlib.gzipSync(Buffer.concat([ini, Buffer.from(txt), ...blocos]), { level: 9 });
-fs.writeFileSync(saida, fim);
-console.log(saida, (fim.length / 1024).toFixed(0), 'kB');
+const feitos = {};
+for (const [n, q] of Object.entries(povo)) {
+  const c = montar(q), partes = assar(n, c, { caixa: { x: 0.56, y: 1.8, z: 0.46, oy: -0.012, oz: -0.22, cel: 0.0075 }, pesos, depois: descansar(c), tris: [q.tris ?? 1700, 520, 150] });
+  const reto = (o) => { const x = o[0] - c.om[0], y = o[1] - c.om[1], k = Math.cos(-ABRE), e = Math.sin(-ABRE); return [+(c.om[0] + x * k - y * e).toFixed(4), +(c.om[1] + x * e + y * k).toFixed(4), o[2]]; };
+  feitos[n] = { partes, extra: { nome: n, esc: q.esc, eixos: { ombro: c.om, cotovelo: reto(c.cot), pulso: reto(c.pul) }, praia: q.praia ?? 0, corre: q.corre ?? 0 } };
+}
+gravar(saida, feitos);
 // RNCWEB

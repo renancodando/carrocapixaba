@@ -53,7 +53,7 @@ void main() {
   vec4 t = texture(tTufo, vUV.xy, -.6);
   // no mip pequeno a lâmina vira névoa e o tufo de longe sumia inteiro
   if (t.a < mix(.4, .12 + .7 * grao(gl_FragCoord.xy + 5.588 * mod(uQuadroN, 8.)), .7) * mix(1., .55, smoothstep(12., 45., length(vP)))) discard;
-  float h = vUV.w, folha = dot(t.rgb * t.rgb, vec3(.3, .55, .15)) * 4.2;
+  float longe = smoothstep(9., 34., length(vP)), h = mix(vUV.w, max(vUV.w, .72), longe), folha = mix(dot(t.rgb * t.rgb, vec3(.3, .55, .15)) * 4.2, .8, longe * .85);
   vec2 uv = atlas(vP.xz);
   vec3 c = relva(semLona(textureLod(tCor, uv, 0.).rgb, vPiso), vP.xz + uAtlas.xy, vPiso) * .92;
   c = mix(c * vec3(.94, 1.08, .86), dot(c, vec3(.4, .5, .1)) * vec3(1.6, 1.36, .74), smoothstep(-.02, .16, t.r - t.g)) * mix(.5, 1.12, folha) * mix(.7, 1.1, h) * (.86 + .28 * vUV.z);

@@ -2,7 +2,7 @@
 import { gl, programa, criarMalha, desenhar, apagarMalha } from '../motor/gl.js';
 import { caixaVisivel } from '../base/matematica.js';
 import { Peca } from './peca.js';
-import { Solto, derrubar } from '../fisica/solto.js';
+import { MOLDES, Solto, derrubar } from '../fisica/solto.js';
 
 const ZINCO = [0.42, 0.43, 0.44], CONCRETO = [0.36, 0.345, 0.32], PRETO = [0.02, 0.02, 0.022], BRANCO = [0.7, 0.7, 0.68];
 export const CICLO = 45;
@@ -47,17 +47,38 @@ function modelos() {
   }
   const cadeira = new Peca().caixa([0, 0.3, 0], [0.52, 0.03, 0.5], 4, [1, 1, 1]).caixa([0, 0.62, -0.34], [0.52, 0.62, 0.03], 4, [0, 0, 0]);
   for (const [i, k] of [[-0.25, -0.25], [0.25, -0.25], [-0.25, 0.25], [0.25, 0.25]]) cadeira.caixa([i, 0.15, k], [0.025, 0.32, 0.025], 1, BRANCO);
-  return { metal, concreto, trafo, longe, sinal, onibus, radar, placa, sol, cadeira };
+  /* roça: mourão de eucalipto, esticador com a mão francesa e cupinzeiro */
+  const MADEIRA = [0.3, 0.26, 0.2], mourao = new Peca().tubo([[0, -0.4, 0], [0, 0.6, 0.01], [0, 1.36, 0], [0, 1.4, 0]], [0.072, 0.066, 0.058, 0.03], 6, 12, MADEIRA), esticador = new Peca().tubo([[0, -0.5, 0], [0, 1.48, 0], [0, 1.53, 0]], [0.115, 0.1, 0.06], 7, 12, MADEIRA).tubo([[0, 0.05, 1.05], [0, 1.05, 0.06]], [0.05, 0.045], 5, 12, MADEIRA);
+  const cupim = new Peca(), TERRA = [0.19, 0.118, 0.07], anel = [[0, 0.52], [0.17, 0.49], [0.37, 0.43], [0.55, 0.34], [0.69, 0.21], [0.76, 0.03]];
+  anel.forEach(([y, r], k) => { for (let a = 0; a < 9; a++) { const t = (a / 9) * 6.28318, s = 1 + 0.14 * Math.sin(t * 2 + k * 0.9) + 0.1 * Math.sin(t * 5 + k * 2.1); cupim.por([Math.cos(t) * r * s, (y - (k ? 0 : 0.12)) * (1 + 0.1 * Math.sin(t * 3 + 1)), Math.sin(t) * r * s], [Math.cos(t), 0.15 + k * k * 0.12, Math.sin(t)], 13, TERRA); if (k) { const p = (k - 1) * 9 + a, q = (k - 1) * 9 + ((a + 1) % 9); cupim.quad(p, p + 9, q + 9, q); } } });
+  return { metal, concreto, trafo, longe, sinal, onibus, radar, placa, sol, cadeira, mourao, esticador, cupim };
 }
 /** O que o carro derruba, e onde a cadeirinha fica em volta do guarda-sol. */
-const CAI = ['placa', 'sol', 'cadeira'];
+const DA_PRAIA = ['sol', 'cadeira'], CAI = ['placa', ...DA_PRAIA, 'mourao', 'esticador'];
+const casa = (x, z) => (x >> 4) * 256 + (z >> 4);
+function* perto(grade, x, z, r = 4) { for (let i = (x - r) >> 4; i <= (x + r) >> 4; i++) for (let j = (z - r) >> 4; j <= (z + r) >> 4; j++) { const l = grade.get(i * 256 + j); if (l) yield* l; } }
+/** O arame de A até B passa por dentro da planta do carro? */
+function cruza(c, A, B) {
+  if (Math.abs(c.p[1] - A[1]) > 1.8) return false;
+  const loc = (d, e) => (d[0] - c.p[0]) * e[0] + (d[2] - c.p[2]) * e[2];
+  let t0 = 0, t1 = 1;
+  for (const [e, m] of [[c.X, c.meta.larg / 2], [c.Z, c.meta.compr / 2]]) {
+    const a = loc(A, e), d = loc(B, e) - a;
+    if (Math.abs(d) < 1e-6) { if (Math.abs(a) > m) return false; continue; }
+    t0 = Math.max(t0, Math.min((-m - a) / d, (m - a) / d)); t1 = Math.min(t1, Math.max((-m - a) / d, (m - a) / d));
+  }
+  return t0 <= t1;
+}
 export const CADEIRAS = [[-0.75, 0.55], [0.8, 0.6]];
 
 export default class Objetos {
   constructor(mundo, nivel) {
     this.mundo = mundo;
     this.raio = { 420: 260, 700: 380, 1100: 520, 1600: 700 }[nivel.alcanceArv] ?? 380;
-    this.p = { objeto: programa('objeto', { SOMBRA_LEVE: true }), sombra: programa('objeto', { PASSE_SOMBRA: true }), solto: programa('objeto', { SOLTO: true, SOMBRA_LEVE: true }), soltoSombra: programa('objeto', { SOLTO: true, PASSE_SOMBRA: true }), fio: programa('fio'), lume: programa('lume') };
+    this.p = { objeto: programa('objeto', { SOMBRA_LEVE: true }), sombra: programa('objeto', { PASSE_SOMBRA: true }), solto: programa('objeto', { SOLTO: true, SOMBRA_LEVE: true }), soltoSombra: programa('objeto', { SOLTO: true, PASSE_SOMBRA: true }), fio: programa('fio'), arame: programa('arame'), lume: programa('lume') };
+    this.roca = { 420: 170, 700: 240, 1100: 320, 1600: 440 }[nivel.alcanceArv] ?? 240; // até onde mourão e cupinzeiro valem o triângulo
+    this.arames = criarMalha([{ buffer: (this.vaos = gl.createBuffer()), passo: 24, campos: [[0, 3, gl.FLOAT, 0, false, 1], [1, 3, gl.FLOAT, 12, false, 1]] }], null);
+    this.arames.qtd = 0;
     const pecas = modelos();
     this.m = Object.fromEntries(Object.entries(pecas).map(([k, p]) => [k, p.malha()]));
     this.caidas = Object.fromEntries(CAI.map((k) => [k, pecas[k].malha()]));
@@ -85,6 +106,14 @@ export default class Objetos {
       l.push(['sol', [x, s[i + 1], z, g, tom, 0, 0, 240]]);
       for (const [a, k] of CADEIRAS) l.push(['cadeira', [x + c * a + q * k, s[i + 1], z - q * a + c * k, g, tom, 0, 0, 150]]);
     }
+    const vaos = [], C = b.cercas ?? [], K = b.cupins ?? [];
+    for (let i = 0, ant = null; i < C.length; i += 6) {
+      const tom = Math.abs(Math.sin(C[i] * 3.7 + C[i + 2] * 9.1)), e = [C[i + 4] ? 'esticador' : 'mourao', [C[i] + b.ox, C[i + 1], C[i + 2] + b.oz, C[i + 3], tom * 0.99, 0.92 + tom * 0.14, 0, this.roca]];
+      l.push(e);
+      if (ant) vaos.push([ant, e]);
+      ant = C[i + 5] ? e : null;
+    }
+    for (let i = 0; i < K.length; i += 5) l.push(['cupim', [K[i] + b.ox, K[i + 1], K[i + 2] + b.oz, K[i + 3], (K[i + 3] * 5.3) % 1, K[i + 4], 0, this.roca]]);
     // placa sai da própria rua: velocidade da via, PARE de quem não tem preferência, lombada e praia
     const poe = (v, s, sentido, placa, folga = 0.7) => {
       let k = v.i0;
@@ -103,7 +132,11 @@ export default class Objetos {
     });
     const s = {};
     for (const [, d] of l) if (d[1] === null) { this.mundo.chao(d[0], d[2], 1e4, s); d[1] = s.y ?? 0; }
-    const g = { b, l, cai: l.filter(([t]) => CAI.includes(t)) };
+    const g = { b, l, vaos, telas: new Map(), cai: l.filter(([t]) => CAI.includes(t)), grade: new Map() };
+    // fazenda tem milhar de mourão por bloco: cada carro só pergunta pros da casinha dele
+    const guarda = (m, x, z, i) => { const q = casa(x - b.ox, z - b.oz), c = m.get(q); if (c) c.push(i); else m.set(q, [i]); };
+    for (const i of g.cai) guarda(g.grade, i[1][0], i[1][2], i);
+    for (const v of vaos) guarda(g.telas, (v[0][1][0] + v[1][1][0]) / 2, (v[0][1][2] + v[1][1][2]) / 2, v);
     if (b.fios.length) g.fios = criarMalha([{ dados: b.fios, passo: 24, campos: [[0, 3, gl.FLOAT, 0, false, 4], [1, 3, gl.FLOAT, 12, false, 4]] }], null, gl.TRIANGLE_STRIP);
     const luz = [];
     for (let i = 0; i < P.length; i += 9) if (P[i + 7]) { const c = P[i + 4] ? 2.45 : 1.75; luz.push(P[i] + Math.sin(P[i + 3]) * c, P[i + 1] + (P[i + 4] ? 9.25 : 7.3), P[i + 2] + Math.cos(P[i + 3]) * c); }
@@ -126,9 +159,9 @@ export default class Objetos {
       for (const c of corpos) {
         const x = c.p[0], z = c.p[2], b = g.b;
         if (c.dormindo || c.vel < 0.4 || x < b.ox - 5 || z < b.oz - 5 || x > b.ox + 1029 || z > b.oz + 1029) continue;
-        for (const i of g.cai) {
+        for (const i of perto(g.grade, x - b.ox, z - b.oz)) {
           const d = i[1];
-          if (i.caiu || !(Math.abs(d[0] - x) < 4 && Math.abs(d[2] - z) < 4) || (i[0] !== 'placa' && !this.praia)) continue;
+          if (i.caiu || !(Math.abs(d[0] - x) < 4 && Math.abs(d[2] - z) < 4) || (DA_PRAIA.includes(i[0]) && !this.praia)) continue;
           const o = new Solto(i[0], d[0], d[1], d[2], d[3], { bloco: b.k, cor: d[6] + d[4] }), f = o.bater(c, dt);
           if (!f) continue;
           i.caiu = true;
@@ -137,9 +170,26 @@ export default class Objetos {
           if (this.soltos.length > 40) this.soltos.shift();
           aviso?.(o, c, f);
         }
+        for (const v of perto(g.telas, x - b.ox, z - b.oz)) if (!v[0].caiu && !v[1].caiu && cruza(c, v[0][1], v[1][1])) this.arrastar(v, c, b.k, aviso);
       }
     }
     derrubar(this.soltos, corpos, dt, this.mundo, aviso);
+  }
+
+  /** Arame não deixa ninguém passar no meio: estica, arranca os dois mourões e vem todo mundo junto. */
+  arrastar(vao, c, bloco, aviso) {
+    const v = c.vel, dx = c.v[0] / v, dz = c.v[2] / v, J = Math.min(vao.reduce((s, [t]) => s + MOLDES[t].prende * 0.55, 120), c.f.massa * v * 0.6), meio = vao[0][1].map((q, k) => (q + vao[1][1][k]) / 2);
+    c.impulso(-dx * J, 0, -dz * J, c.Z[0] * c.meta.compr * 0.4, 0.1, c.Z[2] * c.meta.compr * 0.4);
+    for (const e of vao) {
+      const d = e[1], o = new Solto(e[0], d[0], d[1], d[2], d[3], { bloco, cor: d[6] + d[4] }), k = 0.42 + Math.random() * 0.2;
+      e.caiu = true;
+      o.soltar();
+      o.v = [dx * v * k, 0.8 + v * 0.05, dz * v * k]; o.w = [dz * v * 0.5, (Math.random() - 0.5) * 3, -dx * v * 0.5];
+      this.soltos.push(o);
+      if (this.soltos.length > 40) this.soltos.shift();
+    }
+    this.base = null;
+    aviso?.({ tipo: 'arame', f: { prende: 260 }, x: meio[0], y: meio[1] + 0.7, z: meio[2] }, c, Math.min(v, 14));
   }
 
   /** Prefeitura passou de madrugada e botou tudo de pé. */
@@ -170,6 +220,14 @@ export default class Objetos {
         l[t].push(x, d[1] - p[1], z, d[3], d[4], d[5], d[6], t === 'longe' ? this.raio : d[7]);
       }
     }
+    /* arame só entre dois mourões de pé */
+    const fio = [];
+    for (const g of this.blocos.values()) if (g.vaos.length && this.mundo.distancia(g.b, p) < 132) for (const [a, c] of g.vaos) {
+      const A = a[1], B = c[1], x = A[0] - p[0], z = A[2] - p[2];
+      if (x * x + z * z < 17500 && !a.caiu && !c.caiu) fio.push(x, A[1] - p[1], z, B[0] - p[0], B[1] - p[1], B[2] - p[2]);
+    }
+    this.arames.qtd = fio.length / 6;
+    if (fio.length) { gl.bindBuffer(gl.ARRAY_BUFFER, this.vaos); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(fio), gl.DYNAMIC_DRAW); }
     for (const [k, q] of Object.entries(l)) {
       const m = this.m[k];
       m.qtd = q.length / 8;
@@ -216,6 +274,10 @@ export default class Objetos {
       if (!fios || this.mundo.distancia(b, cam.pos) > 420 || !ve(b)) continue;
       p.v3('uBloco', b.ox - cam.pos[0], -cam.pos[1], b.oz - cam.pos[2]);
       desenhar(fios, 0, 22, (b.fios.length / 6) * 4);
+    }
+    if (this.arames.qtd && this.base) {
+      p = this.p.arame.usar().f('uPixel', pixel).v3('uBase', this.base[0] - cam.pos[0], this.base[1] - cam.pos[1], this.base[2] - cam.pos[2]);
+      desenhar(this.arames, 0, 24, this.arames.qtd);
     }
     if (this.acesas > 0.01) {
       p = this.p.lume.usar().v4('uForca', 2600 * this.acesas, 1 / pixel, 9, 5000);

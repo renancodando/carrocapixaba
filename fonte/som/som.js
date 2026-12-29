@@ -111,7 +111,7 @@ export class Som {
       const f = saturar(e.f / 13);
       if (e.f > 0.9 && (this.ultima ?? 0) < this.t - 0.07) { this.ultima = this.t; this.bate('batida', (0.16 + f) * v, { ...op, tom: misturar(1.5, 0.78, f) * (0.92 + Math.random() * 0.16), n: Math.floor(Math.random() * 3) }); if (e.f > 6.5) this.bate('caco', f * 0.8 * v, op); }
       if (e.raspa > 2 && meu) this.raspando = Math.max(this.raspando ?? 0, saturar(e.raspa / 22) * 0.5 + 0.06);
-    } else if (e.t === 'solto') { const chapa = e.que === 'placa' || e.que === 'seta'; this.bate(chapa ? 'placa' : 'cone', (0.25 + 0.6 * saturar(e.f / 9)) * v, { ...op, tom: (e.que === 'sol' ? 0.6 : e.que === 'cadeira' ? 1.3 : 0.9) + Math.random() * 0.22 }); }
+    } else if (e.t === 'solto') { const chapa = e.que === 'placa' || e.que === 'seta'; this.bate(chapa ? 'placa' : e.que === 'arame' ? 'arame' : e.que === 'mourao' || e.que === 'esticador' ? 'madeira' : 'cone', (0.25 + 0.6 * saturar(e.f / 9)) * v, { ...op, tom: (e.que === 'sol' ? 0.6 : e.que === 'cadeira' ? 1.3 : 0.9) + Math.random() * 0.22 }); }
     else if (e.t === 'troca' && meu) this.bate('troca', e.sobe ? 0.2 : 0.26, { tom: e.sobe ? 1.05 : 0.9 });
     else if (e.t === 'recusa' && meu) this.bate('recusa', 0.4);
     else if (e.t === 'fundo') this.bate('fundo', saturar(e.f / 5) * 0.8 * v, op);
@@ -226,6 +226,10 @@ export class Som {
       this.bicho = 1.6 + Math.random() * 6;
       if (noite > 0.6) this.bate(cl.chuva > 0.2 || Math.random() > 0.6 ? 'sapo' : 'grilo', v * (0.3 + this.verde), op); else if (this.praia?.d < 60 && Math.random() > 0.55) this.bate('gaivota', v * 0.8, op); else this.bate('bemtevi', v * (0.35 + this.verde), op);
     }
+    // boi muge quando quer, e responde buzina
+    const boi = jogo.gado?.perto;
+    this.muge = Math.min((this.muge ?? 8) - dt, boi && jogo.comandos.buzina ? 0.9 : 60);
+    if (this.muge <= 0) { this.muge = 13 + Math.random() * 34; if (boi) { const q = this.onde(boi.x, boi.y + 1, boi.z, 15); this.bate('mugido', q.vol * 0.75 * quieto, { pan: q.pan, corte: 700 + 5200 * q.vol, tom: boi.bezerro ? 1.55 : 0.84 + boi.sem * 0.3 }); } }
     this.laco('grilo', saturar((est?.noite ?? 0) * 1.6 - 0.6) * (this.verde ?? 0) * quieto * (cl.chuva > 0.3 ? 0.2 : 1) * 0.12, 1.02);
   }
 

@@ -30,6 +30,7 @@ void main() {
   float c = cos(iPos.w), s = sin(iPos.w);
   p.xz = mat2(c, -s, s, c) * p.xz;
   vN = aNor.xyz; vN.xz = mat2(c, -s, s, c) * vN.xz;
+  if (aMat.x > 12.5) p *= iMais.y; else if (aMat.x > 11.5) { p.y *= iMais.y; p.xz += p.y * (vec2(iMais.x, fract(iMais.x * 7.)) - .5) * .09; } // cerca no prumo só existe em catálogo
   p.xz += uVento.xy * aMat.y / 255. * uVento.z * .004 * sin(uTempo * 5. + pe.x + pe.z);
   vP = curvar(p + pe);
   vCor = aCor.rgb * aCor.rgb; vUV = aUV * .001 - 8.; vSobe = p.y;
@@ -84,6 +85,15 @@ void main() {
     m.cor = c * .06; m.rug = .3;
     luz = c * (abs(f - eu) < .5 ? 6500. : 0.) * smoothstep(1., .7, r) * (.75 + .25 * step(.35, fract(r * 6.))) * uEmissao;
   } else if (t == 10) { vec4 d = detalhe(vec2(atan(n.x, n.z) * .3, vSobe * .25), 13.); m.cor *= d.x; m.n = normalize(n + vec3(d.z, 0, d.w) * .3); m.rug = .85; }
+  else if (t == 12) { // eucalipto no tempo: cinza, rachado em pé, limo embaixo
+    float fibra = ruidoV(vec2(atan(n.x, n.z) * 7. + vM.y * 50., vSobe * 2.6)) * .6 + ruidoV(vec2(atan(n.x, n.z) * 23., vSobe * 7. + vM.y * 9.)) * .4;
+    m.cor = mix(m.cor * vec3(1., .86, .7), vec3(.27, .26, .245), vM.y) * (.45 + 1.05 * fibra) * mix(vec3(.62, .66, .45), vec3(1), smoothstep(.02, .42, vSobe)); m.rug = .95;
+  } else if (t == 13) {
+    vec2 q = vec2(atan(n.x, n.z) * 1.6 + vM.y * 31., vSobe * 4.);
+    float torrao = ruidoV(q * 2.3) * .55 + ruidoV(q * 6.7) * .45;
+    m.cor *= (.6 + .8 * torrao) * mix(vec3(1), vec3(1.05, 1.15, 1.2), vM.y); m.n = normalize(n + (vec3(torrao, ruidoV(q * 5. + 9.), ruidoV(q * 5. + 3.)) - .5) * .8); m.rug = .97;
+    m.cor = mix(m.cor, vec3(.09, .12, .035), smoothstep(.14, .02, vSobe) * .7);
+  }
   molhar(m, vP.xz + uAtlas.xy, .5, .5, max(n.y, 0.) * .6 + .25);
   float sol = sombraMapa(vP, n) * sombraNuvem(vP), poste = textureLod(tLuz, atlas(vP.xz), 0.).r * 1.7;
   vec3 c = iluminar(m.cor, m.n, vP, m.rug, m.f0, Luzes(sol, m.oc, poste * .55)) + luz;

@@ -161,7 +161,8 @@ export function plantar(b, vs, H, ocup, piso, baixo, malhaPostes, rua) {
     saida.sinais.push(xx, H.em(xx, zz) + 0.13, zz, Math.atan2(-r.tx * sentido, -r.tz * sentido), t[k], esquina(esquinas, xx, zz));
   }
   for (const p of malhaPostes) saida.troncos.push(p.x, p.z, 0.17);
-  return Object.fromEntries(Object.entries(saida).map(([k, v]) => [k, Float32Array.from(v)]));
+  // tronco segue como lista: o pasto ainda vai fincar cupinzeiro nela
+  return Object.fromEntries(Object.entries(saida).map(([k, v]) => [k, k === 'troncos' ? v : Float32Array.from(v)]));
 }
 
 /** Sinais do msm cruzamento dividem o relógio, senão abre verde pros dois lados e vira notícia. */

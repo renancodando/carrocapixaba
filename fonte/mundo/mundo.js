@@ -101,7 +101,7 @@ export class Mundo {
 
   * subir(r) {
     const [ox, oz] = cantoDe(r.bx, r.by), k = `${r.bx}_${r.by}`, ax = mod(r.bx, 8), az = mod(-(r.by + 1), 8);
-    const b = { k, bx: r.bx, by: r.by, ox, oz, min: r.min, max: r.max, topo: r.max + 60, alt: r.alt, err: r.err, chao: r.chao, muro: r.muro, rede: r.rede, piso: r.piso, areia: r.areia, buracos: r.buracos, arv: r.arv, carros: r.carros, sois: r.sois, sinais: r.sinais, miudos: r.miudos, postes: r.postes, fios: r.fios, ax, az };
+    const b = { k, bx: r.bx, by: r.by, ox, oz, min: r.min, max: r.max, topo: r.max + 60, alt: r.alt, err: r.err, chao: r.chao, muro: r.muro, rede: r.rede, piso: r.piso, areia: r.areia, buracos: r.buracos, arv: r.arv, carros: r.carros, sois: r.sois, sinais: r.sinais, miudos: r.miudos, cercas: r.cercas, cupins: r.cupins, gado: r.gado, postes: r.postes, fios: r.fios, ax, az };
     let l = 256;
     for (let n = 0; n < 9; n++, l >>= 1) recortar(this.tCor, n, ax * l, az * l, l, l, r.cor[n]);
     recortar(this.tLuz, 0, ax * 256, az * 256, 256, 256, r.luz);
