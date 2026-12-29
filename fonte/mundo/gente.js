@@ -5,6 +5,8 @@ import { RAD, limitar, misturar, saturar, suavizar, anguloCurto, aproximar, apro
 import { CADEIRAS } from './objetos.js';
 
 const N = {}, PASSO = 64, PASSO_V = 20, TIPOS = ['rapaz', 'senhor', 'banhista', 'moca', 'jeans', 'verao', 'gordo'];
+// quem anda com quem: dupla de gente igualzinha parecia erro na Matrix
+const OUTRO = [4, 3, 5, 0, 0, 2, 3];
 /** O que o sombreador precisa saber de cada um: calça comprida, homem, grisalho, relevo do pano (1 em cima, 2 embaixo) e a faixa de tom de pele que combina com o rosto. */
 const JEITO = [[0, 1, 0, 0.7, 2.4], [1, 1, 1, 0, 1.7], [0, 1, 0, 0.5, 2.5], [0, 0, 0, 1.7, 3], [1, 0, 0, 0, 1.5], [0, 0, 0, 0.1, 1.9], [0, 1, 0, 0.2, 2.1]];
 const [CE, CD, JE, JD, TE, TD, INC, GIR, OE, OD, VE, VD, AE, AD, NOD, OLHA] = Array(16).keys();
@@ -187,7 +189,8 @@ export default class Gente {
     for (const o of this.l) if (Math.abs(o.x - px) < 7 && Math.abs(o.z - pz) < 7) return;
     const orla = this.areiaPerto(px, pz), n = Math.random() < 0.34 ? 2 : 1, sent = Math.random() < 0.5 ? 1 : -1, sorte = Math.random(), corre = orla && sorte < 0.2, para = !corre && sorte > 0.8, vel = corre ? 2.6 + Math.random() * 0.8 : 1.05 + Math.random() * 0.4;
     for (let k = 0; k < n; k++) {
-      const q = Math.random(), tipo = corre ? (q < 0.5 ? 0 : 4) : orla && q < 0.4 ? (q < 0.2 ? 2 : 5) : q < 0.42 ? 0 : q < 0.6 ? 6 : q < 0.7 ? 1 : q < 0.83 ? 3 : 4, p = this.nova(tipo, para ? 'para' : 'anda');
+      const q = Math.random(), par = k ? this.l.at(-1) : null, sai = corre ? (q < 0.55 ? 0 : 5) : orla && q < 0.4 ? (q < 0.2 ? 2 : 5) : q < 0.42 ? 0 : q < 0.6 ? 6 : q < 0.7 ? 1 : q < 0.83 ? 3 : 4, p = this.nova(par?.tipo !== sai ? sai : corre ? 5 - sai : OUTRO[sai], para ? 'para' : 'anda');
+      if (par) p.fase = par.fase + 0.3 + Math.random() * 0.4;
       Object.assign(p, { via: r.v, s: r.s + (para ? 0 : k * 0.1), sent, lado, fora: fora - r.v.meia + (n > 1 && !para ? (k - 0.5) * 0.62 : 0), ritmo: vel, x: px + (para && k ? r.dx * 0.95 : 0), z: pz + (para && k ? r.dz * 0.95 : 0), papo: para && n > 1 });
       p.y = s.y;
       p.g = para ? (n > 1 ? Math.atan2(r.dx, r.dz) + (k ? Math.PI : 0) : Math.atan2(r.dz * lado, -r.dx * lado) + (Math.random() - 0.5) * 2) : Math.atan2(r.dx * sent, r.dz * sent);
@@ -208,7 +211,7 @@ export default class Gente {
       x += (s.nx / l) * Math.sign(falta) * 5; z += (s.nz / l) * Math.sign(falta) * 5;
     }
     const corre = Math.random() < 0.28, n = !corre && Math.random() < 0.45 ? 2 : 1, sent = Math.random() < 0.5 ? 1 : -1, ritmo = corre ? 2.5 + Math.random() * 0.9 : 0.95 + Math.random() * 0.4;
-    for (let k = 0; k < n; k++) { const p = this.nova(corre ? (Math.random() < 0.6 ? 2 : 5) : [2, 5, 0, 3, 5][Math.floor(Math.random() * 5)], 'beira'); Object.assign(p, { x: x + k * 0.5, z: z + k * 0.4, y: s.y, sent, ritmo, nivel: 0.3 + k * 0.07 + Math.random() * 0.3, g: Math.atan2(-s.nz * sent, s.nx * sent) }); this.l.push(p); }
+    for (let k = 0; k < n; k++) { const sai = corre ? (Math.random() < 0.6 ? 2 : 5) : [2, 5, 0, 3, 5][Math.floor(Math.random() * 5)], p = this.nova(k && this.l.at(-1).tipo === sai ? OUTRO[sai] : sai, 'beira'); Object.assign(p, { x: x + k * 0.5, z: z + k * 0.4, y: s.y, sent, ritmo, nivel: 0.3 + k * 0.07 + Math.random() * 0.3, g: Math.atan2(-s.nz * sent, s.nx * sent) }); this.l.push(p); }
   }
   margem(p, dt, mar) {
     const s = N, ok = this.mundo.chao(p.x, p.z, p.y + 2, s), l = Math.hypot(s.nx, s.nz);
@@ -230,7 +233,8 @@ export default class Gente {
       l.push(p);
       return p;
     };
-    const quem = (k) => (sorte(k) < 0.44 ? 2 : sorte(k) < 0.84 ? 5 : sorte(k) < 0.92 ? 6 : 0);
+    let antes = -1;
+    const quem = (k) => { const v = sorte(k), t = v < 0.44 ? 2 : v < 0.84 ? 5 : v < 0.92 ? 6 : 0; return (antes = t === antes ? OUTRO[t] : t); };
     CADEIRAS.forEach(([a, k], n) => { if (sorte(n) < 0.58) por(a, k - 0.1, g, 'senta', quem(n + 4)); });
     if (sorte(8) < 0.36) { const p = por(-2.15, 0.35, g + (sorte(9) - 0.5) * 0.8, 'deita', sorte(10) < 0.5 ? 2 : 5); if (p) p.canga = sorte(11); }
     if (sorte(12) < 0.3) por(1.7 + sorte(13), 1.6, g + (sorte(14) - 0.5) * 5, 'para', quem(15));

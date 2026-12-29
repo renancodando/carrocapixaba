@@ -1,4 +1,5 @@
 #incluir quadro
+#incluir ruido
 layout(location = 0) in vec3 aPos;   // /400 = metros
 layout(location = 1) in vec2 aMexe;  // balanço, camada
 layout(location = 2) in vec4 aNor;   // normal, luz que chega lá dentro da copa
@@ -42,6 +43,10 @@ void main() {
   p.xz = gira * p.xz; n.xz = gira * n.xz;
   vec3 pe = iPos.xyz + uBase;
   p *= iPos.w;
+#ifndef PASSE_SOMBRA
+  // só começa a sumir com o cartaz já inteiro atrás, e some folha por folha. pontilhando a copa toda sobrava um fantasma em volta da árvore
+  vQ.z = 1. - smoothstep(uLimite.x - uLimite.y * .5, uLimite.x, length(pe.xz));
+#endif
   if (aAbre != vec2(0)) {
 #ifdef PASSE_SOMBRA
     vec3 olho = uSol.xyz;
@@ -50,6 +55,10 @@ void main() {
 #endif
     vec3 dir = normalize(vec3(olho.z, 0., -olho.x) + vec3(1e-5, 0, 0)), cima = cross(olho, dir);
     vec3 abre = (dir * aAbre.x + cima * aAbre.y) * iPos.w / 8000.;
+#ifndef PASSE_SOMBRA
+    abre *= clamp((vQ.z * 1.25 - acaso(aPos.xz * .37 + aPos.y)) * 4., 0., 1.);
+    vQ.z = 1.;
+#endif
     p += abre;
     n = normalize(n) + abre * .7;
   }
@@ -67,7 +76,6 @@ void main() {
   p += vec3(sin(uTempo * 3.1 + f + aPos.x * .02), sin(uTempo * 3.7 + aPos.z * .02), cos(uTempo * 2.7 + f + aPos.y * .02)) * mexe * (.008 + forca * .07);
   vP = curvar(p + pe);
   vN = n;
-  vQ.z = 1. - smoothstep(uLimite.x - uLimite.y, uLimite.x, length(pe.xz));
   gl_Position = uVP * vec4(vP, 1.);
 #endif
 }

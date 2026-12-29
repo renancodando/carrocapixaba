@@ -109,8 +109,9 @@ void main() {
   float g = grao(gl_FragCoord.xy + 5.588 * mod(uQuadroN, 8.)), d = length(vPe.xz);
   // casuarina é fiapo e eucalipto é quase: vale a cobertura média, sorteada por pixel. com corte seco fechava inteiro e parecia vela derretida
   if (t.a < mix(mix(.4, .12 + .7 * g, .7), .1 + .84 * g, vRala.x)) discard;
-  // msm sorteio da malha de perto, só que ao contrário: onde uma some a outra entra. solto, a árvore ficava fantasma no meio da troca
-  if (1. - smoothstep(uLimite.x - uLimite.y, uLimite.x, d) >= grao(gl_FragCoord.xy + 5.588 * mod(uQuadroN, 8.) + 3.)) discard;
+  // entra por tufo, atrás da malha ainda inteira. meio transparente a copa ficava com um fantasma do lado
+  float chega = smoothstep(uLimite.x - uLimite.y, uLimite.x - uLimite.y * .5, d);
+  if (chega < 1. && ruidoV(vec2(vUV.x / vDesvio.z, vP.y - vPe.y) * 2.2 + vQ.z * 9.) * .8 + g * .2 >= chega) discard;
   int e = int(vQ.x + .5);
   vec3 c = t.rgb / max(t.a, .05), banho = nt.xyz / max(t.a, .1) * 2. - 1., olha = normalize(vP);
   float marca = nt.w / max(t.a, .1), ao = min(abs(marca * 2. - 1.), 1.), viva = smoothstep(.5, .56, marca), poste = textureLod(tLuz, atlas(vPe.xz), 0.).r, cg = cos(vQ.z), sg = sin(vQ.z);
@@ -137,7 +138,7 @@ void main() {
   vec3 redonda = normalize(banho + vec3(0, .02, 0)), n = normalize(sorte * .6 + redonda * .22 - olha * .75);
   float folha = pingo(clamp(ao + dot(banho, uSol.xyz), 0., 1.), fiapo ? .5 + .3 * sorte.x : ruidoV(q.xy * vec2(280., 140.)));
   float sol = sombraMapa(vMiolo + o + uSol.xyz * (s.y + .8), uSol.xyz) * sombraNuvem(vP) * mix(1., folha, viva);
-  ao = ceuDentro(min(ao * 1.13, 1.), banho.y);
+  ao = ceuDentro(ao, banho.y);
   vec3 r = folhagem(c, n, redonda, vP, sol, ao, poste * .5 * ao, viva * vCopa.z);
   cor = vec4(neblina(r, vP), 0.);
 }
