@@ -1,3 +1,4 @@
+// lê os dois mapas de nuvem e mistura. RNCWEB
 #incluir ceu_mapa
 uniform sampler2D tNuvemA;
 uniform sampler2D tNuvemB;

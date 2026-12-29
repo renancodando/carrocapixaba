@@ -50,7 +50,7 @@ int modulo(int t, vec2 cel, float nc, float andares, bool frente, int est, float
   if (cel.y < 0. || cel.y >= andares) return 0;
   bool terreo = cel.y < .5;
   if (t == 0) {
-    if (est == 7) return h < .72 ? 16 : 0;
+    if (est == 7) return h < .72 || cel.x == floor(nc * .5) ? 16 : 0;
     // est 1 = parede sem vizinho encostado. parede cega é coisa de divisa, solta no terreno virava caixote
     if (est == 1) return terreo ? (h < .2 ? 9 : h < .58 ? 2 : h < .78 ? 3 : cel.x == floor(nc * .5) ? 2 : 0) : (h < .5 ? 1 : h < .72 ? 9 : cel.x == floor(nc * .5) ? 1 : 0);
     if (terreo) return frente ? (h < .28 ? 6 : h < .5 ? 5 : h < .7 ? 1 : h < .86 ? 2 : nc < 2.5 ? 5 : 0) : (h < .16 ? 9 : h < .36 ? 2 : h < .46 ? 3 : 0);

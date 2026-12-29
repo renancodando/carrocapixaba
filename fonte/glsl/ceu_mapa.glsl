@@ -10,3 +10,4 @@ vec3 ceuDir(vec2 uv) {
   float el = uv.y * uv.y * .5 * PI, az = (uv.x - .5) * 2. * PI;
   return vec3(cos(az) * cos(el), sin(el), sin(az) * cos(el));
 }
+// RNCWEB

@@ -28,3 +28,4 @@ float casca(float h0, float mu, float h1) {
   return b >= 0. ? -c / (b + k) : k - b;
 }
 float altura(float h0, float mu, float t) { return h0 + t * mu + t * t * (1. - mu * mu) / 12720.; }
+// RNCWEB

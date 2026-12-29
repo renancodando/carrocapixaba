@@ -204,7 +204,7 @@ export class Interface {
     if (k === 'borrao') jogo.rend.obturador = A.borrao ? 0.5 : 0;
     if (k === 'transito' && jogo.modo?.tipo !== 'corrida' && jogo.modo?.tipo !== 'fuga') jogo.transito.densidade = A.transito;
     if (['cambio', 'abs', 'tcs', 'esc', 'dano', 'ajudaDirecao'].includes(k)) Object.assign(c.ajudas, prog.ajudas());
-    if (['direcao', 'gasSozinho', 'sensibilidade'].includes(k)) this.painel.toque.ajustar(A);
+    if (['direcao', 'gasSozinho', 'sensibilidade', 'cambio'].includes(k)) this.painel.toque.ajustar(A);
     if (k === 'direcao' && A.direcao === 'inclinar') jogo.comandos.pedirGiro().then((ok) => { if (!ok) this.painel.aviso('Sem acesso ao giroscópio', 'amarelo', { sub: 'Libera nas permissões do navegador' }); else jogo.comandos.centrar(); });
     if (k === 'tracado' && jogo.modo?.percurso) jogo.pista.ligada = A.tracado;
     if (['som', 'motor', 'musica'].includes(k)) som?.volumes();

@@ -1,3 +1,4 @@
+// tudo que acende material passa por aqui. RNCWEB
 #incluir sombra
 #incluir ceu_mapa
 #incluir aereo

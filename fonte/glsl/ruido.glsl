@@ -9,3 +9,4 @@ float ruidoV(vec2 p) {
 }
 // ruído em gradiente entrelaçado: casa perfeito com TAA, some em 8 quadros
 float grao(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); }
+// RNCWEB

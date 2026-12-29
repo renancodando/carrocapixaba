@@ -1,3 +1,4 @@
+// ar entre a câmera e a coisa, fatiado em 3D. RNCWEB
 #incluir quadro
 uniform sampler3D tAereo;
 #define ALCANCE_AR 60000.

@@ -101,6 +101,9 @@ h1, h2, h3 { font-size: inherit; font-weight: 900; line-height: 1.05; text-wrap:
 .setas { position: absolute; left: calc(var(--sl) + 1rem); bottom: calc(var(--sb) + 1.2rem); display: flex; gap: .8rem; }
 .setas button { width: clamp(68px, 20vmin, 104px); aspect-ratio: 1 / 1.12; border-radius: 1rem; background: rgb(27 29 31 / .6); box-shadow: inset 0 0 0 .13rem rgb(247 248 245 / .7); display: grid; place-items: center; font-size: 2.3rem; touch-action: none; }
 .pedais { position: absolute; right: calc(var(--sr) + 1.1rem); bottom: calc(var(--sb) + 1rem); display: flex; gap: .8rem; align-items: flex-end; }
+.marchas { display: flex; flex-direction: column; gap: .7rem; }
+.marcha { flex: none; height: clamp(46px, 12.5vmin, 60px); padding: 0; }
+.marcha b { font-size: 1.9rem; font-weight: 900; line-height: 1; margin-top: -.1em; }
 .pedal { position: relative; touch-action: none; border-radius: .7rem; background: linear-gradient(#3a3e41, #25282a); box-shadow: inset 0 0 0 .14rem rgb(247 248 245 / .55), 0 .4rem .8rem rgb(0 0 0 / .4); opacity: .86; transform-origin: bottom; transition: transform .07s; }
 .pedal i { position: absolute; inset: .75rem .6rem; border-radius: .3rem; background: repeating-linear-gradient(#0f1112 0 .42rem, #4b5053 .42rem .62rem); }
 .pedal.gas { width: clamp(64px, 18vmin, 92px); height: clamp(118px, 33vmin, 170px); }
@@ -303,6 +306,7 @@ input[type=range]::-moz-range-thumb { width: 1.7rem; height: 1.7rem; border: 0; 
   .quadro-final { gap: .6rem; }
   .traco { height: 6.4rem; }
 }
+@media (max-width: 700px) { .pedais { gap: .5rem; } .marcha { width: 44px; height: 44px; } }
 @media (max-width: 350px) { .extras { gap: .35rem; } .placas .rua span { display: none; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }
 /* RNCWEB */

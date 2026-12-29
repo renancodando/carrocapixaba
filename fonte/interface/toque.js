@@ -12,7 +12,9 @@ export class Toque {
     this.aro = el('div.aro', { svg: ARO });
     this.volante = el('div.zona-volante', { 'aria-label': 'Volante: arraste pros lados' }, this.aro);
     this.setas = el('div.setas', {}, this.segura('seta-e', ICONES.esquerda, 'Virar à esquerda', (s) => { q.est = s ? 1 : q.est > 0 ? 0 : q.est; }), this.segura('seta-d', ICONES.direita, 'Virar à direita', (s) => { q.est = s ? -1 : q.est < 0 ? 0 : q.est; }));
-    this.pedais = el('div.pedais', {},
+    const troca = (q, nome, txt) => this.segura('miudo.marcha', `<b>${txt}</b>`, nome, (s) => { if (s) jogo.comandos.fila.add(q); });
+    this.marchas = el('div.marchas', {}, troca('sobe', 'Subir marcha', '+'), troca('desce', 'Descer marcha', '−'));
+    this.pedais = el('div.pedais', {}, this.marchas,
       this.segura('pedal.freio', '<i></i>', 'Freio e ré', (s) => { q.freio = s; }),
       (this.gas = this.segura('pedal.gas', '<i></i>', 'Acelerador', (s) => { q.acel = s; })));
     this.extras = el('div.extras', {}, this.segura('miudo', ICONES.mao, 'Freio de mão', (s) => { q.mao = s; }), this.segura('miudo', ICONES.buzina, 'Buzina', (s) => { q.buzina = s; }), this.segura('miudo', ICONES.atras, 'Olhar pra trás', (s) => { q.atras = s; }));
@@ -47,6 +49,7 @@ export class Toque {
     this.volante.hidden = aj.direcao !== 'volante';
     this.setas.hidden = aj.direcao !== 'setas';
     this.gas.hidden = !!aj.gasSozinho;
+    this.marchas.hidden = aj.cambio !== 'manual'; // sem isso, câmbio manual no celular era primeira marcha até Piúma
     this.alcance = limitar(innerWidth * 0.13, 58, 96) / (aj.sensibilidade || 1);
   }
 

@@ -64,3 +64,4 @@ vec4 espalhar(vec3 o, vec3 d, float tmax, int passos, vec3 s, bool comNuvem, out
   }
   return vec4(L, dot(T, vec3(.33333)));
 }
+// RNCWEB

@@ -86,21 +86,22 @@ export function malhaPredios(b, pr, gs, H, rua, vs = [], solo = (x, z) => H.em(x
     if (invade) continue;
     area = Math.abs(area) / 2;
     if (area > 200 && med < 0.25 && chao(cx, cz) < 2) continue; // satélite viu navio atracado e jurou que era prédio
+    if (t === 3 && area > 280 && chao(cx, cz) === 1) continue; // galpão em cima da areia é tenda de show que o satélite pegou no dia da foto
     if (area > 3500 && h < 24 && t < 3) t = 3; // planta de campo de futebol com seis andares não é apartamento, é galpão ou shopping
     if (pr.tipo[i] & 16) { // esse tem modelo próprio nos marcos. aqui fica só a parede de bater e a sombra no chão
       for (let k = 0; k < n; k++) { const j = (k + 1) % n; paredes.push(xs[k], zs[k], xs[j], zs[j], lo - 0.7, hi + h); }
       ocupar(ocup, topo, xs, zs, i + 1, h);
       continue;
     }
-    const quiosque = t !== 1 && ((area < 280 && chao(cx, cz) === 1) || (area < 900 && praia(cx, cz)));
-    if (quiosque) h = Math.min(h, 3.1);
+    const quiosque = t !== 1 && t !== 4 && ((area < 280 && chao(cx, cz) === 1) || (area < 900 && praia(cx, cz)));
+    if (quiosque) { h = Math.min(h, 3.1); t = 0; } // cadastrado como prédio médio, nascia um cubo branco cego no meio da areia
     else if (t === 0 && area < 45) h = Math.min(h, 3.3); // 28 m² com dois andares era um cubo branco no meio do gramado
     const zero = Math.min(med + 0.15, hi + 0.1), base = lo - 0.7, alto = zero + h, bruto = rnd();
     const tijolo = t === 0 && bruto > 0.95 && !quiosque, cor = (quiosque ? CASAS[2] : t === 1 || (t === 2 && h > 9) ? TORRES[(rnd() * TORRES.length) | 0] : tijolo ? [164, 96, 66] : CASAS[(rnd() * (t === 4 ? 10 : CASAS.length)) | 0]).map((c, _, l) => { const tom = (l.tom ??= 0.9 + rnd() * 0.12); return Math.min(255, Math.round(c * (tom + rnd() * 0.02))); });
     const andares = Math.max(1, Math.round(h / (t === 1 ? 3.05 : 3.0))), q = pr.cor[i], tel = [((q >> 11) & 31) * 8 + 4, ((q >> 5) & 63) * 4 + 2, (q & 31) * 8 + 4];
     const ini = m.idx.length;
     // telhado inclinado só qdo a planta é quase um retângulo; o resto vira laje, que aqui é o que mais tem mesmo
-    const obb = retangulo(xs, zs), barro = tel[0] > tel[2] * 1.12 && tel[0] > tel[1] * 1.05, torta = t === 4 && area < 3.6 * obb.a * obb.l, cheia = area / (4 * obb.a * obb.l), inclina = t === 4 ? !torta : reto && obb.l > 2.4 && (t === 0 || (t === 3 && (cheia > 0.93 || quiosque))) && (t !== 0 || barro || quiosque || rnd() < 0.55);
+    const obb = retangulo(xs, zs), barro = tel[0] > tel[2] * 1.12 && tel[0] > tel[1] * 1.05, torta = t === 4 && area < 3.6 * obb.a * obb.l, cheia = area / (4 * obb.a * obb.l), inclina = t === 4 ? !torta : reto && obb.l > 2.4 && (t === 0 || (t === 3 && cheia > 0.93)) && (t !== 0 || barro || quiosque || rnd() < 0.55);
     const platibanda = inclina ? 0 : t === 1 ? 1.1 : t === 0 ? 0.25 : 0.7;
     const estilo = quiosque ? 7 : t === 1 ? [0, 0, 1, 1, 1, 2, 2, 3, 4, 5, 5, 6, 7][(rnd() * 13) | 0] : 0, ex = (tijolo ? 1 : 0) | (estilo << 2), pe = Math.min(Math.round(h * 2), 255) / 2 / andares;
     olheiro.predio?.(obb, zero, h + platibanda, cor);
@@ -373,6 +374,15 @@ function muros(gs, H, ocup, balcao, parede, plano, paredes, b, chao, folga, prai
     for (let q = 1; q < d; q += 3) { const px = x + nx * q, pz = z + nz * q; if (![0, 1, 6].includes(chao(px, pz))) patios.add((pz >> 3) * 128 + (px >> 3)); }
     return true;
   };
+  /** Um lance de muro de A até B, com espessura, topo e parede de bater. Cada ponta é [x, z, nx, nz]. */
+  const pano = (A, B, sem, t, cor, hM, qual) => {
+    const y0 = Math.min(H.em(A[0], A[1]), H.em(B[0], B[1])), pe = alicerce(A[0], A[1], B[0], B[1], y0) - 0.5, y1 = y0 + hM + 0.15, e = 0.13;
+    const C = [A[0] + A[2] * e, A[1] + A[3] * e], D = [B[0] + B[2] * e, B[1] + B[3] * e];
+    parede(B[0], B[1], A[0], A[1], pe, y1, y0 + 0.15, sem, t, cor, 1, hM, qual);
+    parede(C[0], C[1], D[0], D[1], pe, y1, y0 + 0.15, sem, t, cor, 1, hM, 9);
+    if (t === P.muro) plano([[A[0], y1, A[1]], [C[0], y1, C[1]], [D[0], y1, D[1]], [B[0], y1, B[1]]], sem, P.reboco, cor, 0, [1, 0]);
+    paredes.push(A[0], A[1], B[0], B[1], pe, y1);
+  };
   for (let g = 0; g < gs.tipo.length; g++) {
     if (gs.tipo[g] !== 1) continue;
     const a = gs.ini[g], n = gs.ini[g + 1] - a, p = gs.p;
@@ -385,7 +395,7 @@ function muros(gs, H, ocup, balcao, parede, plano, paredes, b, chao, folga, prai
     }
     const em = (s) => { let k = 1; while (k < n - 1 && linha[k][2] < s) k++; const A = linha[k - 1], B = linha[k], f = Math.min(Math.max((s - A[2]) / (B[2] - A[2] || 1), 0), 1); return [A[0] + (B[0] - A[0]) * f, A[1] + (B[1] - A[1]) * f, B[3], B[4]]; };
     const rnd = sorteador(semente2(b.bx * 131 + g, b.by * 977 + Math.round(p[a * 2])));
-    let s = rnd() * 3;
+    let s = rnd() * 3, fechado = -1;
     while (s < c - 2.5) {
       const lote = Math.min(8 + rnd() * 6, c - s), [x, z, nx, nz] = em(s + lote / 2);
       let dist = 99;
@@ -395,19 +405,27 @@ function muros(gs, H, ocup, balcao, parede, plano, paredes, b, chao, folga, prai
       const poe = !areia && (dist > 1.8 && dist < 17 ? jeito < 0.86 : dist > 17 && dist < 32 && jeito < 0.3); // muro na praia não existe, é crime inclusive
       if (poe) {
         const cor = jeito < 0.3 ? [214, 206, 192] : jeito < 0.56 ? CASAS[(rnd() * CASAS.length) | 0] : jeito < 0.6 ? [170, 104, 74] : jeito < 0.75 ? [186, 182, 176] : [232, 230, 224], t = jeito > 0.76 ? P.grade : P.muro, passo = Math.min(3.2, lote);
+        let subiu = false;
         for (let q = s; q < s + lote - 0.3; q += passo) {
           const A = em(q), B = em(Math.min(q + passo, s + lote));
           if (vende((A[0] + B[0]) / 2, (A[1] + B[1]) / 2, A[2], A[3])) continue;
           if (tem(A[0] + A[2] * 0.5, A[1] + A[3] * 0.5) || tem(B[0] + B[2] * 0.5, B[1] + B[3] * 0.5) || tem((A[0] + B[0]) / 2, (A[1] + B[1]) / 2)) continue;
           // na esquina a testada dobra e o muro atravessava a rua. fechou avenida uma vez, nunca mais
           if (folga(A[0], A[1]) < 0.9 || folga(B[0], B[1]) < 0.9 || folga((A[0] + B[0]) / 2, (A[1] + B[1]) / 2) < 0.9) continue;
-          const y0 = Math.min(H.em(A[0], A[1]), H.em(B[0], B[1])), pe = alicerce(A[0], A[1], B[0], B[1], y0) - 0.5, y1 = y0 + hM + 0.15, e = 0.13;
-          const C = [A[0] + A[2] * e, A[1] + A[3] * e], D = [B[0] + B[2] * e, B[1] + B[3] * e];
           // u contínuo no lote inteiro pro portão cair num lugar só
-          parede(B[0], B[1], A[0], A[1], pe, y1, y0 + 0.15, sem, t, cor, 1, hM, Math.round((q - s) / passo));
-          parede(C[0], C[1], D[0], D[1], pe, y1, y0 + 0.15, sem, t, cor, 1, hM, 9);
-          if (t === P.muro) plano([[A[0], y1, A[1]], [C[0], y1, C[1]], [D[0], y1, D[1]], [B[0], y1, B[1]]], sem, P.reboco, cor, 0, [1, 0]);
-          paredes.push(A[0], A[1], B[0], B[1], pe, y1);
+          pano(A, B, sem, t, cor, hM, Math.round((q - s) / passo));
+          subiu = true;
+        }
+        // divisa: o muro dobra e vai até a casa. testada sozinha parecia cenário de papelão visto da coxia
+        if (subiu) for (const q of [s, s + lote]) {
+          if (q < fechado + 0.5) continue;
+          const [px, pz, mx, mz] = em(q), fundo = Math.min(dist + 3, 14);
+          let d = 0;
+          for (let e = 0.5; e <= fundo; e += 0.5) { const casa = tem(px + mx * e, pz + mz * e); if (!casa && folga(px + mx * e, pz + mz * e) < (e < 2 ? 1.2 : 3)) break; d = e; if (casa) break; }
+          if (d < 1.4 || folga(px, pz) < 0.9) continue;
+          const l = Math.ceil(d / 3.4), pt = (k) => [px + (mx * d * k) / l, pz + (mz * d * k) / l, -mz, mx];
+          for (let k = 0; k < l; k++) pano(pt(k), pt(k + 1), sem, P.muro, t === P.muro ? cor : [214, 206, 192], hM, 9);
+          fechado = q;
         }
       }
       s += lote;
