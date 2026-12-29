@@ -93,6 +93,8 @@ export class Som {
 
   tocar(nome) { this.bate(nome, nome === 'toque' ? 0.4 : 0.8, { saida: this.tela }); }
   calar() { this.mudo = true; }
+  /** Desfaz o calar. Navegador só deixa ligar o áudio com toque na tela, então isso aqui nunca liga: só religa. */
+  voltar() { if (this.ctx) this.ligar(); }
   /** Gira o botão do rádio e devolve [nome, o que toca] ou null se desligou. */
   tocando() { return this.radio_?.n >= 0 ? ESTACOES[this.radio_.n] : null; }
   radio() { if (!this.ctx) return null; const e = this.radio_.trocar(); this.jogo.progresso.d.radio = this.radio_.n; this.jogo.progresso.salvar(); return e; }

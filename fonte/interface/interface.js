@@ -141,6 +141,7 @@ export class Interface {
       this.jogo.aoMenu();
       this.abrirSo('menu');
       this.ab.fechar();
+      this.som?.voltar();
       this.painel.aviso('Não carregou', 'amarelo', { sub: navigator.onLine === false ? 'Sem internet. Esse pedaço do mapa ainda não tá no aparelho.' : 'O mapa não chegou inteiro. Tenta de novo.', ms: 6000 });
       return false;
     }
@@ -162,6 +163,7 @@ export class Interface {
     jogo.vitrine = null;
     painel.entrar(jogo.modo);
     this.acordado(true);
+    this.som?.voltar(); // sem isso a largada saía muda até a pessoa tirar o dedo do pedal, e no controle nem voltava
     if (jogo.comandos.fonte === 'toque' && prog.ajustes.direcao === 'inclinar') jogo.comandos.centrar();
     if (!prog.d.tutorial) this.ensinar();
   }
@@ -177,13 +179,14 @@ export class Interface {
   }
 
   pausar() { if (this.jogo.estado !== 'dirigindo' || this.pilha.length) return; this.jogo.pausar(); this.acordado(false); this.som?.calar(); this.ir('pausa'); }
-  continuar() { this.fecharTudo(); this.jogo.vitrine = null; this.painel.mostrar(true); this.acordado(true); this.jogo.pausar(false); }
+  continuar() { this.fecharTudo(); this.jogo.vitrine = null; this.painel.mostrar(true); this.acordado(true); this.som?.voltar(); this.jogo.pausar(false); }
   aoMenu(tela) {
     clearTimeout(this.tFim);
     this.fecharTudo();
     this.painel.sair();
     this.acordado(false);
     this.jogo.aoMenu();
+    this.som?.voltar();
     this.ir('menu');
     if (tela) this.ir(tela);
   }
