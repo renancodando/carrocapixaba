@@ -42,6 +42,7 @@ vec3 raio(vec3 d, float az, float nuvem) {
 }
 uniform sampler2D tCeu; // o céu embaçado sabe onde a nuvem é gorda e onde é só véu
 uniform highp sampler3D tFino;
+uniform float uPixel; // ângulo de um pixel, em radiano
 uniform vec3 uAncora; // onde a câmera tá em relação à nuvem (km): o miolo do algodão não pode escorregar. o terceiro é quanto ela é lençol
 // a foto do céu tem 0,1 grau por pixel. aqui entra o rendado da borda, no tamanho certo pra cada distância
 vec4 nuvemNitida(vec3 d) {
@@ -49,9 +50,10 @@ vec4 nuvemNitida(vec3 d) {
   float forca = smoothstep(48., 14., t);
   if (forca < .01) return nuvemEm(d);
   forca *= mix(.25, 1., smoothstep(.12, .6, 1. - textureLod(tCeu, ceuUV(d), 1.).a));
-  float l = log2(t), n = floor(l), f = l - n;
+  // detalhe menor que o pixel não é detalhe, é pincelada: no horizonte a nuvem saía penteada
+  float l = min(log2(t), log2(.022 / uPixel)), n = floor(l), f = l - n;
   // lençol se vê por baixo, deitado: o rendado achata com a perspectiva e quase some no meio. cúmulo mostra o flanco e fica redondo
-  float deita = 1. + 2.2 * uAncora.z;
+  float deita = 1. + 1.3 * uAncora.z;
   vec3 o = vec3(uAncora.x, 0., uAncora.y), q3 = vec3(d.x, d.y * deita, d.z), a = (q3 * exp2(n) + o) * 1.7, e = (q3 * exp2(n + 1.) + o) * 1.7;
   vec2 g = mix(textureLod(tFino, a, 0.).rg, textureLod(tFino, e, 0.).rg, f);
 #if NUVEM_FINA > 1
@@ -59,6 +61,7 @@ vec4 nuvemNitida(vec3 d) {
 #else
   vec2 h = g.yx; // celular fraco: metade das leituras e quase o msm rendado
 #endif
+  h = mix(g.yx, h, smoothstep(.0052, .0026, exp2(l) * uPixel * .3));
   vec2 w = (g - .62) + (h - .62) * .22;
   vec3 lado = normalize(vec3(-d.z, 0, d.x)), cima = cross(lado, d);
   vec4 r = nuvemEm(normalize(d + (lado * w.x + cima * w.y / deita) * (.2 * forca / t)));

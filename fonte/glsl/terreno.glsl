@@ -193,6 +193,8 @@ void main() {
     vec4 d2 = detalhe(g, mt.x);
     d = mix(d, vec4(d2.xy, mat2(.8, -.6, .6, .8) * d2.zw), smoothstep(.35, .65, ruidoV(xz * .17 + 9.)) * .85);
 #endif
+    // gramado e pasto têm moita em cima de moita: um tamanho só de mancha é tinta
+    if (k == 2 || k == 8) d.x *= mix(1., clamp(detalhe(mat2(.6, .8, -.8, .6) * xz * .11, 6.).x, .5, 1.6), .75);
     if (ingreme > .01) {
       vec4 r = abs(n.x) > abs(n.z) ? detalhe(vec2(xz.y, -vP.y - uAltCam) * .125, 8.) : detalhe(vec2(xz.x, -vP.y - uAltCam) * .125, 8.);
       d = mix(d, r, ingreme);

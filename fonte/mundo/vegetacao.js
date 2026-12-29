@@ -70,7 +70,7 @@ export default class Vegetacao {
     ];
     this.cascas = [[0.24, 0.215, 0.18], [0.4, 0.39, 0.36], [0.2, 0.18, 0.155], oit.casca, oit.casca.map((c) => c * 0.8), oit.casca, [0.44, 0.4, 0.345], [0.17, 0.145, 0.12], [0.25, 0.225, 0.19], [0.21, 0.185, 0.155], [0.185, 0.155, 0.125]];
     this.fibras = [0, 0, 1, 1, 1, 1, 0.7, 1, 1, 1, 0.6]; // 0 = estipe, 0.6 = mangue, 0.7 = eucalipto lisinho, 1 = casca rachada
-    this.verdes = [[0.72, 0.74, 0.66], [0.68, 0.76, 0.66], [1.08, 1.12, 0.95], [0.74, 0.9, 0.6], [0.62, 0.84, 0.5], [0.9, 0.95, 0.8], [0.68, 0.74, 0.66], [0.92, 0.96, 1], [1.1, 1.14, 0.92], [0.88, 1.02, 0.72], [0.8, 0.94, 0.5]];
+    this.verdes = [[0.92, 0.79, 0.46], [0.86, 0.79, 0.48], [1.08, 1.12, 0.95], [0.74, 0.9, 0.6], [0.62, 0.84, 0.5], [0.9, 0.95, 0.8], [0.68, 0.74, 0.66], [0.92, 0.96, 1], [1.1, 1.14, 0.92], [0.88, 1.02, 0.72], [0.8, 0.94, 0.5]];
     this.malhas = malhas.map((m) => {
       const inst = gl.createBuffer();
       const r = criarMalha([{ dados: m.v, passo: PASSO, campos: [[0, 3, gl.SHORT, 0], [1, 2, gl.UNSIGNED_BYTE, 6], [2, 4, gl.BYTE, 8, true], [3, 2, gl.UNSIGNED_SHORT, 12, true], [6, 2, gl.SHORT, 16], [7, 4, gl.BYTE, 20, true]] }, { buffer: inst, passo: FLUTUA * 4, campos: [[4, 4, gl.FLOAT, 0, false, 1], [5, 2, gl.FLOAT, 16, false, 1]] }], m.i);

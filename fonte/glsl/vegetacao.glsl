@@ -168,7 +168,7 @@ void main() {
 #else
   if (vQ.z < grao(gl_FragCoord.xy + 5.588 * mod(uQuadroN, 8.) + 3.)) discard;
   if (folha && uTinta.a > 0. && vQ.y > .84) c = mix(c, uFlor.rgb, step(1. - uTinta.a, acaso(floor(vUV * 90.) + floor(vQ.y * 50.))) * smoothstep(.3, .6, vAO));
-  float poste = textureLod(tLuz, atlas(vP.xz), 0.).r * .6 * smoothstep(9., 4., vP.y);
+  float poste = textureLod(tLuz, atlas(vP.xz), 0.).r * .6 * smoothstep(12., 5., vP.y);
   c *= 1. - uMolhado * .25;
   vec3 r;
   if (folha) {

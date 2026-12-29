@@ -137,7 +137,7 @@ void main() {
   vec3 redonda = normalize(banho + vec3(0, .02, 0)), n = normalize(sorte * .6 + redonda * .22 - olha * .75);
   float folha = pingo(clamp(ao + dot(banho, uSol.xyz), 0., 1.), fiapo ? .5 + .3 * sorte.x : ruidoV(q.xy * vec2(280., 140.)));
   float sol = sombraMapa(vMiolo + o + uSol.xyz * (s.y + .8), uSol.xyz) * sombraNuvem(vP) * mix(1., folha, viva);
-  ao = ceuDentro(ao, banho.y);
+  ao = ceuDentro(min(ao * 1.13, 1.), banho.y);
   vec3 r = folhagem(c, n, redonda, vP, sol, ao, poste * .5 * ao, viva * vCopa.z);
   cor = vec4(neblina(r, vP), 0.);
 }

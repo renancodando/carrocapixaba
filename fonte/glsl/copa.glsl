@@ -9,5 +9,6 @@ vec2 atravessa(vec3 o, vec3 d, vec2 r) {
   return vec2(t - max((-b - D) / a, 0.), t);
 }
 // lá dentro a luz chega em pingo: folha acesa do lado de folha apagada, nunca degradê
-float ceuDentro(float media, float decima) { return clamp(media * 1.3 + decima * .35 - .06, .03, 1.); }
+// o vão entre os galhos é quase preto. com céu entrando em todo canto a mata inteira ficava verde-limão
+float ceuDentro(float media, float decima) { return clamp(media * (.42 + .92 * media) + decima * .4 - .1, .03, 1.); }
 float pingo(float p, float h) { return smoothstep(h * .75 - .04, h * .75 + .3, p); }

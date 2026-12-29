@@ -130,7 +130,7 @@ export class Renderizador {
     gl.clear(gl.DEPTH_BUFFER_BIT);
     cena.opaco(cam);
     gl.disable(gl.CULL_FACE);
-    ceu.pintar(cam, est, limitar(this.ca / 420, 1.4, 4));
+    ceu.pintar(cam, est, limitar(this.ca / 420, 1.4, 4), (2 * Math.tan(cam.fov / 2)) / this.ca);
     ceu.amarrarGlobais();
     gl.enable(gl.BLEND);
     gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);

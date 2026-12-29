@@ -365,14 +365,24 @@ void main() {
     m.rug = mix(.82, .93, verde);
     baixo = d.y;
   } else if (t == 3) {
-    float h = acaso(floor(uv * 32.)), q, g, portao = garagem(v, floor(vD.x + .5), q, g);
-    vec3 a = vec3(.27, .262, .245) * (.75 + .4 * ruidoV(vec2(v * 1.7, u * 9.)));
-    float tinta = smoothstep(.25, .6, ruidoV(xz * 1.4)) * .8;
+    float h = acaso(floor(uv * 32.)), q, g, portao = garagem(v, floor(vD.x + .5), q, g), s = acaso1(floor(v + .5) * 1.37 + vD.x * 3.1), quina = smoothstep(.1, .15, u);
+    // peça de um metro, cada uma de um tom. a luz alisada de quina a quina fazia disso um cano cinza
+    vec4 d = detalhe(vec2(v, u * 1.3 + s) * .7, 13.);
+    vec3 a = vec3(.27, .262, .245) * mix(1., d.x, perto * .85) * (.84 + .3 * s) * (.75 + .4 * ruidoV(vec2(v * 1.7, u * 9.)));
+    n = normalize(mix(normalize(vec3(n.x, .05, n.z) + 1e-4), n, quina));
+    float tinta = smoothstep(.25, .6, ruidoV(xz * 1.4)) * .8 * smoothstep(.15, .45, ruidoV(vec2(v * 6., u * 23.)) + .25 * d.y);
     a = mix(a, h > .72 ? BRANCO * .9 : a, tinta);
     // guia amarela na frente do portão. não vale nada na lei, mas ninguém estaciona
     if (classe > 3) a = mix(a, AMARELO * .85, portao * step(.62, acaso1(q * 3.1 + vD.x)) * min(tinta * 1.3, 1.));
-    a *= 1. - .35 * smoothstep(.04, 0., abs(fract(v) - .5) * .5) * perto;
-    a = mix(a, vec3(.12, .095, .07), smoothstep(.1, .0, u) * .6);
+    // rejunte aberto, quina comida, borracha de roda encostada e o encardido que a enxurrada deixa no pé
+    float vao = abs(fract(v) - .5), lasca = smoothstep(.62, .8, ruidoV(vec2(v * 5.3, 3.)) * .7 + ruidoV(vec2(v * 19., u * 30.)) * .3) * smoothstep(.055, .0, abs(u - .125));
+    a *= 1. - .62 * smoothstep(.012 + fw.x, .002, vao) * min(.02 / max(fw.x, .001), 1.);
+    a = mix(a, vec3(.2, .18, .15) * d.x, lasca * perto * .7);
+    a *= 1. - .5 * smoothstep(.5, .85, ruidoV(vec2(v * .5, 9.)) * .6 + ruidoV(vec2(v * 2.7, u * 34.)) * .4) * smoothstep(.02, .06, u) * smoothstep(.13, .08, u);
+    a = mix(a, vec3(.1, .08, .058), smoothstep(.075, .0, u) * (.55 + .3 * ruidoV(xz * 3.1)));
+    m.oc *= mix(.5, 1., smoothstep(.0, .11, u));
+    m.n = normalize(n + vec3(d.z, d.w, -d.z) * .3 * perto);
+    m.rug = .9;
     m.cor = a;
     areia = pele.g * .8 * smoothstep(.3, .05, u);
     plano = .7;

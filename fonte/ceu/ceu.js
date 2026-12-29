@@ -429,13 +429,13 @@ export class Ceu {
   }
 
   /** Desenha o céu no fundo da cena (profundidade máxima). */
-  pintar(cam, est, pixel) {
+  pintar(cam, est, pixel, angulo) {
     const A = est.astros, e = this.expo;
     this.expoCeu = e;
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
     gl.depthMask(false);
-    const p = this.uniNuvem(this.p.ceu_tela.usar(), cam.pos).tex('tCeuLimpo', this.limpo).f('uFatorCeu', e / this.escala).tex('tFino', this.fino).v3('uAncora', (cam.pos[0] / 1000 + this.vento[0]) % 100, (cam.pos[2] / 1000 + this.vento[1]) % 100, 1 - this.nuv.tipo);
+    const p = this.uniNuvem(this.p.ceu_tela.usar(), cam.pos).tex('tCeuLimpo', this.limpo).f('uPixel', angulo).f('uFatorCeu', e / this.escala).tex('tFino', this.fino).v3('uAncora', (cam.pos[0] / 1000 + this.vento[0]) % 100, (cam.pos[2] / 1000 + this.vento[1]) % 100, 1 - this.nuv.tipo);
     const T = transmitancia(Math.sin((Math.max(A.sol.el, -0.4) * Math.PI) / 180), 0.02, this.ar);
     p.v4('uDisco', ...A.sol.dir, Math.cos((A.sol.raio * Math.PI) / 180)).v4('uDiscoCor', ...SOL_FORA.map((c, i) => Math.min(c * T[i] * 14700 * e, 900 * (0.15 + 0.85 * T[i]))), 0);
     const Tl = transmitancia(Math.max(A.lua.dir[1], -0.01), 0.02, this.ar), noite = suavizar(6, -6, A.sol.el);
