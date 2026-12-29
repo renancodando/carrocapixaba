@@ -57,12 +57,12 @@ vec4 nuvemNitida(vec3 d) {
 #else
   vec2 h = g.yx; // celular fraco: metade das leituras e quase o msm rendado
 #endif
-  vec2 w = (g - .62) + (h - .62) * .4;
+  vec2 w = (g - .62) + (h - .62) * .22;
   vec3 lado = normalize(vec3(-d.z, 0, d.x)), cima = cross(lado, d);
   vec4 r = nuvemEm(normalize(d + (lado * w.x + cima * w.y) * (.2 * forca / t)));
   // véu fino quase não entra na conta: rendado nele vira rabisco de caneta no azul
-  float k = 1. - r.a, borda = k * (1. - k) * 4. * smoothstep(0., .55, k), q = g.r * .6 + h.r * .4 - .6, m = clamp(k + q * borda * 1.4 * forca, 0., 1.);
-  r.rgb *= m / max(k, 1e-3) * (1. + q * .26 * k * forca);
+  float k = 1. - r.a, borda = k * (1. - k) * 4. * smoothstep(0., .55, k), q = g.r * .6 + h.r * .4 - .6, m = clamp(k + q * borda * .95 * forca, 0., 1.);
+  r.rgb *= m / max(k, 1e-3) * (1. + q * .42 * k * forca);
   r.a = 1. - m;
   return r;
 }

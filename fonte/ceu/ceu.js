@@ -12,10 +12,10 @@ function transmitancia(elSen, h, ar) {
   let ant = 0;
   for (let i = 1; i <= 40; i++) {
     const t = fim * (i / 40) ** 2, m = (t + ant) / 2, dt = t - ant, y = Math.max(Math.sqrt(r * r + m * m + 2 * r * elSen * m) - R0, 0);
-    const dr = Math.exp(-y / 8), dm = ar[0] * Math.exp(-y / ar[1]) + 3.6e-3 * Math.exp(-y / 1.2), oz = Math.max(0, 1 - Math.abs(y - 25) / 15);
-    od[0] += dt * (7.076e-3 * dr + dm + 2.602e-3 * oz);
+    const dr = Math.exp(-y / 8), dm = ar[0] * Math.exp(-y / ar[1]) + 3.6e-3 * Math.exp(-y / 1.2), pinta = suavizar(0.7, 0.13, ar[0]), oz = Math.max(0, 1 - Math.abs(y - 25) / 15);
+    od[0] += dt * (7.076e-3 * dr + dm * (1 - 0.12 * pinta) + 2.602e-3 * oz);
     od[1] += dt * (14.272e-3 * dr + dm + 1.759e-3 * oz);
-    od[2] += dt * (32.714e-3 * dr + dm + 0.066e-3 * oz);
+    od[2] += dt * (32.714e-3 * dr + dm * (1 + 0.24 * pinta) + 0.066e-3 * oz);
     ant = t;
   }
   return od.map((v) => Math.exp(-v));
@@ -145,7 +145,8 @@ export class Ceu {
   /** Quanto a câmera abre ou fecha em cima da conta do céu, olhando a imagem que saiu. De noite quase não mexe: noite tem que ser noite. */
   olho(base) {
     if (!this.imagem) return 1;
-    const dia = suavizar(-6, 13, this.solEl), quer = misturar(0.085, 0.25, dia) * (1 - 0.32 * this.nuv.real * dia), sobra = quer / Math.max(this.imagem * base, 1e-3);
+    // hora dourada é mais escura que o meio-dia e tem que parecer. subindo cedo demais, o céu de costas pro sol virava piscina
+    const dia = suavizar(-6, 20, this.solEl), quer = misturar(0.085, 0.25, dia) * (1 - 0.32 * this.nuv.real * dia), sobra = quer / Math.max(this.imagem * base, 1e-3);
     // no escuro quase não abre, mas fecha com vontade: farol batendo em muro branco não pode transformar 21h em meio-dia
     const abre = limitar(sobra ** misturar(sobra < 1 ? 0.75 : 0.3, 0.64, dia), misturar(0.3, 0.5, dia), 2.7);
     // rua na sombra com prédio branco no sol: abrir pra uma é torrar o outro. o lado claro tem direito a voto
@@ -155,7 +156,7 @@ export class Ceu {
 
   exposicao(E, dt, pulou) {
     const l = Math.log10(Math.max(E, 1.6e-4));
-    const pts = [[-3.8, 0.36], [-3, 0.68], [-2, 1.1], [-1, 1.5], [0, 2.05], [1.2, 2.35]];
+    const pts = [[-3.8, 0.36], [-3, 0.68], [-2, 1.1], [-1, 1.38], [0, 1.9], [0.8, 2.3], [1.2, 2.35]];
     let k = pts[0][1];
     for (let i = 1; i < pts.length; i++) if (l > pts[i - 1][0]) k = misturar(pts[i - 1][1], pts[i][1], saturar((l - pts[i - 1][0]) / (pts[i][0] - pts[i - 1][0])));
     const base = (Math.PI / 10 ** l) * k, alvo = base * this.olho(base);

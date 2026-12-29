@@ -67,9 +67,10 @@ void main() {
           s *= 2.05;
         }
         od *= uNuvA.w;
-        vec3 sol = uSolNuv.rgb * (f0 * exp(-od) + f1 * .6 * exp(-od * .4) + (f2 * .5 + .13) * exp(-od * .12));
+        vec3 sol = uSolNuv.rgb * (f0 * exp(-od) + f1 * .62 * exp(-od * .42) + (f2 * .5 + .12) * exp(-od * .17));
         sol *= mix(1., 1. - exp(-ext * .3), .45 * smoothstep(.9, -.2, c));
-        vec3 amb = uCeuTopo.rgb * (.28 + .72 * h * h) * exp(-(1. - h) * min(uNuvA.z, 1.) * uNuvA.y * .85) + uCeuChao.rgb * (1. - h) * .7;
+        // barriga da nuvem também vê céu, pelo lado. sem isso a sombra do pôr do sol ficava bege, cor de papelão
+        vec3 amb = uCeuTopo.rgb * mix(.42 + .3 * h, 1., h * h) * exp(-(1. - h) * min(uNuvA.z, 1.) * uNuvA.y * .7) + uCeuChao.rgb * (1. - h) * .7;
         float Tp = exp(-ext * fina), k = T * (1. - Tp);
         L += (sol + amb) * k;
         dm += t * k;

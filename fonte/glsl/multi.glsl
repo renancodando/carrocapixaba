@@ -13,8 +13,7 @@ void main() {
     float tc = esfera(o, d, R0), tmax = tc > 0. ? tc : esfera(o, d, R1), dt = tmax / 20.;
     vec3 T = vec3(1);
     for (int i = 0; i < 20; i++) {
-      vec3 p = o + d * (float(i) + .5) * dt, dr, ext;
-      float dm;
+      vec3 p = o + d * (float(i) + .5) * dt, dr, dm, ext;
       meio(max(length(p) - R0, 0.), dr, dm, ext);
       vec3 Tp = exp(-ext * dt), disp = dr + dm, fonte = transAstro(p, s) * disp / (4. * PI_A);
       L += T * (fonte - fonte * Tp) / max(ext, 1e-7);

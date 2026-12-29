@@ -18,16 +18,20 @@ uniform vec4 uRisco;   // quanto já andou, tamanho do risco, tamanho do pixel a
 in vec2 vUV;
 out vec4 cor;
 // curva do Gran Turismo (Uchimura): pé firme, meio reto, ombro macio. o AgX daqui deixava tudo com cara de dia nublado
-vec3 revelar(vec3 x) {
+vec4 curva(vec4 x) {
   const float m = .22, s0 = .22 + .78 * .4, c2 = 1. / (1. - s0);
+  vec4 w0 = 1. - smoothstep(0., m, x), w2 = step(s0, x);
+  return clamp(m * pow(max(x, 1e-6) / m, vec4(1.2)) * w0 + x * (1. - w0 - w2) + (1. - (1. - s0) * exp(-c2 * (x - s0))) * w2, 0., 1.);
+}
+vec3 revelar(vec3 x) {
   float topo = max(x.r, max(x.g, x.b)), meio = x.r + x.g + x.b - topo - min(x.r, min(x.g, x.b));
   // lanterna acesa de noite continua vermelha no olho. na curva por canal ela virava um buraco branco na traseira do carro
   float rubra = smoothstep(.3, .12, meio / max(topo, 1e-4)) * smoothstep(1., 2.5, topo);
   vec3 brasa = mix(x / max(topo, 1e-4), vec3(1), .15 * smoothstep(4., 300., topo));
-  x = mix(x, vec3(topo), .7 * smoothstep(1.6, 12., topo)); // luz muito forte estoura pro branco, não pra cor pura
-  vec3 w0 = 1. - smoothstep(0., m, x), w2 = step(s0, x);
-  vec3 y = m * pow(max(x, 1e-6) / m, vec3(1.2)) * w0 + x * (1. - w0 - w2) + (1. - (1. - s0) * exp(-c2 * (x - s0))) * w2;
-  y = mix(clamp(y, 0., 1.), brasa, rubra);
+  x = mix(x, vec3(topo), .2 * smoothstep(.6, 2.4, topo) + .5 * smoothstep(1.6, 12., topo)); // luz muito forte estoura pro branco, não pra cor pura
+  // canal por canal, laranja forte vira limão e azul forte vira ciano de piscina. metade da conta segura a cor de origem
+  vec4 c = curva(vec4(x, topo));
+  vec3 y = mix(mix(c.rgb, x / max(topo, 1e-4) * c.a, .55 * smoothstep(.25, .9, topo)), brasa, rubra);
   return mix(y * 12.92, 1.055 * pow(y, vec3(1. / 2.4)) - .055, step(.0031308, y));
 }
 #ifdef LENTE

@@ -8,10 +8,12 @@ uniform vec4 uAstroCor;
 const vec3 RAY = vec3(7.076e-3, 14.272e-3, 32.714e-3);
 const vec3 OZO = vec3(2.602e-3, 1.759e-3, .066e-3);
 #define PI_A 3.14159265
-void meio(float h, out vec3 dispR, out float dispM, out vec3 ext) {
+// poeira e sal finos seguram mais o azul que o vermelho, por isso sol baixo fica laranja. gota de neblina é grande e segura tudo igual
+vec3 tinta() { return mix(vec3(1), vec3(.88, 1., 1.24), smoothstep(.7, .13, uAr.x)); }
+void meio(float h, out vec3 dispR, out vec3 dispM, out vec3 ext) {
   float dr = exp(-h / 8.), dm = exp(-h / uAr.y), doz = max(0., 1. - abs(h - 25.) / 15.);
   dispR = RAY * dr;
-  float em = uAr.x * dm + 3.6e-3 * exp(-h / 1.2);
+  vec3 em = (uAr.x * dm + 3.6e-3 * exp(-h / 1.2)) * tinta();
   dispM = em * uAr.z;
   ext = dispR + em + OZO * doz;
 }
@@ -51,7 +53,7 @@ vec4 espalhar(vec3 o, vec3 d, float tmax, int passos, vec3 s, bool comNuvem, out
     float t1 = tmax * pow((float(i) + 1.) / float(passos), 2.), dt = t1 - t, tm = t + dt * .5;
     vec3 p = o + d * tm;
     float h = max(length(p) - R0, 0.);
-    vec3 dr, ext; float dm;
+    vec3 dr, dm, ext;
     meio(h, dr, dm, ext);
     vec3 Tp = exp(-ext * dt);
     float nub = comNuvem ? mix(uAstro.w, 1., smoothstep(1., 4., h)) : 1.;

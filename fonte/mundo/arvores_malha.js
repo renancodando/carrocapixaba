@@ -83,7 +83,7 @@ export function deCopa(d, camada, { tronco = 0.2, esc = [1, 1, 1], qtd = 999, ta
   const c = new Copa(), rnd = sorteador(17), lim = [0, 2].map((e) => d.cartas.reduce(([a, b], p) => [Math.min(a, p[e]), Math.max(b, p[e])], [9, -9])), cx = (lim[0][0] + lim[0][1]) / 2, cz = (lim[1][0] + lim[1][1]) / 2;
   const ymin = Math.min(...d.cartas.map((p) => p[1])) * esc[1], vao = Math.max(...d.cartas.map((p) => p[1])) * esc[1] - ymin;
   const pos = (p) => {
-    const q = [(p[0] - cx) * esc[0], p[1] * esc[1], (p[2] - cz) * esc[2]];
+    const q = [(p[0] - cx) * esc[0], p[1] * esc[1], (p[2] - cz) * esc[2], p[3] ?? 1];
     if (!andares) return q;
     // castanheira de praia cresce em andar, tipo pagode: galho deitado, folha em cima, vão de céu e outro galho
     const t = limitar((q[1] - ymin) / vao, 0, 0.999) * andares, k = Math.floor(t), az = Math.atan2(q[2], q[0]), longe = Math.min(1, Math.hypot(q[0], q[2]) / 3.2);
@@ -99,7 +99,7 @@ export function deCopa(d, camada, { tronco = 0.2, esc = [1, 1, 1], qtd = 999, ta
   if (d.mastro) esqueleto(c, d.ramos.map(pos), tronco, d.mastro.map(pos));
   else if (tronco) esqueleto(c, d.ramos.map(pos).filter((r) => r[1] > poda * 0.85 && cartas.filter((p) => Math.hypot(p[0] - r[0], p[1] - r[1], p[2] - r[2]) < d.raio * 1.3).length > 3), tronco);
   const n = cartas.length, meio = [0, 1, 2].map((e) => cartas.reduce((t, p) => t + p[e], 0) / n), R = Math.max(...cartas.map((p) => Math.hypot(p[0] - meio[0], (p[1] - meio[1]) * 1.3, p[2] - meio[2]))) || 1;
-  const lista = cartas.map((p) => ({ p, cel: celas[(rnd() * celas.length) | 0], r: d.raio * tam * (0.82 + rnd() * 0.4), g: (rnd() - 0.5) * (andares ? 0.5 : gira), lado: rnd() < 0.5 ? -1 : 1, broto: rnd() })), chato = andares ? 0.56 : 1;
+  const lista = cartas.map(([x, y, z, k = 1]) => ({ p: [x, y, z], cel: celas[(rnd() * celas.length) | 0], r: d.raio * tam * k * (0.82 + rnd() * 0.4), g: (rnd() - 0.5) * (andares ? 0.5 : gira), lado: rnd() < 0.5 ? -1 : 1, broto: rnd() })), chato = andares ? 0.56 : 1;
   // cada ramalhete é uma bola de folha que tapa os outros: sai daí o ramo aceso em cima e o vão escuro embaixo, que bola lisa não tem
   const bolas = new Float32Array(n * 4);
   lista.forEach(({ p, r }, k) => bolas.set([p[0], p[1] / chato, p[2], r * 0.62], k * 4));
@@ -134,7 +134,8 @@ export function deMastro({ semente, alt, saia, raio, galhos, cheio, sobe, torto,
   for (let g = 0; g < galhos; g++) {
     const t = (g + 0.2 + rnd() * 0.6) / galhos, R = forma(t) * (1.25 - solto + rnd() * solto), az = g * 2.39996 + rnd() * 0.7, o = eixo(saia + (1 - saia) * t), p = [o[0] + Math.cos(az) * R, o[1] + (R * sobe - 0.4) * (0.6 + rnd() * 0.6), o[2] + Math.sin(az) * R];
     ramos.push([o[0] + (p[0] - o[0]) * 0.86, o[1] + (p[1] - o[1]) * 0.86, o[2] + (p[2] - o[2]) * 0.86]);
-    if (plumas) { for (const [k, quantas, cai] of plumas) if (k > 0.9 || R * k > 0.5) cartas.push(...juntas(rnd, [0, 1, 2].map((e) => o[e] + (p[e] - o[e]) * k - (e === 1 ? cai : 0)), espalha * (0.6 + 0.4 * k), quantas)); continue; }
+    // pluma vai afinando pra ponta do galho e pra ponta da árvore: 4º número é o tamanho dela
+    if (plumas) { for (const [k, quantas, cai, tam = 1] of plumas) if (k > 0.9 || R * k > 0.5) cartas.push(...juntas(rnd, [0, 1, 2].map((e) => o[e] + (p[e] - o[e]) * k - (e === 1 ? cai : 0)), espalha * (0.6 + 0.4 * k), quantas).map((c) => [...c, tam * (1.15 - 0.5 * t)])); continue; }
     cartas.push(...juntas(rnd, p, espalha, cheio));
     if (R > 1.9) cartas.push(...juntas(rnd, [(o[0] + p[0]) / 2, (o[1] + p[1]) / 2, (o[2] + p[2]) / 2], espalha * 0.7, cheio >> 1));
   }
@@ -244,14 +245,14 @@ export function pintarRamos() {
       for (let q = 0; q < 15; q++) { const u = 0.1 + (q / 14) * 0.9, w = 1 - u; lanca(w * w * px + 2 * u * w * mx + u * u * fx, w * w * py + 2 * u * w * my + u * u * fy, Math.PI / 2 + (rnd() - 0.5) * 1.5, 48 + rnd() * 30, 5.5 + rnd() * 3, rnd() < 0.03 ? '#8d6f4c' : um(cores), LUZ[a] * (0.85 + rnd() * 0.15)); }
     }
   }));
-  // casuarina não tem folha, tem fiapo: raminho que sai pro lado, tomba, e um monte de linha pendurada. pintada em leque ela virava pinheiro de Natal
+  // casuarina não tem folha, tem fiapo. pendurado reto virava guarda-chuva, em leque virava pinheiro de Natal: o raminho sobe, abre, e só a ponta tomba
   quarto(512, 0, () => [['#343d28', '#3d4629'], ['#49542f', '#525d35', '#414b2b'], ['#6b7549', '#778150', '#5f6a41', '#838755']].forEach((cores, a) => {
-    for (let r = 0; r < 6; r++) {
-      const abre = ((r + rnd()) / 6 - 0.5) * 4.4, px = (rnd() - 0.5) * 110, py = -80 + (rnd() - 0.5) * 130 + a * 12, c = 90 + rnd() * 110, fx = px + Math.sin(abre) * c, fy = py + Math.cos(abre) * c * 0.8 + 38, mx = px + Math.sin(abre) * c * 0.55, my = py + Math.cos(abre) * c * 0.5 - 22;
-      risco([px, py, mx, my, fx, fy], 2.1, '#5d5342', normalCor(0, 0, LUZ[a] * 0.8));
-      for (let q = 0; q < 11; q++) {
-        const u = 0.08 + (q / 10) * 0.92, w = 1 - u, bx = w * w * px + 2 * u * w * mx + u * u * fx, by = w * w * py + 2 * u * w * my + u * u * fy, cor = um(cores), rumo = abre * 0.35 * (1 - u * 0.5) + (rnd() - 0.5) * 0.6, l = 46 + rnd() * 74;
-        for (let f = 0; f < 5; f++) { const g = rumo + (rnd() - 0.5) * 0.8, k = l * (0.7 + rnd() * 0.5), n = rnd() * 1.4 - 0.7, sx = Math.sin(g) * k; risco([bx, by, bx + sx * 0.75, by + k * 0.42, bx + sx * 0.95, by + k], 1.15 + rnd() * 0.7, rnd() < 0.2 ? um(cores) : cor, normalCor(n, Math.sin(g) * 0.3, LUZ[a] * (0.85 + rnd() * 0.15))); }
+    for (let r = 0; r < 7; r++) {
+      const rumo = ((r + rnd()) / 7 - 0.5) * 3, c = 118 + rnd() * 74, px = (rnd() - 0.5) * 60, py = 78 + rnd() * 62 - a * 10, fx = px + Math.sin(rumo) * c, fy = py - Math.cos(rumo) * c * 0.92 + Math.abs(Math.sin(rumo)) * 30, mx = px + Math.sin(rumo) * c * 0.36, my = py - (0.35 + 0.5 * Math.cos(rumo)) * c * 0.8;
+      risco([px, py, mx, my, fx, fy], 1.9, '#5d5342', normalCor(0, 0, LUZ[a] * 0.8));
+      for (let q = 0; q < 15; q++) {
+        const u = 0.1 + (q / 14) * 0.9, w = 1 - u, bx = w * w * px + 2 * u * w * mx + u * u * fx, by = w * w * py + 2 * u * w * my + u * u * fy, vai = Math.atan2(2 * w * (my - py) + 2 * u * (fy - my), 2 * w * (mx - px) + 2 * u * (fx - mx)), cor = um(cores), l = 74 - 26 * u;
+        for (let f = 0; f < 5; f++) { const g = vai + (rnd() - 0.5) * 1.5, k = l * (0.55 + rnd() * 0.6), n = rnd() * 1.4 - 0.7, dx = Math.cos(g) * k, dy = Math.sin(g) * k; risco([bx, by, bx + dx * 0.62, by + dy * 0.62, bx + dx * 0.95, by + dy * 0.8 + k * 0.46], 1.1 + rnd() * 0.6, rnd() < 0.2 ? um(cores) : cor, normalCor(n, Math.cos(g) * 0.3, LUZ[a] * (0.85 + rnd() * 0.15))); }
       }
     }
   }));
