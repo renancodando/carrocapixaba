@@ -199,7 +199,9 @@ export async function montar(bx, by, pegar, pintar) {
     if (n) vizinhos.push({ ox: dx * 1024, oz: -dy * 1024, vias: lazer(n, 'vias', vias), cruz: lazer(n, 'cruz', (q) => cruzamentos(q.s)), guias: lazer(n, 'gs', (q) => guias(q.s)) });
   }
   mapaBeira(pele, vizinhos, classeEm(em));
-  const plant = plantar(b, vs, R, casa.ocup, b.s.piso, z, po.l, rua), roca = cercar(b, todas, R, b.s.piso, (x, zz) => !casa.ocup[(zz >> 1) * 512 + (x >> 1)], plant.troncos, pr);
+  const piso = b.s.piso.slice();
+  for (const k of casa.patios) piso[k] = 10;
+  const plant = plantar(b, vs, R, casa.ocup, piso, z, po.l, rua), roca = cercar(b, todas, R, piso, (x, zz) => !casa.ocup[(zz >> 1) * 512 + (x >> 1)], plant.troncos, pr);
   // fio de luz com barriga: guarda só as pontas, a curva é do shader
   const fios = new Float32Array((po.fios.length / 2) * 6);
   for (let k = 0; k < po.fios.length; k += 2) { const p = po.l[po.fios[k]], q = po.l[po.fios[k + 1]]; fios.set([p.x, p.y + p.alt * 0.96, p.z, q.x, q.y + q.alt * 0.96, q.z], k * 3); }
@@ -207,7 +209,6 @@ export async function montar(bx, by, pegar, pintar) {
   let min = 1e9, max = -1e9;
   for (const v of b.alt) { if (v < min) min = v; if (v > max) max = v; }
   // entre a rua e a mata sempre tem uma faixa de capim: folha seca de floresta não chega no asfalto
-  const piso = b.s.piso.slice();
   for (let k = 0; k < 16384; k++) if (piso[k] === 3 || piso[k] === 4) { const x = (k & 127) * 8, z = (k >> 7) * 8; if (rua(x + 2, z + 2) || rua(x + 6, z + 2) || rua(x + 2, z + 6) || rua(x + 6, z + 6)) piso[k] = 8; }
   const cor = await pintar(b.s.cor, luz.ceu);
   const chao = gradeVias([[via.malha.v, via.cru, via.col], ...(extra ? [[extra.malha.v, extra.cru, extra.col]] : [])]), muro = Float32Array.from([...casa.paredes, ...via.muros, ...(extra?.muros ?? [])]);

@@ -69,8 +69,7 @@ int modulo(int t, vec2 cel, float nc, float andares, bool frente, int est, float
     return !frente ? (h < .3 ? 1 : h < .5 ? 9 : 0) : e < .3 ? 1 : e < .55 ? 4 : e < .7 ? 13 : 1;
   }
   if (t == 3) return terreo && frente && abs(cel.x + .5 - nc * .5) < 1. ? 12 : 14;
-  if (t == 4) return frente && nc < 4. ? 0 : 15;
-  return 0;
+  return 0; // igreja se desenha sozinha em templo()
 }
 // muro branco no Brasil dura uma semana: ou vira anúncio pintado ou vira pixo
 vec3 pintura(vec3 c, vec2 p, vec2 tam, float s, float quer) {
@@ -78,13 +77,59 @@ vec3 pintura(vec3 c, vec2 p, vec2 tam, float s, float quer) {
   bool letra = q < quer * .6 && tam.x > 3.2;
   if (!letra && q > quer) return c;
   if (!letra) id = mod(id, 4.);
-  vec2 w = letra ? vec2(1., .25) * min(tam.x - .4, 4.6) : vec2(2.1, .8) * (.75 + .5 * acaso1(s * .7)), l = (p - vec2(letra ? tam.x * .5 : mix(w.x * .5, max(tam.x - w.x * .5, w.x * .5), acaso1(s * .53)), min(tam.y * .56, 1.5))) / w + .5;
+  vec2 w = letra ? vec2(1., .25) * min(tam.x - .4, 4.6) : vec2(2.1, .8) * (.75 + .5 * acaso1(s * .7)) * vec2(.75 + .6 * acaso1(s * .43), 1.), l = (p - vec2(letra ? tam.x * .5 : mix(w.x * .5, max(tam.x - w.x * .5, w.x * .5), acaso1(s * .53)), min(tam.y * .56, 1.5))) / w + .5;
+  if (!letra && acaso1(s * .91) > .5) l.x = 1. - l.x; // pixo ninguém lê mesmo: espelhado vira outro
   vec2 e = abs(l - .5), k = vec2(.25, letra ? .0625 : .09375), o = vec2(mod(id, 2.) * .25, (letra ? .625 : .8125) + floor(id / 2.) * k.y);
   float gasta = .72 + .28 * ruidoV(p * 7. + s);
   if (letra) c = mix(c, vec3(.66, .65, .61), smoothstep(.56, .545, max(e.x, e.y * .95)) * .9 * gasta);
   if (max(e.x, e.y) > .5) return c;
   vec4 t = textureGrad(tPlacas, o + vec2(l.x, 1. - l.y) * k, dFdx(p) / w * vec2(1, -1) * k, dFdy(p) / w * vec2(1, -1) * k);
   return mix(c, t.rgb * t.rgb / max(t.a * t.a, .2), t.a * gasta);
+}
+float arco(vec2 q, float l, float h) { return q.y > h ? length(vec2(q.x, q.y - h)) - l : max(q.x - l, -q.y); }
+// igreja de bairro: cunhal e barrado pintados, porta de duas folhas, óculo em cima e vitral comprido. janela de prédio empilhada dava cara de quartel
+vec3 templo(vec3 c, vec2 p, vec2 tam, bool frente, bool torre, float s, inout float rug, out vec3 brilho) {
+  float q = acaso1(s * .071), meio = tam.x * .5, x = abs(p.x - meio), aa = fwidth(p.x) + fwidth(p.y) + .008, borda = min(p.x, tam.x - p.x);
+  vec3 tinta = q < .34 ? vec3(.045, .11, .25) : q < .62 ? vec3(.42, .27, .07) : q < .82 ? vec3(.3, .29, .27) : vec3(.19, .05, .035);
+  brilho = vec3(0);
+  float faixa = max(smoothstep(aa, -aa, p.y - .75), smoothstep(aa, -aa, abs(tam.y - .5 - p.y) - .15));
+  if (tam.x > 3.) faixa = max(faixa, smoothstep(aa, -aa, borda - (torre ? .28 : .45)));
+  c = mix(c, tinta, faixa) * (1. - .4 * smoothstep(.3, .0, abs(tam.y - .78 - p.y)));
+  bool porta = frente && tam.x > 4.6;
+  float d = 9., vao = 0.;
+  if (torre) { // sineira: vão aberto com o sino no escuro
+    vec2 w = vec2(x, p.y - tam.y + 3.4);
+    d = arco(w, .62, 1.3);
+    vao = 1.;
+    float sino = max(length(vec2(w.x, (w.y - .95) * .8)) - .3, .62 - w.y);
+    c = mix(c, mix(vec3(.012), vec3(.13, .085, .03) * (.5 + .9 * smoothstep(.3, 0., abs(p.x - meio + .1))), smoothstep(aa, -aa, min(sino, length(vec2(w.x, w.y - .56)) - .06))), smoothstep(aa, -aa, d));
+  } else {
+    float passo = tam.x / max(floor(tam.x / 4.2), 1.), alt = clamp(tam.y * .32, 1.1, 4.), pe = max(2., tam.y * .3), dv = tam.x > 2.6 && !(porta && x < 2.2) ? arco(vec2(abs(mod(p.x, passo) - passo * .5), p.y - pe), .46, alt) : 9.;
+    vec2 r = vec2(p.x - meio, p.y - min(tam.y * .7, 7.2));
+    float rosa = porta && tam.y > 6. ? length(r) - .95 : 9., vitro = min(dv, rosa);
+    if (vitro < aa) {
+      float g = atan(r.x, r.y) * 1.2732, some = smoothstep(.22, .05, aa);
+      vec2 id = rosa < dv ? vec2(floor(g), step(.42, length(r))) : floor(vec2(mod(p.x, passo) - passo * .5, p.y) / vec2(.23, .34)), w = rosa < dv ? vec2(abs(fract(g) - .5), .5 - abs(length(r) - .42) * 1.6) : abs(fract(vec2(mod(p.x, passo) - passo * .5, p.y) / vec2(.23, .34)) - .5);
+      vec3 h = acaso3(id * 1.7 + s), tom = mix(vec3(.05, .05, .055), h * h * h * vec3(.2, .16, .26) + .012, .85) * (1. - .8 * smoothstep(.42, .47, max(w.x, w.y)) * some);
+      float dentro = smoothstep(aa, -aa, vitro);
+      c = mix(c, tom, dentro);
+      rug = mix(rug, .16, dentro);
+      brilho = tom * dentro;
+    }
+    d = vitro;
+    if (porta) {
+      float dp = arco(vec2(x, p.y), 1.12, 2.35), lado = abs(x - .55);
+      vec2 w = abs(vec2(lado, fract(p.y / .92) - .5) * vec2(1., .92)) - vec2(.36, .34);
+      float almofada = max(w.x, w.y);
+      vec3 pau = vec3(.105, .05, .022) * (.75 + .5 * ruidoV(p * vec2(38., 3.) + s)) * (1. - .55 * smoothstep(.05, .0, abs(almofada))) * (1. - .8 * smoothstep(.02, .005, x));
+      c = mix(c, pau * mix(1., .35, smoothstep(-.3, 0., dp)), smoothstep(aa, -aa, dp));
+      rug = mix(rug, .5, smoothstep(aa, -aa, dp));
+      if (dp < d) { d = dp; vao = 1.; }
+    }
+  }
+  // cercadura de massa em volta do vão, com a sombrinha dela embaixo
+  c = mix(c, mix(tinta, vec3(.6, .59, .56), step(.62, q)), smoothstep(-aa, aa, d) * smoothstep(aa, -aa, d - .17));
+  return c * (1. - .3 * smoothstep(.0, .03, d - .17) * smoothstep(.12, .03, d - .17));
 }
 // o que o vidro enxerga: céu em cima, o prédio da frente embaixo
 vec3 vizinhanca(vec3 r, float oc, vec3 ceu) {
@@ -246,7 +291,7 @@ void main() {
       float suja = fio * smoothstep(5., 0., topo) * .3 + smoothstep(.8, 0., vUV.y) * (.12 + .22 * ruidoV(vec2(vUV.x * 1.3, s)));
       suja += smoothstep(.7, 1., idade) * .3 * smoothstep(.55, .85, ruidoV(vUV * vec2(.45, .16) + s));
       parede *= (.95 + .1 * ruidoV(vUV * .21 + s)) * (1. - suja * vec3(.72, .78, .9) * (.3 + .7 * idade));
-      if (t < 3 && k == 0 && dist < 90. && vUV.y < min(pe, 3.)) parede = pintura(parede, vec2(vUV.x, vUV.y), vec2(larg, min(pe, 3.)), s + (frente ? 0. : 31.), t == 1 ? .1 : .2);
+      if (t < 3 && k == 0 && dist < 90. && vUV.y < min(pe, 3.)) parede = pintura(parede, vec2(vUV.x, vUV.y), vec2(larg, min(pe, 3.)), s + floor(larg * 3.) * 5.1, t == 1 ? .1 : .2);
       if (t == 1) parede *= 1. - .22 * smoothstep(.035, .015, abs(fract(vUV.y / pe + .5) - .5) * pe) * smoothstep(90., 40., dist);
       if (t == 3) {
         // chapa de galpão: folha de 1 m que nunca é do mesmo lote, parafuso chorando ferrugem e o pé apodrecendo primeiro
@@ -259,6 +304,11 @@ void main() {
         parede = mix(parede, vec3(.2, .085, .04) * (.75 + .5 * ruidoV(vUV * 11.)), fer * .82);
         m.rug = mix(.5, .92, fer);
       }
+    }
+    if (t == 4) {
+      vec3 vitral;
+      parede = templo(parede, vUV, vec2(larg, vD.w), frente, est == 1, s, m.rug, vitral);
+      emite += vitral * uEmissao * 240. * smoothstep(.25, .6, uJanela.y);
     }
     if (perto > 0. && k == 0 && !tijolo) {
       vec2 aa = fwidth(vUV) + .003;
@@ -352,7 +402,8 @@ void main() {
         m.cor *= mix(1., d.x, .22) * (.94 + .12 * ruidoV(vUV * .3 + s)) * (1. - vec3(.3, .33, .4) * smoothstep(.6, 0., vUV.y) * ruidoV(vUV * vec2(1.4, .7) + s));
         m.cor *= 1. - vec3(.3, .28, .33) * smoothstep(.5, .95, ruidoV(vec2(vUV.x * 3.4, vUV.y * .4 + s))) * smoothstep(1.1, 0., vD.w - vUV.y) * acaso1(s * .07);
         bool fora = ex < 8.5; // ninguém picha o muro por dentro
-        if (dist < 90. && fora) m.cor = pintura(m.cor, vUV, vec2(vD.z, vD.w), s + ex * 13., .34);
+        // um por lote. o muro inteiro tomado pelo msm rabisco entregava que era carimbo
+        if (dist < 90. && fora && ex == floor(acaso1(s * .023) * 3.4)) m.cor = pintura(m.cor, vUV, vec2(vD.z, vD.w), s, .72);
         vec2 cl = abs(vUV - vec2(.42, 1.42)) - vec2(.17, .24); // caixa do relógio de luz, com o visorzinho que ninguém consegue ler
         float cd = max(cl.x, cl.y);
         if (dist < 60. && fora && vD.z > 2. && vD.w > 1.8 && acaso1(s * .19 + ex) < .4 && cd < .03) m.cor = cd > 0. ? m.cor * .55 : mix(vec3(.3, .31, .31), vec3(.05, .06, .06), step(length(vUV - vec2(.42, 1.52)), .075)) * (.85 + .3 * ruidoV(vUV * vec2(30., 4.)));
@@ -369,7 +420,7 @@ void main() {
     } else if (t == 7) {
       vec4 d = detalhe(vUV * .42, 11.);
       m.cor = vCor * mix(1., d.x, .4 + .6 * perto) * (.7 + .5 * ruidoV(vUV * .6 + s));
-      m.cor = mix(m.cor, vec3(.06, .055, .045), smoothstep(.55, .85, ruidoV(vUV * vec2(1.1, .35) + s * .1)) * .6);
+      m.cor = mix(m.cor, vec3(.06, .055, .045), smoothstep(.5, .85, ruidoV(vUV * vec2(1.1, .35) + s * .1) * .55 + ruidoV(vUV * vec2(5.3, 1.7) + s) * .3 + ruidoV(vUV * 13.) * .15) * .7);
       m.oc *= mix(1., .5 + .5 * smoothstep(0., .4, d.y), perto);
       vec3 tx = normalize(cross(vec3(0, 1, 0), n) + 1e-4);
       m.n = normalize(n + (tx * d.z + cross(n, tx) * d.w) * .9 * perto);

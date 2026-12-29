@@ -19,7 +19,7 @@ export const olheiro = { predio: null };
 export function malhaPredios(b, pr, gs, H, rua, vs = [], solo = (x, z) => H.em(x, z)) {
   const m = new Montador(24, 9000), paredes = [], grupos = [[], [], []], tanques = [], mastros = [], miudos = [];
   const poe = (tipo, x, y, z, nx, nz, larg, prof, c, sem) => miudos.push(x, y, z, Math.atan2(nx, nz), larg, prof, tipo, c[0] * 65536 + c[1] * 256 + c[2], sem);
-  const ocup = new Uint8Array(512 * 512), topo = new Float32Array(256 * 256);
+  const ocup = new Uint8Array(512 * 512), topo = new Float32Array(256 * 256), balcao = new Uint8Array(512 * 512);
   const vert = (x, y, z, sem, nx, ny, nz, t, u, v, cor, and, larg, alt, ex) => {
     const k = m.novo(), o = k * 24, h = o / 2;
     m.h[h] = Math.round(x * 16); m.h[h + 1] = Math.round(y * 16); m.h[h + 2] = Math.round(z * 16); m.uh[h + 3] = sem;
@@ -96,11 +96,11 @@ export function malhaPredios(b, pr, gs, H, rua, vs = [], solo = (x, z) => H.em(x
     if (quiosque) h = Math.min(h, 3.1);
     else if (t === 0 && area < 45) h = Math.min(h, 3.3); // 28 m² com dois andares era um cubo branco no meio do gramado
     const zero = Math.min(med + 0.15, hi + 0.1), base = lo - 0.7, alto = zero + h, bruto = rnd();
-    const tijolo = t === 0 && bruto > 0.95 && !quiosque, cor = (quiosque ? CASAS[2] : t === 1 || (t === 2 && h > 9) ? TORRES[(rnd() * TORRES.length) | 0] : tijolo ? [164, 96, 66] : CASAS[(rnd() * CASAS.length) | 0]).map((c, _, l) => { const tom = (l.tom ??= 0.9 + rnd() * 0.12); return Math.min(255, Math.round(c * (tom + rnd() * 0.02))); });
+    const tijolo = t === 0 && bruto > 0.95 && !quiosque, cor = (quiosque ? CASAS[2] : t === 1 || (t === 2 && h > 9) ? TORRES[(rnd() * TORRES.length) | 0] : tijolo ? [164, 96, 66] : CASAS[(rnd() * (t === 4 ? 10 : CASAS.length)) | 0]).map((c, _, l) => { const tom = (l.tom ??= 0.9 + rnd() * 0.12); return Math.min(255, Math.round(c * (tom + rnd() * 0.02))); });
     const andares = Math.max(1, Math.round(h / (t === 1 ? 3.05 : 3.0))), q = pr.cor[i], tel = [((q >> 11) & 31) * 8 + 4, ((q >> 5) & 63) * 4 + 2, (q & 31) * 8 + 4];
     const ini = m.idx.length;
     // telhado inclinado só qdo a planta é quase um retângulo; o resto vira laje, que aqui é o que mais tem mesmo
-    const obb = retangulo(xs, zs), barro = tel[0] > tel[2] * 1.12 && tel[0] > tel[1] * 1.05, inclina = (reto && obb.l > 2.4 && (t === 0 || t === 3 || t === 4) && (t !== 0 || barro || quiosque || rnd() < 0.55)) || t === 4;
+    const obb = retangulo(xs, zs), barro = tel[0] > tel[2] * 1.12 && tel[0] > tel[1] * 1.05, torta = t === 4 && area < 3.6 * obb.a * obb.l, cheia = area / (4 * obb.a * obb.l), inclina = t === 4 ? !torta : reto && obb.l > 2.4 && (t === 0 || (t === 3 && (cheia > 0.93 || quiosque))) && (t !== 0 || barro || quiosque || rnd() < 0.55);
     const platibanda = inclina ? 0 : t === 1 ? 1.1 : t === 0 ? 0.25 : 0.7;
     const estilo = quiosque ? 7 : t === 1 ? [0, 0, 1, 1, 1, 2, 2, 3, 4, 5, 5, 6, 7][(rnd() * 13) | 0] : 0, ex = (tijolo ? 1 : 0) | (estilo << 2), pe = Math.min(Math.round(h * 2), 255) / 2 / andares;
     olheiro.predio?.(obb, zero, h + platibanda, cor);
@@ -127,10 +127,20 @@ export function malhaPredios(b, pr, gs, H, rua, vs = [], solo = (x, z) => H.em(x
         for (let a = 1; a < andares; a++) for (let c = 0; c < nc && ares; c++) if (rnd() < 0.1) { ares--; em(MIUDO.ar, (c + 0.5) * lc + 0.95, zero + a * pe + 0.35, 0.86, 0.34, [222, 222, 214]); }
       }
     }
-    if (inclina) {
-      const { cx: ox, cz: oz, ax, az, a: ca, l: cl } = obb, be = t === 3 ? 0.25 : quiosque ? 1.3 : 0.5, A = ca + be, B = cl + be, cai = t === 3 ? 0.14 : t === 4 ? 0.62 : barro ? 0.36 : 0.2, sobe = B * cai, y0 = alto - be * cai + 0.06, y1 = y0 + sobe, quatro = t === 0 && rnd() < 0.55, rec = quatro ? Math.min(B, A * 0.95) : 0, mat = quiosque && rnd() < 0.6 ? P.palha : t === 3 || !barro && t === 0 ? P.metal : P.telha;
+    const cobre = ({ cx: ox, cz: oz, ax, az, a: ca, l: cl }, alto) => {
+      const be = t === 3 ? 0.25 : quiosque ? 1.3 : 0.5, A = ca + be, B = cl + be, cai = t === 3 ? 0.14 : t === 4 ? 0.62 : barro ? 0.36 : 0.2, sobe = B * cai, y0 = alto - be * cai + 0.06, y1 = y0 + sobe, quatro = t === 0 && (rnd() < 0.55 || cheia < 0.94), rec = quatro ? Math.min(B, A * 0.95) : 0, mat = quiosque && rnd() < 0.6 ? P.palha : t === 3 || !barro && t === 0 ? P.metal : P.telha;
       const W = (u, v, y) => [ox + ax * u - az * v, y, oz + az * u + ax * v];
       const ct = mat === P.palha ? [168, 138, 92] : mat === P.telha && !barro ? [150, 92, 66] : tel, forro = mat === P.palha ? [120, 88, 52] : rnd() < 0.45 ? [232, 229, 220] : [104, 68, 42];
+      const pecas = quatro && cheia < 0.985 && aguas(xs, zs, be);
+      if (pecas) {
+        for (const { nx, nz, p } of pecas.faces) {
+          plano(p.map(([x, z, d]) => [x, y0 + d * cai, z]), s, mat, ct, 0, [nz, -nx]);
+          const pe = p.filter((q) => q[2] < 0.02);
+          if (pe.length > 1) { const [e, f] = [pe[0], pe[pe.length - 1]], L = Math.hypot(f[0] - e[0], f[1] - e[1]); if (L > 0.3) poe(MIUDO.beiral, (e[0] + f[0]) / 2, y0, (e[1] + f[1]) / 2, nx, nz, L, be, forro, s); }
+        }
+        plano(pecas.fora.map(([x, z]) => [x, y0, z]), s, mat, forro, 0, [ax, az]);
+        return;
+      }
       for (const g of [1, -1]) {
         const e = W(0, B * g, 0);
         poe(MIUDO.beiral, e[0], y0, e[2], -az * g, ax * g, 2 * A, be, forro, s);
@@ -141,8 +151,6 @@ export function malhaPredios(b, pr, gs, H, rua, vs = [], solo = (x, z) => H.em(x
       if (quatro) {
         plano([W(A, B, y0), W(A, -B, y0), W(A - rec, 0, y1)], s, mat, ct, 0, [az, -ax]);
         plano([W(-A, -B, y0), W(-A, B, y0), W(-A + rec, 0, y1)], s, mat, ct, 0, [-az, ax]);
-        // casa de esquina chanfrada não enche o telhado, e quem olhava de baixo via o céu entre a parede e a testeira
-        if (area < 3.94 * ca * cl) plano([W(-A, -B, y0), W(A, -B, y0), W(A, B, y0), W(-A, B, y0)], s, mat, forro, 0, [ax, az]);
       } else for (const g of [1, -1]) plano([W(-A * g, 0, y1), W(A * g, 0, y1), W(A * g, B * g, y0), W(-A * g, B * g, y0)], s, mat, forro, 0, [ax, az]);
       if (!quatro) for (const g of [1, -1]) {
         const A2 = ca * g, y2 = alto - 0.02;
@@ -150,16 +158,23 @@ export function malhaPredios(b, pr, gs, H, rua, vs = [], solo = (x, z) => H.em(x
       }
       if (t === 4) { // torre da igreja, na ponta que olha pra rua (chute honesto: a mais longe do meio do bloco)
         const g = (ox + ax * ca - 512) * ax + (oz + az * ca - 512) * az > 0 ? 1 : -1, tx = ox + ax * (ca + 0.2) * g, tz = oz + az * (ca + 0.2) * g, lt = Math.min(1.7, cl * 0.4), yt = y1 + 3.5 + h * 0.3;
-        caixote(tx, tz, ax, az, lt, lt, base, yt, s, P.reboco, cor);
+        caixote(tx, tz, ax, az, lt, lt, base, yt, s, P.igreja, cor, P.laje, 4);
         for (let k = 0; k < 4; k++) { const f = [[-1, -1], [1, -1], [1, 1], [-1, 1]], u = f[k], w = f[(k + 1) % 4], Q = (e) => [tx + ax * e[0] * (lt + 0.15) - az * e[1] * (lt + 0.15), yt, tz + az * e[0] * (lt + 0.15) + ax * e[1] * (lt + 0.15)]; plano([Q(w), Q(u), [tx, yt + lt * 2.4, tz]], s, P.telha, [150, 88, 64], 0, [ax, az]); }
         caixote(tx, tz, ax, az, 0.06, 0.06, yt + lt * 2.3, yt + lt * 2.4 + 1.6, s, P.reboco, [240, 240, 236]);
         caixote(tx, tz, ax, az, 0.05, 0.45, yt + lt * 2.4 + 0.95, yt + lt * 2.4 + 1.1, s, P.reboco, [240, 240, 236]);
       }
-    } else {
+    };
+    if (inclina) cobre(obb, alto);
+    else {
       const pts = new Float32Array(n * 2);
       xs.forEach((x, k) => { pts[k * 2] = x; pts[k * 2 + 1] = zs[k]; });
       const tri = triangular(pts), ks = xs.map((x, k) => vert(x, alto, zs[k], s, 0, 1, 0, P.laje, x - xs[0], zs[k] - zs[0], tel, 0, 0, 0, 0));
       for (let k = 0; k < tri.length; k += 3) m.tri(ks[tri[k]], ks[tri[k + 1]], ks[tri[k + 2]]);
+      if (torta) {
+        // telhado do retângulo inteiro numa planta em cruz dava beiral de quatro metros. laje na planta e a nave subindo no meio dela
+        const c = miolo(xs, zs, obb, obb.a * 0.94, obb.l * 0.8, 0.3), sobe = 2.2 + h * 0.12;
+        if (c) { caixote(c.x, c.z, obb.ax, obb.az, c.a, c.l, alto, alto + sobe, s, P.reboco, cor); cobre({ cx: c.x, cz: c.z, ax: obb.ax, az: obb.az, a: c.a, l: c.l }, alto + sobe); }
+      }
       if (t === 1 && obb.l > 4) {
         const c = miolo(xs, zs, obb, Math.min(obb.a * 0.38, 5), Math.min(obb.l * 0.42, 3.6), 0.6), y = alto + 3.2 + rnd() * 2.6;
         if (c) {
@@ -175,6 +190,7 @@ export function malhaPredios(b, pr, gs, H, rua, vs = [], solo = (x, z) => H.em(x
     }
     grupos[h > 9 || area > 420 ? 0 : 1].push([ini, m.idx.length]);
     ocupar(ocup, topo, xs, zs, i + 1, h);
+    if (t === 2) ocupar(balcao, lixo, xs, zs, 0, 1);
   }
 
   const iniC = m.idx.length;
@@ -191,17 +207,48 @@ export function malhaPredios(b, pr, gs, H, rua, vs = [], solo = (x, z) => H.em(x
     caixote(x, z, 1, 0, R * 0.7, R * 0.7, y, y + pe, s, P.reboco, [150, 146, 140]);
   }
 
-  muros(gs, H, ocup, parede, plano, paredes, b, chao, folga, praia, alicerce);
+  const patios = muros(gs, H, ocup, balcao, parede, plano, paredes, b, chao, folga, praia, alicerce);
   grupos[2].push([iniC, m.idx.length]);
   // miudeza por último: de longe eu simplesmente não desenho esse grupo
   const qual = new Uint8Array(m.idx.length / 3);
   grupos.forEach((g, c) => { for (const [x, y] of g) qual.fill(c, x / 3, y / 3); });
   const malha = m.fechar(), h16 = new Int16Array(malha.v);
   Object.assign(malha, porQuadra(malha.i, (k, p) => { p[0] = h16[k * 12] / 16; p[1] = h16[k * 12 + 2] / 16; }, (t) => qual[t], 3));
-  return { malha, paredes: Float32Array.from(paredes), topo, ocup, miudos: Float32Array.from(miudos) };
+  return { malha, paredes: Float32Array.from(paredes), topo, ocup, patios, miudos: Float32Array.from(miudos) };
 }
 
-/** Menor retângulo que abraça a planta, girando pelas arestas. */
+/** Contorno convexo da planta, sem os cantinhos que cadastro de prefeitura adora. */
+function casco(xs, zs) {
+  const p = xs.map((x, k) => [x, zs[k]]).sort((a, b) => a[0] - b[0] || a[1] - b[1]), vira = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+  const meia = (l) => { const h = []; for (const q of l) { while (h.length > 1 && vira(h[h.length - 2], h[h.length - 1], q) <= 0) h.pop(); h.push(q); } h.pop(); return h; };
+  const h = [...meia(p), ...meia([...p].reverse())];
+  for (let k = 0; k < h.length && h.length > 3; k++) {
+    const a = h[(k + h.length - 1) % h.length], b = h[k], c = h[(k + 1) % h.length], u = Math.hypot(b[0] - a[0], b[1] - a[1]), w = Math.hypot(c[0] - b[0], c[1] - b[1]);
+    if (u < 0.7 || Math.abs(vira(a, b, c)) < 0.2 * u * w) { h.splice(k, 1); k = -1; }
+  }
+  return h;
+}
+/** Fica com o pedaço do polígono onde a·x + b·z <= c. */
+function recorta(pol, a, b, c) {
+  const s = [];
+  pol.forEach((p, k) => {
+    const q = pol[(k + 1) % pol.length], f = a * p[0] + b * p[1] - c, g = a * q[0] + b * q[1] - c;
+    if (f <= 1e-6) s.push(p);
+    if ((f > 1e-6 && g < -1e-6) || (f < -1e-6 && g > 1e-6)) { const e = f / (f - g); s.push([p[0] + (q[0] - p[0]) * e, p[1] + (q[1] - p[1]) * e]); }
+  });
+  return s;
+}
+/** Telhado de planta convexa: cada parede levanta sua água e quem manda em cada ponto é a mais baixa. Casa de esquina chanfrada ganhava um bico de telha de três metros. */
+function aguas(xs, zs, be) {
+  const h = casco(xs, zs), n = h.length, mx = h.reduce((s, p) => s + p[0], 0) / n, mz = h.reduce((s, p) => s + p[1], 0) / n;
+  const lados = h.map((p, k) => { const q = h[(k + 1) % n], L = Math.hypot(q[0] - p[0], q[1] - p[1]), nx = (q[1] - p[1]) / L, nz = (p[0] - q[0]) / L, g = (mx - p[0]) * nx + (mz - p[1]) * nz > 0 ? -1 : 1; return [nx * g, nz * g, (p[0] * nx + p[1] * nz) * g + be]; });
+  // a malha sobe com a normal pra cima só se o anel girar pra esse lado
+  const gira = (l) => (l.reduce((s, p, k) => { const q = l[(k + 1) % l.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0) > 0 ? l.reverse() : l);
+  const fora = gira(lados.reduce((p, l) => recorta(p, ...l), [[-3e3, -3e3], [3e3, -3e3], [3e3, 3e3], [-3e3, 3e3]]));
+  if (fora.length < 3) return null;
+  const faces = lados.map(([nx, nz, d], i) => ({ nx, nz, p: lados.reduce((p, [ox, oz, e], j) => (j === i ? p : recorta(p, ox - nx, oz - nz, e - d)), fora).map(([x, z]) => [x, z, d - x * nx - z * nz]) })).filter((f) => f.p.length > 2);
+  return { faces, fora: [...fora].reverse() };
+}
 /** Fachada que olha pra rua ganha loja, portão e sacada; fundo de terreno não. Mas casa nenhuma é um cubo cego: sem parede pra rua, a que olha pra rua mais perto vira a frente. */
 function frentesDaRua(xs, zs, rua, casa) {
   const n = xs.length, olha = (k, l) => {
@@ -237,6 +284,7 @@ function miolo(xs, zs, { cx, cz, ax, az, a, l }, A, B, borda) {
   }
   return null;
 }
+/** Menor retângulo que abraça a planta, girando pelas arestas. */
 function retangulo(xs, zs) {
   let r = null, menor = 1e18;
   const n = xs.length;
@@ -315,8 +363,16 @@ function faixaDeAreia(vs, chao, rua) {
 }
 
 /** Muro na testada dos lotes: rua brasileira sem muro fica com cara de subúrbio americano. */
-function muros(gs, H, ocup, parede, plano, paredes, b, chao, folga, praia, alicerce) {
-  const tem = (x, z) => x >= 0 && z >= 0 && x < 1024 && z < 1024 && ocup[(z >> 1) * 512 + (x >> 1)] > 0;
+function muros(gs, H, ocup, balcao, parede, plano, paredes, b, chao, folga, praia, alicerce) {
+  const onde = (x, z) => (x >= 0 && z >= 0 && x < 1024 && z < 1024 ? (z >> 1) * 512 + (x >> 1) : -1), tem = (x, z) => ocup[onde(x, z)] > 0, patios = new Set();
+  /** Comércio logo atrás da calçada: ninguém levanta muro na frente da própria vitrine. O recuo vira pátio cimentado. */
+  const vende = (x, z, nx, nz) => {
+    let d = 0.6;
+    while (d < 11 && !tem(x + nx * d, z + nz * d)) d += 1.5;
+    if (d >= 11 || !balcao[onde(x + nx * d, z + nz * d)]) return false;
+    for (let q = 1; q < d; q += 3) { const px = x + nx * q, pz = z + nz * q; if (![0, 1, 6].includes(chao(px, pz))) patios.add((pz >> 3) * 128 + (px >> 3)); }
+    return true;
+  };
   for (let g = 0; g < gs.tipo.length; g++) {
     if (gs.tipo[g] !== 1) continue;
     const a = gs.ini[g], n = gs.ini[g + 1] - a, p = gs.p;
@@ -341,6 +397,7 @@ function muros(gs, H, ocup, parede, plano, paredes, b, chao, folga, praia, alice
         const cor = jeito < 0.3 ? [214, 206, 192] : jeito < 0.56 ? CASAS[(rnd() * CASAS.length) | 0] : jeito < 0.6 ? [170, 104, 74] : jeito < 0.75 ? [186, 182, 176] : [232, 230, 224], t = jeito > 0.76 ? P.grade : P.muro, passo = Math.min(3.2, lote);
         for (let q = s; q < s + lote - 0.3; q += passo) {
           const A = em(q), B = em(Math.min(q + passo, s + lote));
+          if (vende((A[0] + B[0]) / 2, (A[1] + B[1]) / 2, A[2], A[3])) continue;
           if (tem(A[0] + A[2] * 0.5, A[1] + A[3] * 0.5) || tem(B[0] + B[2] * 0.5, B[1] + B[3] * 0.5) || tem((A[0] + B[0]) / 2, (A[1] + B[1]) / 2)) continue;
           // na esquina a testada dobra e o muro atravessava a rua. fechou avenida uma vez, nunca mais
           if (folga(A[0], A[1]) < 0.9 || folga(B[0], B[1]) < 0.9 || folga((A[0] + B[0]) / 2, (A[1] + B[1]) / 2) < 0.9) continue;
@@ -356,5 +413,6 @@ function muros(gs, H, ocup, parede, plano, paredes, b, chao, folga, praia, alice
       s += lote;
     }
   }
+  return patios;
 }
 // RNCWEB
