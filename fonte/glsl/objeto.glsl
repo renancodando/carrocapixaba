@@ -94,6 +94,19 @@ void main() {
     m.cor *= (.6 + .8 * torrao) * mix(vec3(1), vec3(1.05, 1.15, 1.2), vM.y); m.n = normalize(n + (vec3(torrao, ruidoV(q * 5. + 9.), ruidoV(q * 5. + 3.)) - .5) * .8); m.rug = .97;
     m.cor = mix(m.cor, vec3(.09, .12, .035), smoothstep(.14, .02, vSobe) * .7);
   }
+  else if (t == 14) { // plástico no sol o dia todo: laranja desbotado, branco encardido e lama no pé
+    float gasto = ruidoV(vP.xz * .7 + uAtlas.xy + vM.y * 40.), lama = smoothstep(.3, .02, vSobe + ruidoV((vP.xz + uAtlas.xy) * 9.) * .12);
+    if (vCor.r > .1) m.cor = mix(vM.y < .5 ? vec3(.84, .17, .03) : vec3(.7, .69, .65), vec3(.6, .5, .4), .12 + gasto * .2);
+    m.cor = mix(m.cor, vec3(.16, .105, .06), lama * .75); m.rug = mix(.42, .9, lama);
+    luz = m.cor * uSolCor.rgb / PI * max(dot(-n, uSol.xyz), 0.) * .05;
+  } else if (t == 15) { // tábua zebrada com película: de noite acende na cara do farol
+    float f = vUV.x * 6.5 + vUV.y * .9, l = fwidth(f), z = mix(smoothstep(-l, l, abs(fract(f) - .5) - .25), .5, clamp(l * 1.4 - .2, 0., 1.));
+    m.cor = mix(vec3(.88, .2, .02), vec3(.74, .73, .7), z); m.rug = .38;
+    luz = m.cor * farol(vP, -normalize(vP), vec3(9.));
+  } else if (t == 16) {
+    vec2 q = vec2(vUV.x * 3. + vM.y * 60., vUV.y * 9.);
+    m.cor = mix(m.cor * vec3(1., .86, .7), vec3(.25, .24, .225), .35 + .5 * vM.y) * (.55 + .85 * (ruidoV(q * vec2(1., 1.)) * .55 + ruidoV(q * vec2(4., 2.6)) * .45)); m.rug = .94;
+  }
   molhar(m, vP.xz + uAtlas.xy, .5, .5, max(n.y, 0.) * .6 + .25);
   float sol = sombraMapa(vP, n) * sombraNuvem(vP), poste = textureLod(tLuz, atlas(vP.xz), 0.).r * 1.7;
   vec3 c = iluminar(m.cor, m.n, vP, m.rug, m.f0, Luzes(sol, m.oc, poste * .55)) + luz;

@@ -44,6 +44,8 @@ function pintarPlacas() {
   placa(6, losango(() => { x.lineWidth = 9; x.strokeStyle = '#111'; x.beginPath(); x.moveTo(-10, 30); x.quadraticCurveTo(-12, -4, 14, -22); x.stroke(); poligono(3, 14, -0.9); }));
   placa(7, () => { x.fillStyle = '#0a6b3c'; x.fillRect(-62, -36, 124, 72); x.strokeStyle = '#fff'; x.lineWidth = 3; x.strokeRect(-57, -31, 114, 62); x.fillStyle = '#fff'; texto('PRAIA', 0, 0, 92, 34); });
   placa(8, () => { x.fillStyle = '#1456a8'; x.fillRect(-60, -60, 120, 120); x.fillStyle = '#fff'; x.fillRect(-34, -34, 68, 52); x.fillStyle = '#1456a8'; x.fillRect(-27, -26, 54, 24); x.fillStyle = '#fff'; texto('ÔNIBUS', 0, 40, 88, 22); });
+  x.fillStyle = '#111'; x.fillRect(132, 516, 248, 120); x.fillStyle = '#f07800'; x.fillRect(136, 520, 240, 112); x.fillStyle = '#111';
+  texto('PISTA', 256, 549, 120, 38); texto('INTERDITADA', 256, 598, 216, 42);
   LOJAS.forEach(([t, fundo, letra], i) => {
     const px = 512 + (i % 2) * 256, py = Math.floor(i / 2) * 64;
     x.fillStyle = fundo;

@@ -70,7 +70,7 @@ export class Rede {
   saidas(v, sentido, { terra = false, maxClasse = 5 } = {}) {
     const no = sentido > 0 ? v.b : v.a, l = [];
     for (const { v: w, ponta } of this.nos.get(no) ?? []) {
-      if (w === v || w.classe > maxClasse || (w.mao && ponta === 1) || (!terra && TERRA.has(w.piso))) continue;
+      if (w === v || w.classe > maxClasse || (w.mao && ponta === 1) || (!terra && TERRA.has(w.piso)) || (w.fecha && (w.mao || w.t1 - w.t0 < 16))) continue;
       l.push({ v: w, sentido: ponta === 0 ? 1 : -1 });
     }
     return l;
@@ -83,7 +83,9 @@ export class Rede {
     // asfalto tem preferência, mas quem tava na estrada de chão não quer acordar em outra rua
     const r = (asfalto && qualquer.d + 22 > asfalto.d ? asfalto : qualquer) ?? this.perto(x, z, { raio: 900, filtro: bom, dx, dz });
     if (!r) return null;
-    const lado = r.dx * dx + r.dz * dz >= 0 || r.v.mao ? 1 : -1, f = this.faixa(r.v, lado, 0), s = Math.min(Math.max(r.s - lado * recuo, 0), r.v.L), p = this.ponto(r.v, s);
+    // perto de pista interditada volta de costas pra barreira
+    const F = r.v.fecha, cara = F?.b != null && r.s > F.b - 45 ? -1 : F?.a != null && r.s < F.a + 45 ? 1 : 0, de = F?.a == null ? 0 : F.a + 9, ate = F?.b == null ? r.v.L : F.b - 9;
+    const lado = cara || (r.dx * dx + r.dz * dz >= 0 || r.v.mao ? 1 : -1), f = this.faixa(r.v, lado, 0), s = Math.max(Math.min(Math.max(r.s - lado * recuo, de), ate), 0), p = this.ponto(r.v, s);
     return { x: p.x - p.dz * f, z: p.z + p.dx * f, y: p.y, giro: Math.atan2(p.dx * lado, p.dz * lado), v: r.v, s, sentido: lado };
   }
 }

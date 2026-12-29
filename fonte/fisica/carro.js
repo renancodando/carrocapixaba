@@ -258,13 +258,13 @@ export class Carro {
       o.pt = Math.tan((f.pneu.deriva[i >> 1] * Math.PI) / 180) * (0.88 + 0.12 * carga) * (1 + solto * 0.9);
       // cava o próprio buraco se ficar patinando na areia. Acelerar mais é sempre a pior ideia
       const desl = Math.abs(o.om * this.r[i] - o.vx), av = Math.abs(o.vx);
-      o.cova = limitar(o.cova + (solto > 0.3 ? desl * 0.06 * solto * carga * (1 - o.cova) - (av * 0.55 + 0.04) * o.cova : -3 * o.cova) * dt, 0, 1);
+      o.cova = limitar(o.cova + (solto > 0.3 ? desl * 0.06 * solto * carga * (o.furado ? 0.45 : 1) * (1 - o.cova) - (av * 0.55 + 0.04) * o.cova : -3 * o.cova) * dt, 0, 1);
       o.sujo = limitar(o.sujo + (solto > 0.3 ? Math.min(1.5, av * 0.25) * solto : Math.min(1, av * 0.1) * o.areia - (av + desl * 2) / 42) * dt, 0, 1);
       o.crr = misturar(so[2], 0.045, o.firme) + av * solto * 0.0035 + solto * o.cova * 0.4;
-      if (o.furado) { // borracha murcha dobra de lado, arrasta e dá uma lapada por volta
-        const falta = 1 - o.ar, volta = Math.floor(o.giro / (Math.PI * 2) + 0.5);
+      if (o.furado) { // borracha murcha dobra de lado, arrasta e dá uma lapada por volta. Na areia é o contrário: espalha e até ajuda
+        const falta = 1 - o.ar, duro = falta * (1 - solto), volta = Math.floor(o.giro / (Math.PI * 2) + 0.5);
         o.ar += (0.03 - o.ar) * dt * 1.1;
-        o.mu *= 1 - 0.46 * falta; o.pt *= 1 + 1.5 * falta; o.pk *= 1 + 0.7 * falta; o.crr += 0.055 * falta;
+        o.mu *= 1 - 0.46 * duro + 0.1 * falta * solto; o.pt *= 1 + 1.5 * falta; o.pk *= 1 + 0.7 * falta; o.crr += 0.055 * falta * (1 - 0.6 * solto);
         o.chato = Math.max(o.chato, falta); o.chatoEm = 0;
         if (volta !== o.volta && av > 2) { o.volta = volta; if (volta) this.eventos.push({ t: 'lapada', f: falta * Math.min(1, av / 14), i }); }
       }

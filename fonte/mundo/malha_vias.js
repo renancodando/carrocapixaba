@@ -70,7 +70,7 @@ function concerta(H, x, z, lx, lz) {
 
 /** Eixo da rua que sai da cabeceira, já em curva: a rampa reta ia pousar no quintal do vizinho. Para na próxima ponte. */
 function saida(vs, no, x, z, dx, dz, teto) {
-  const p = [x, z], s = [0], por = (a, b) => { const l = Math.hypot(a - p.at(-2), b - p.at(-1)); if (l > 0.05) { p.push(a, b); s.push(s.at(-1) + l); } };
+  const p = [x, z], s = [0], ruas = [], nos = new Map([[no, 0]]), por = (a, b) => { const l = Math.hypot(a - p.at(-2), b - p.at(-1)); if (l > 0.05) { p.push(a, b); s.push(s.at(-1) + l); } };
   let antes = null;
   while (s.at(-1) < teto) {
     let melhor = null, reto = 0.55;
@@ -81,18 +81,42 @@ function saida(vs, no, x, z, dx, dz, teto) {
     }
     if (!melhor || melhor[0].ponte) { if (!melhor) por(p.at(-2) + dx * (teto - s.at(-1)), p.at(-1) + dz * (teto - s.at(-1))); break; }
     const [v, ida, n] = melhor;
+    ruas.push(v);
     for (let k = 1; k < n && s.at(-1) < teto; k++) { const i = ida ? k : n - 1 - k; por(v.p[i * 2], v.p[i * 2 + 1]); }
     const u = p.length, l = Math.hypot(p[u - 2] - p[u - 4], p[u - 1] - p[u - 3]) || 1;
     dx = (p[u - 2] - p[u - 4]) / l; dz = (p[u - 1] - p[u - 3]) / l;
     no = ida ? v.b : v.a; antes = v;
+    if (s.at(-1) < teto) nos.set(no, s.at(-1));
   }
-  return { p, s };
+  return { p, s, ruas, nos };
+}
+
+const BOCA = 28, rampa = (c, a) => { if (a < 0) return c.y + c.sobe * a; const t = a / c.R, t2 = t * t, t3 = t2 * t; return (2 * t3 - 3 * t2 + 1) * c.y + (t3 - 2 * t2 + t) * c.R * c.sobe + (3 * t2 - 2 * t3) * c.y1 + (t3 - t2) * c.R * c.sobe1; };
+
+/** Rua que passa perto da rampa sem fazer parte dela. A pista de baixo do viaduto fica no chão; a que nasce na rampa sai com a cota do nó e volta pro terreno em 28 m. */
+function deFora(vs, c, la) {
+  const l = [], puxa = (no) => { const a = c.nos.get(no); return a == null || a >= c.R ? 0 : (rampa(c, a) - la(a)) * (1 - suave((a / c.R - 0.7) / 0.3)); };
+  let { x0, x1, z0, z1 } = c;
+  for (const v of vs) {
+    if (v.ponte || c.ruas.includes(v)) continue;
+    const da = puxa(v.a), db = puxa(v.b), f = v.meia + 4;
+    for (let i = 0; i < v.c.length - 1; i++) {
+      const x = v.p[i * 2], z = v.p[i * 2 + 1], u = v.p[i * 2 + 2], w = v.p[i * 2 + 3], e = [Math.min(x, u) - f, Math.max(x, u) + f, Math.min(z, w) - f, Math.max(z, w) + f];
+      const boca = (Math.abs(da) > 0.05 && v.c[i] < BOCA) || (Math.abs(db) > 0.05 && v.L - v.c[i + 1] < BOCA);
+      if (!boca && (e[1] < c.x0 || e[0] > c.x1 || e[3] < c.z0 || e[2] > c.z1)) continue;
+      if (boca) { x0 = Math.min(x0, e[0]); x1 = Math.max(x1, e[1]); z0 = Math.min(z0, e[2]); z1 = Math.max(z1, e[3]); }
+      l.push({ x, z, bx: u - x, bz: w - z, l: (u - x) ** 2 + (w - z) ** 2 || 1, m: v.meia, s: v.c[i], d: v.c[i + 1] - v.c[i], L: v.L, da, db });
+    }
+  }
+  Object.assign(c, { x0, x1, z0, z1 });
+  return l;
 }
 
 /**
  * O relevo é de 8 em 8 m, a cabeceira da ponte não. Então quem manda na chegada é uma rampa: sai do tabuleiro com a cota e
  * a inclinação dele e pousa no terreno com a inclinação do terreno. Já tentei puxar o chão pra cota da cabeceira (degrau de
- * 12% lá na frente), só somar a diferença (dava lombada) e rampa de tamanho fixo (17% na saída da Terceira). O tamanho sai do desnível.
+ * 12% lá na frente), só somar a diferença (dava lombada), rampa de tamanho fixo (17% na saída da Terceira) e tamanho pelo desnível
+ * (regradava a avenida inteira à toa). Fica a menor que não dá tranco, e quem passa embaixo do viaduto não sobe junto.
  */
 export function comCabeceiras(H, vs) {
   const cab = [], rua = new Set(), TETO = 76;
@@ -101,25 +125,29 @@ export function comCabeceiras(H, vs) {
     const x = v.p[k * 2], z = v.p[k * 2 + 1], tx = v.p[q * 2] - x, tz = v.p[q * 2 + 1] - z, l = Math.hypot(tx, tz) || 1, c = { x, z, tx: tx / l, tz: tz / l, y: v.z[k], sobe: (v.z[k] - v.z[q]) / l, meia: v.meia };
     if (!rua.has(no) && Math.abs(c.y - H.em(x, z)) > 2.4) continue;
     Object.assign(c, saida(vs, no, x, z, -c.tx, -c.tz, TETO));
-    const la = (r) => { let i = 1; while (i < c.s.length - 1 && c.s[i] < r) i++; const f = (r - c.s[i - 1]) / (c.s[i] - c.s[i - 1] || 1); return H.em(c.p[i * 2 - 2] + (c.p[i * 2] - c.p[i * 2 - 2]) * f, c.p[i * 2 - 1] + (c.p[i * 2 + 1] - c.p[i * 2 - 1]) * f); }, fim = c.s.at(-1);
+    const onde = (r) => { let i = 1; while (i < c.s.length - 1 && c.s[i] < r) i++; const l = c.s[i] - c.s[i - 1] || 1, f = (r - c.s[i - 1]) / l, u = c.p[i * 2] - c.p[i * 2 - 2], w = c.p[i * 2 + 1] - c.p[i * 2 - 1]; return [c.p[i * 2 - 2] + u * f, c.p[i * 2 - 1] + w * f, u / l, w / l]; };
+    const la = (r) => { const q = onde(r); return H.em(q[0], q[1]); }, fim = c.s.at(-1);
     if (fim < 8) continue;
-    c.R = Math.min(20, fim);
-    while (c.R + 8 <= fim && Math.abs(la(c.R) - c.y) > c.R * 0.05) c.R += 8;
-    c.y1 = la(c.R); c.sobe1 = la(c.R + 1) - la(c.R - 1);
+    // nota 1 é o limite: curva vertical de 1/170 e 5% de tombo onde ela pousa
+    let nota = 1e9;
+    for (let R = Math.min(12, fim - 1); R <= fim - 1 && nota > 1; R += 4) {
+      const y1 = la(R), m = (la(R + 1) - la(R - 1)) / 2, d = (6 * (y1 - c.y)) / R, q = onde(R), k = Math.max(Math.abs(d - 4 * c.sobe - 2 * m) / R / 0.006, Math.abs(2 * c.sobe + 4 * m - d) / R / 0.006, Math.abs(H.em(q[0] - q[3] * c.meia, q[1] + q[2] * c.meia) - H.em(q[0] + q[3] * c.meia, q[1] - q[2] * c.meia)) / c.meia / 0.1);
+      if (k < nota) { nota = k; c.R = R; c.y1 = y1; c.sobe1 = m; }
+    }
     if (Math.abs(c.y1 - c.y) >= c.R * 0.3) continue;
     const f = c.meia + 7;
     c.x0 = c.z0 = 1e9; c.x1 = c.z1 = -1e9;
     for (let i = 0; i < c.p.length; i += 2) { c.x0 = Math.min(c.x0, c.p[i] - f); c.x1 = Math.max(c.x1, c.p[i] + f); c.z0 = Math.min(c.z0, c.p[i + 1] - f); c.z1 = Math.max(c.z1, c.p[i + 1] + f); }
+    c.fora = deFora(vs, c, la);
     cab.push(c);
   }
   if (!cab.length) return H;
   const em = (x, z) => {
-    let soma = 0, peso = 0, y = 0;
+    let soma = 0, peso = 0, y = null;
     for (const c of cab) {
       if (x < c.x0 || x > c.x1 || z < c.z0 || z > c.z1) continue;
       const dx = x - c.x, dz = z - c.z;
       let a = -(dx * c.tx + dz * c.tz), lado = Math.abs(dx * c.tz - dz * c.tx);
-      if (a < -6) continue;
       if (a > 0) {
         const { p, s } = c;
         lado = 1e9;
@@ -127,15 +155,20 @@ export function comCabeceiras(H, vs) {
           const ax = p[i * 2 - 2], az = p[i * 2 - 1], bx = p[i * 2] - ax, bz = p[i * 2 + 1] - az, l = s[i] - s[i - 1], t = limitar(((x - ax) * bx + (z - az) * bz) / (l * l), 0, 1), d = Math.hypot(x - ax - bx * t, z - az - bz * t);
           if (d < lado) { lado = d; a = s[i - 1] + l * t; }
         }
-        if (a >= c.R) continue;
       }
-      const w = (1 - suave((lado - c.meia - 2.4) / 4.6)) ** 2 * (1 - suave(a < 0 ? (-a - 1.2) / 4.8 : (a / c.R - 0.7) / 0.3));
-      if (w <= 0) continue;
-      if (!peso) y = H.em(x, z);
-      const t = Math.max(a, 0) / c.R, t2 = t * t, t3 = t2 * t, r = a < 0 ? c.y + c.sobe * a : (2 * t3 - 3 * t2 + 1) * c.y + (t3 - 2 * t2 + t) * c.R * c.sobe + (3 * t2 - 2 * t3) * c.y1 + (t3 - t2) * c.R * c.sobe1 / 2;
-      soma += (r - y) * w; peso += w;
+      let w = a < -6 || a >= c.R ? 0 : (1 - suave((lado - c.meia - 2.4) / 4.6)) ** 2 * (1 - suave(a < 0 ? (-a - 1.2) / 4.8 : (a / c.R - 0.7) / 0.3)), outra = 0;
+      if (w <= 0 && !c.fora.length) continue;
+      y ??= H.em(x, z);
+      // na faixa da própria chegada a rampa manda sempre: degrau na ponta do tabuleiro é parede
+      const solto = c.fora.length ? Math.max(suave((lado - c.meia - 0.2) / 2.6), a < 0 ? suave(-a / 1.2) : 0) : 0;
+      if (solto > 0) {
+        let g = 4, q = null, k = 0;
+        for (const o of c.fora) { const u = limitar(((x - o.x) * o.bx + (z - o.z) * o.bz) / o.l, 0, 1), d = Math.hypot(x - o.x - o.bx * u, z - o.z - o.bz * u) - o.m; if (d < g) { g = d; q = o; k = u; } }
+        if (q) { const s = (1 - suave((g - 0.6) / 3.4)) * solto, t = q.s + k * q.d; outra = s * (q.da * (1 - suave(t / BOCA)) + q.db * (1 - suave((q.L - t) / BOCA))); w *= 1 - s; }
+      }
+      soma += (w > 0 ? (rampa(c, a) - y) * w : 0) + outra; peso += w;
     }
-    return peso ? y + soma / Math.max(peso, 1) : H.em(x, z);
+    return y == null ? H.em(x, z) : y + soma / Math.max(peso, 1);
   };
   const perto = (x, z) => cab.some((c) => x > c.x0 - 4 && x < c.x1 + 4 && z > c.z0 - 4 && z < c.z1 + 4);
   return { em, cab, no: (i, j) => H.no(i, j), normal(x, z, e = 2) { if (!perto(x, z)) return H.normal(x, z, e); const dx = (em(x + e, z) - em(x - e, z)) / (2 * e), dz = (em(x, z + e) - em(x, z - e)) / (2 * e), l = Math.hypot(dx, 1, dz); return [-dx / l, 1 / l, -dz / l]; } };

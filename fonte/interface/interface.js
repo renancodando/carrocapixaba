@@ -54,6 +54,7 @@ export class Interface {
     em('concha', (q) => { painel.aviso(q.tudo ? 'Todas as conchas!' : `Concha ${q.achadas} de ${q.total}`, 'rosa', { sub: `+ ${reais(q.premio)}`, icone: 'concha' }); som?.tocar('concha'); });
     em('radar', (r) => { if (!r.multa) return; painel.piscar(); painel.aviso(`${Math.round(r.kmh)} km/h numa de ${r.limite}`, 'multa', { sub: `Multa ${r.multa.tipo}: ${reais(r.valor)}`, ms: 4600 }); som?.tocar('radar'); });
     em('evento', (e) => { if (e.t === 'furou' && e.carro === jogo.jogador) painel.aviso(['Pneu furado', 'Dois pneus furados', 'Três pneus furados', 'Os quatro pneus furados'][jogo.jogador.rodas.filter((w) => w.furado).length - 1] ?? 'Pneu furado', 'amarelo', { chave: 'pneu', sub: jogo.comandos.fonte === 'toque' ? 'Toca em voltar pra trocar' : 'Aperta R pra trocar', ms: 5200 }); });
+    em('divisa', () => painel.aviso('Acabou o mapa', 'amarelo', { sub: 'Daqui pra dentro é só mato. O litoral fica pra trás.', ms: 4600 }));
     em('chegou', (d) => { painel.aviso(`Chegou: ${d.nome}`, 'azul', { icone: 'alvo' }); som?.tocar('lugar'); });
     em('rota', (r) => painel.mm?.tracar(r));
     em('voltou', () => som?.tocar('volta'));

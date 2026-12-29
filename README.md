@@ -48,6 +48,7 @@ São cinco câmeras: perto, longe, banco do motorista, capô e para-choque. Cont
 ## O que é real
 
 - **Mapa.** Rua, prédio, praia, ponte e bairro vêm do OpenStreetMap e do Overture. O relevo e a cor do chão vêm do levantamento aéreo do governo do estado, de 5 m e 25 cm. Terceira Ponte, Convento da Penha, Catedral de Vitória, Santuário de Anchieta, Farol de Santa Luzia, Monte Aghá e o porto têm modelo próprio.
+- **Fim do mapa.** Onde o levantamento acaba o morro continua no relevo de satélite por mais um quilômetro, com pasto, mata e cerca. A estrada segue até sumir, atrás de uma barreira de pista interditada ou de uma porteira.
 - **Céu.** Sol, lua e 4.450 estrelas nas posições calculadas pra data, hora e coordenada, com a fase e a inclinação certas da lua. A atmosfera é simulada: o pôr do sol fica laranja pq a conta dá laranja.
 - **Tempo.** Nuvem, chuva, vento, neblina e temperatura chegam do Open-Meteo, com o MET Norway de reserva. Sem internet o jogo monta um tempo provável pra época.
 - **Mar.** Altura, direção e período da onda e a maré são os da previsão marinha. Dentro da baía a onda morre, na praia aberta ela quebra e a espuma escorre de volta pela areia.
@@ -61,7 +62,7 @@ A coordenada mandada pros serviços de tempo é arredondada em 2 casas e é a do
 
 **Carreira.** Dezessete provas, da orla de Vila Velha às dunas de Itaúnas: circuito, ponto a ponto e fuga da polícia. Os rivais usam a mesma física do jogador, então eles também aliviam na chuva, na crista e na lombada. Oito carros pra juntar, do Besouro ao Colibri R de 424 km/h.
 
-**Exploração.** O litoral inteiro aberto, com trânsito, radar, rota no GPS, 28 conchas escondidas e os lugares que todo capixaba conhece.
+**Exploração.** O litoral inteiro aberto, com trânsito que respeita sinal, faz fila e manobra em rua sem saída, radar, rota no GPS, 28 conchas escondidas e os lugares que todo capixaba conhece.
 
 ## Física
 
@@ -133,14 +134,14 @@ python abertos.py 2026-12-16.0 && python extrair_osm.py espirito-santo-latest.os
 ```
 
 ```bash
-python vias.py && python pegadas.py ../../.cache-mapa/predios.duckdb && python gerar.py && python pontes.py && python terraplenagem.py
+python vias.py && python pegadas.py ../../.cache-mapa/predios.duckdb && python gerar.py && python pontes.py && python terraplenagem.py && python costura.py
 ```
 
 ```bash
 python marcos.py && python atlas.py && python abrigo.py && node silhueta.mjs && node circuitos.mjs && node conchas.mjs
 ```
 
-`terraplenagem.py` alisa o relevo que o `gerar.py` acabou de fazer, então roda uma vez só por geração. Pra mexer em uma parte sem refazer tudo:
+`terraplenagem.py` alisa o relevo que o `gerar.py` acabou de fazer, então roda uma vez só por geração. `costura.py` fecha o degrau que sobra na divisa de dois blocos e pode repetir à vontade. Pra mexer em uma parte sem refazer tudo:
 
 | Comando | Refaz |
 |---|---|

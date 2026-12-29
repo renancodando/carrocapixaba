@@ -52,8 +52,35 @@ def relevo(m):
     x, y = m[0] * MACRO, m[1] * MACRO
     if y + MACRO < 7642300:
         return  # o MDT do estado acaba aqui, dali pra baixo já é RJ
-    cob = SUL if y < CORTE_N else NORTE
-    pega(f"{WCS}&coverageId={cob}&subset=E({x - FOLGA},{x + MACRO + FOLGA})&subset=N({y - FOLGA},{y + MACRO + FOLGA})", pasta("mdt") / f"{m[0]}_{m[1]}.tif")
+    destino = pasta("mdt") / f"{m[0]}_{m[1]}.tif"
+    if destino.exists():
+        return
+    quais = [("s", SUL), ("n", NORTE)] if y < CORTE_N else [("n", NORTE), ("s", SUL)]
+    partes = []
+    # sul e norte não se encaixam reto: perto do corte cada um tem um pedaço que falta no outro
+    for sigla, cob in quais[:2 if abs(y + MACRO / 2 - CORTE_N) < 4.6 * MACRO else 1]:
+        q = pasta("mdt_partes") / f"{sigla}_{destino.name}"
+        if pega(f"{WCS}&coverageId={cob}&subset=E({x - FOLGA},{x + MACRO + FOLGA})&subset=N({y - FOLGA},{y + MACRO + FOLGA})", q):
+            partes.append(q)
+    costura(partes, destino)
+
+
+def costura(partes, destino, vazio=55555):
+    """Junta as coberturas na mesma grade de 5 m. Manda a primeira, a outra só tapa buraco."""
+    if not partes:
+        return
+    fs = [rasterio.open(p) for p in partes]
+    b = [f.bounds for f in fs]
+    x0, y1 = min(q.left for q in b), max(q.top for q in b)
+    z = np.full((round((y1 - min(q.bottom for q in b)) / 5), round((max(q.right for q in b) - x0) / 5)), vazio, "u2")
+    for f, q in zip(fs, b):
+        a, i, j = f.read(1), round((y1 - q.top) / 5), round((q.left - x0) / 5)
+        v = z[i:i + a.shape[0], j:j + a.shape[1]]
+        falta = (v >= 5000) & (a < 5000)
+        v[falta] = a[falta]
+    with rasterio.open(destino, "w", driver="GTiff", height=z.shape[0], width=z.shape[1], count=1, dtype="uint16", nodata=vazio,
+                       crs=fs[0].crs, transform=rasterio.transform.from_origin(x0, y1, 5, 5), compress="deflate") as f:
+        f.write(z, 1)
 
 
 def ortofoto(m):

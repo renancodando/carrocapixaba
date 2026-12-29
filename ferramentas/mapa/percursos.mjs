@@ -29,7 +29,7 @@ export const PERCURSOS = [
   { id: 'guriri', serie: 'norte', nome: 'Guriri', cidade: 'São Mateus', texto: 'Quatro retas, quatro esquinas e areia no asfalto. Quem freia no escuro perde.', classe: 'C', pede: 9, premio: 5600, transito: 0, rivais: 6, voltas: 2, terra: true,
     rumo: 0, pontos: [[421150, 7926700, { rua: 'oceano atl' }], [421200, 7928300, { rua: 'oceano atl' }], [420780, 7927600, { rua: 'damiani' }], [420740, 7925800, { rua: 'damiani' }]] },
   { id: 'itaunas', serie: 'norte', nome: 'Dunas de Itaúnas', cidade: 'Conceição da Barra', texto: 'Asfalto até a vila, dps é terra batida com a duna do lado. Vai de tração nas quatro.', classe: 'C', pede: 11, premio: 6400, transito: 0.1, rivais: 5, terra: true,
-    pontos: [[422020, 7960320, { r: 90 }], [425000, 7963100, { rua: 'baz.lio' }], [426000, 7964300, { r: 200 }], [424950, 7965300, { r: 200 }]] },
+    pontos: [[422020, 7960320, { r: 90 }], [425000, 7963100, { rua: 'baz.lio' }], [426000, 7964300, { r: 200 }], [425230, 7965250, { r: 60 }]] },
 
   { id: 'piuma', serie: 'sul', nome: 'Circuito das Conchas', cidade: 'Piúma', texto: 'Beira-mar, miolo da cidade e Guido Brunini. Ilha do Gambá de um lado, Aghá no horizonte.', classe: 'D', pede: 2, premio: 3200, transito: 0, rivais: 5, voltas: 2,
     rumo: 70, pontos: [[319000, 7694000, { rua: 'beira mar' }], [320130, 7694390], [320060, 7694680, { r: 60 }], [319300, 7694640, { rua: 'metri' }], [318200, 7693700, { rua: 'guido' }], [317980, 7693100, { r: 60 }]] },

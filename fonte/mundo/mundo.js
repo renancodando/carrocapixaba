@@ -3,6 +3,7 @@ import { gl, programa, criarTextura, assar, recortar, amarrar, UNIDADES, malhaAo
 import { caixaVisivel, limitar } from '../base/matematica.js';
 import { gradeFixa, alturaNoTriangulo } from './malha_terreno.js';
 import { pisoVia, vizinhas } from './colisao.js';
+import { VOLTA } from './anel.js';
 import { fundura, pele } from './buraco.js';
 import { Materiais } from './materiais.js';
 import { alcanceCapim } from './grama.js';
@@ -34,6 +35,7 @@ export class Mundo {
     this.fila = [];
     this.obra = null;
     this.existe = new Set();
+    this.anel = new Set(); // vizinho que ninguém mapeou: o worker inventa, ou avisa que ali é mar
     this.id = 0;
     this.vis = [];
     this.janela = [0.4, 0.8, 0];
@@ -46,6 +48,7 @@ export class Mundo {
   async iniciar(base, andar) {
     const [ind] = await Promise.all([fetch(`${base}mapa/indice.json`).then((r) => r.json()), this.mat.carregar(base)]);
     for (const [y, l] of Object.entries(ind.b)) for (let k = 0; k < l.length; k += 2) for (let x = 0; x < l[k + 1]; x++) this.existe.add(`${l[k] + x}_${y}`);
+    for (const k of this.existe) { const [x, y] = k.split('_').map(Number); for (const [i, j] of VOLTA) { const v = `${x + i}_${y + j}`; if (!this.existe.has(v)) this.anel.add(v); } }
     this.grade = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, this.grade);
     gl.bufferData(gl.ARRAY_BUFFER, gradeFixa(), gl.STATIC_DRAW);
@@ -53,7 +56,7 @@ export class Mundo {
     const url = new URL(base || './', location.href).href, lista = [...this.existe];
     this.peoes = Array.from({ length: n }, () => {
       const w = new Worker(new URL('./bloco.worker.js', import.meta.url), { type: 'module' });
-      w.postMessage({ tipo: 'inicio', base: url, blocos: lista });
+      w.postMessage({ tipo: 'inicio', base: url, blocos: lista, longe: this.nivel.longe });
       w.livre = true;
       w.onmessage = ({ data }) => { w.livre = true; this.receber(data); };
       return w;
@@ -66,7 +69,7 @@ export class Mundo {
     const R = this.nivel.raio, [cx, cy] = blocoDe(x, z), quer = [];
     for (let j = -R - 1; j <= R + 1; j++) for (let i = -R - 1; i <= R + 1; i++) {
       const bx = cx + i, by = cy + j, k = `${bx}_${by}`;
-      if (!this.existe.has(k)) continue;
+      if (!this.existe.has(k) && !this.anel.has(k)) continue;
       const [ox, oz] = cantoDe(bx, by), dx = Math.max(ox - x, 0, x - ox - LADO), dz = Math.max(oz - z, 0, z - oz - LADO), d = Math.hypot(dx, dz);
       if (d < (R - 0.45) * LADO) quer.push([Math.hypot(ox + 512 - x - vx * 7, oz + 512 - z - vz * 7) + d, k, bx, by]);
     }
@@ -90,7 +93,8 @@ export class Mundo {
     }
   }
 
-  receber({ id, r, erro }) {
+  receber({ id, r, erro, nada }) {
+    if (nada) { this.anel.delete(id); this.pedidos.delete(id); this.quer = this.quer.filter((q) => q[1] !== id); return; }
     if (erro) {
       console.warn('bloco', id, erro);
       // rede caiu? tenta de novo daqui a pouco, sem martelar o servidor
@@ -102,7 +106,7 @@ export class Mundo {
 
   * subir(r) {
     const [ox, oz] = cantoDe(r.bx, r.by), k = `${r.bx}_${r.by}`, ax = mod(r.bx, 8), az = mod(-(r.by + 1), 8);
-    const b = { k, bx: r.bx, by: r.by, ox, oz, min: r.min, max: r.max, topo: r.max + 60, alt: r.alt, err: r.err, chao: r.chao, muro: r.muro, rede: r.rede, piso: r.piso, areia: r.areia, buracos: r.buracos, arv: r.arv, carros: r.carros, sois: r.sois, sinais: r.sinais, miudos: r.miudos, cercas: r.cercas, cupins: r.cupins, gado: r.gado, postes: r.postes, fios: r.fios, ax, az };
+    const b = { k, bx: r.bx, by: r.by, ox, oz, min: r.min, max: r.max, topo: r.max + 60, alt: r.alt, err: r.err, chao: r.chao, muro: r.muro, rede: r.rede, piso: r.piso, areia: r.areia, buracos: r.buracos, arv: r.arv, carros: r.carros, sois: r.sois, sinais: r.sinais, miudos: r.miudos, cercas: r.cercas, cupins: r.cupins, gado: r.gado, postes: r.postes, fios: r.fios, fecho: r.fecho, ax, az };
     let l = 256;
     for (let n = 0; n < 9; n++, l >>= 1) recortar(this.tCor, n, ax * l, az * l, l, l, r.cor[n]);
     recortar(this.tLuz, 0, ax * 256, az * 256, 256, 256, r.luz);
@@ -170,7 +174,7 @@ export class Mundo {
     const alvo = this.quer.filter(([, , bx, by]) => { const [ox, oz] = cantoDe(bx, by); return Math.hypot(Math.max(ox - cam.pos[0], 0, cam.pos[0] - ox - LADO), Math.max(oz - cam.pos[2], 0, cam.pos[2] - oz - LADO)) < raio; }).map((q) => q[1]);
     for (;;) {
       this.quadro(cam, 0, 12);
-      const n = alvo.filter((k) => this.blocos.has(k)).length;
+      const n = alvo.filter((k) => this.blocos.has(k) || !(this.existe.has(k) || this.anel.has(k))).length;
       andar?.(alvo.length ? n / alvo.length : 1);
       if (n >= alvo.length) return;
       await new Promise((r) => setTimeout(r, 4));
@@ -301,6 +305,15 @@ export class Mundo {
 
   /* ---------- perguntas da física e do jogo ---------- */
   em(x, z) { const [bx, by] = blocoDe(x, z); return this.blocos.get(`${bx}_${by}`); }
+
+  /** Quantos metros já passou do último pedaço mapeado. 0 = tá em casa. */
+  alem(x, z) {
+    const [bx, by] = blocoDe(x, z);
+    if (this.existe.has(`${bx}_${by}`)) return 0;
+    let m = LADO;
+    for (const [i, j] of VOLTA) if (this.existe.has(`${bx + i}_${by + j}`)) { const [ox, oz] = cantoDe(bx + i, by + j); m = Math.min(m, Math.hypot(Math.max(ox - x, 0, x - ox - LADO), Math.max(oz - z, 0, z - oz - LADO))); }
+    return m;
+  }
 
   /** Superfície embaixo do ponto. s: { y, nx, ny, nz, tipo, piso }. tipo 255 = fora da rua */
   chao(x, z, teto, s) {

@@ -2,10 +2,11 @@
 import { gl, programa, criarTextura, recortar, criarMalha, apagarMalha, desenhar } from '../motor/gl.js';
 import { caixaVisivel, limitar, misturar, sorteador } from '../base/matematica.js';
 import { relevoLonge, baixarGz, ORIGEM, BLOCO } from './formato.js';
-import { erros, indices, gradeFixa, NOS } from './malha_terreno.js';
+import { indices, gradeFixa, NOS } from './malha_terreno.js';
+import { esculpir, REGIAO, AGUA } from './anel.js';
 import { porQuadra } from './montador.js';
 
-const REGIAO = 16384, F = 128, N = F + 1, ESTADO = { x: 13 * REGIAO - ORIGEM[0], z: ORIGEM[1] - 489 * REGIAO, passo: 512 }, AGUA = -8;
+const F = 128, N = F + 1, ESTADO = { x: 13 * REGIAO - ORIGEM[0], z: ORIGEM[1] - 489 * REGIAO, passo: 512 };
 // água, mata, pasto, cidade, areia/pedra, brejo. já em linear
 const CHAO = [[0.02, 0.035, 0.035], [0.032, 0.053, 0.018], [0.098, 0.112, 0.036], [0.2, 0.18, 0.15], [0.38, 0.34, 0.27], [0.05, 0.068, 0.025]], PEDRA = [0.15, 0.14, 0.13];
 const srgb = (v) => Math.round(255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055));
@@ -25,17 +26,13 @@ function pintar({ col, lin, z, c }, passo, li, co) {
   return { n, k };
 }
 
-const vazio = new Uint16Array(0), UM = new Float32Array(NOS).fill(1);
+const vazio = new Uint16Array(0);
 /** Malha adaptativa de 128×128 casas, fatiada em 4×4 e com dois níveis de capricho. */
 function malha(grade, z, c, limites) {
-  const h = new Float32Array(NOS), fundo = new Float32Array(NOS), v = new Int16Array(NOS + 4 * N);
+  const { h, e } = esculpir(z, c), v = new Int16Array(NOS + 4 * N);
   let min = 1e9, max = -1e9;
-  // pra conta do erro a água tem 60 m. com a fundura certa, Vila Velha (4 m de altura) cabia no erro do triângulo e a cidade afundava inteira
-  for (let k = 0; k < NOS; k++) { h[k] = c(k) || z(k) > 3 ? z(k) : AGUA; fundo[k] = h[k] > 0 ? h[k] : -60; v[k] = Math.round(h[k] * 4); min = Math.min(min, h[k]); max = Math.max(max, h[k]); }
+  for (let k = 0; k < NOS; k++) { v[k] = Math.round(h[k] * 4); min = Math.min(min, h[k]); max = Math.max(max, h[k]); }
   for (let l = 0; l < 4; l++) for (let i = 0; i < N; i++) v[NOS + l * N + i] = v[(l < 2 ? (l ? F : 0) : i) * N + (l < 2 ? i : l === 2 ? 0 : F)] - 240;
-  const e = erros(fundo, UM);
-  // obriga o triângulo a caber na fatia, senão não dá pra pular fatia sem abrir buraco
-  for (let j = 0; j < N; j += 32) for (let i = 0; i < N; i += 32) e[j * N + i] = 1e9;
   // em unidade de bloco (0 a 1024), que é o que o porQuadra espera
   const xz = (k, p) => { if (k < NOS) { p[0] = (k % N) * 8; p[1] = Math.floor(k / N) * 8; } else { const l = Math.floor((k - NOS) / N), q = ((k - NOS) % N) * 8; p[0] = l < 2 ? q : l === 2 ? 0 : F * 8; p[1] = l < 2 ? (l ? F * 8 : 0) : q; } };
   const [a, b] = limites.map((L) => { const i = indices(h, e, L, AGUA + 1); return i.length ? porQuadra(i, xz, () => 0, 1) : { i: vazio, faixas: new Uint32Array(17) }; });

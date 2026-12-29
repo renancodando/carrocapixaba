@@ -9,6 +9,7 @@ import { gradeVias, gradeParedes } from './colisao.js';
 import { jeitoDaRua, buracosDe } from './buraco.js';
 import { mapaBeira } from './beira.js';
 import { cercar } from './pasto.js';
+import { interditar } from './interdicao.js';
 
 const lazer = (b, nome, f) => (b[nome] ??= f(b)); // calcula na primeira vez que alguém pede
 
@@ -24,8 +25,10 @@ function empacotarRede(nomes, vs) {
   const lista = vs.map((v) => {
     const i0 = k;
     for (let q = 0; q < v.c.length; q++, k++) pts.set([v.p[q * 2], v.p[q * 2 + 1], v.c[q], v.z ? v.z[q] : NaN], k * 4);
-    const { a, b, classe, piso, faixas, mao, ponte, urbana, alca, rotatoria, cruzA, cruzB, cedeA, cedeB, meia, vmax, nome, t0, t1, L, lombas } = v;
-    return { i0, i1: k, a, b, classe, piso, faixas, mao, ponte, urbana, alca, rotatoria, cruzA, cruzB, cedeA, cedeB, meia, vmax, nome, t0, t1, L, lombas };
+    const { a, b, classe, piso, faixas, mao, ponte, urbana, alca, rotatoria, cruzA, cruzB, cedeA, cedeB, meia, vmax, nome, L, lombas, fecha } = v;
+    // rua interditada: pra quem dirige sozinho ela acaba uns metros antes da barreira
+    const t0 = fecha?.a == null ? v.t0 : fecha.a + 11, t1 = fecha?.b == null ? v.t1 : fecha.b - 11;
+    return { i0, i1: k, a, b, classe, piso, faixas, mao, ponte, urbana, alca, rotatoria, cruzA, cruzB, cedeA, cedeB, meia, vmax, nome, t0, t1, L, lombas, fecha };
   });
   return { nomes, pts, vias: lista };
 }
@@ -55,7 +58,7 @@ function invasoras(em, verDet) {
       let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
       for (let k = 0; k < v.p.length; k += 2) { const x = v.p[k] + ox, z = v.p[k + 1] + oz; if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; }
       if (x1 < -30 || z1 < -30 || x0 > 1054 || z0 > 1054) return;
-      sobra.push({ ...v, p: v.p.map((q, k) => q + (k & 1 ? oz : ox)) });
+      sobra.push({ ...v, p: v.p.map((q, k) => q + (k & 1 ? oz : ox)), dono: v });
       detS.push(verDet(n)[i]);
     });
   }
@@ -210,13 +213,16 @@ export async function montar(bx, by, pegar, pintar) {
   for (const v of b.alt) { if (v < min) min = v; if (v > max) max = v; }
   // entre a rua e a mata sempre tem uma faixa de capim: folha seca de floresta não chega no asfalto
   for (let k = 0; k < 16384; k++) if (piso[k] === 3 || piso[k] === 4) { const x = (k & 127) * 8, z = (k >> 7) * 8; if (rua(x + 2, z + 2) || rua(x + 6, z + 2) || rua(x + 2, z + 6) || rua(x + 6, z + 6)) piso[k] = 8; }
-  const cor = await pintar(b.s.cor, luz.ceu);
-  const chao = gradeVias([[via.malha.v, via.cru, via.col], ...(extra ? [[extra.malha.v, extra.cru, extra.col]] : [])]), muro = Float32Array.from([...casa.paredes, ...via.muros, ...(extra?.muros ?? [])]);
+  const cor = await pintar(b.s.cor, luz.ceu, b.emenda);
+  // dois blocos pra lá não dá pra saber daqui: conta como mapeado e quem fecha é quem tá do lado
+  const real = (x, zz) => { const dx = Math.floor(x / 1024), dy = -Math.floor(zz / 1024); if (Math.abs(dx) > 1 || Math.abs(dy) > 1) return true; const n = em(dx, dy); return !!n && !n.inventado; };
+  const ligadas = (no, v) => viz.some((n) => n && lazer(n, 'vias', vias).some((w) => !w.extra && w !== (v.dono ?? v) && (w.a === no || w.b === no))), fim = interditar(vs, R, real, ligadas);
+  const chao = gradeVias([[via.malha.v, via.cru, via.col], ...(extra ? [[extra.malha.v, extra.cru, extra.col]] : [])]), muro = Float32Array.from([...casa.paredes, ...via.muros, ...(extra?.muros ?? []), ...fim.muros, ...interditar(sobra, R, real, ligadas).muros]);
   return {
     bx, by, min, max, terreno, alt: z, err, piso, cor, luz: pele, areia: areia.some((q) => q > 5) ? areia : null, buracos: buracosDe(todas, emVia),
     via: via.malha, casa: casa.malha, chao, muro: gradeParedes(muro, Float32Array.from(plant.troncos)),
-    postes: Float32Array.from(po.l.flatMap((p) => [p.x, p.y, p.z, p.giro, p.tipo, p.alt, p.braco, p.luz ? 1 : 0, p.trafo ? 1 : 0])), fios, arv: plant.arv, carros: plant.carros, sois: plant.sois, sinais: plant.sinais, miudos: casa.miudos, ...roca,
-    rede: empacotarRede(b.nomes, vs),
+    postes: Float32Array.from(po.l.flatMap((p) => [p.x, p.y, p.z, p.giro, p.tipo, p.alt, p.braco, p.luz ? 1 : 0, p.trafo ? 1 : 0])), fios, arv: plant.arv, carros: plant.carros, sois: plant.sois, sinais: plant.sinais, miudos: casa.miudos, ...roca, fecho: fim.fecho, inventado: !!b.inventado,
+    rede: empacotarRede(b.nomes, vs.filter((v) => !v.extra)),
   };
 }
 // RNCWEB

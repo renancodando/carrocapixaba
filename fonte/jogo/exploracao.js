@@ -58,10 +58,19 @@ export class Exploracao {
     this.descobrir(p);
     this.guiar(p);
     this.mao(c);
+    this.divisa(p);
     this.pertinho = jogo.pista.conchas.filter((q) => Math.hypot(q.x - p[0], q.z - p[2]) < 320).map((q) => ({ x: q.x, z: q.z, cor: '#ffd9e6', raio: 4.5 }));
     if (c.km - this.limpo > 5) { this.limpo += 5; jogo.progresso.ganhar(150); jogo.avisar('ganhou', { v: 150, motivo: '5 km sem encostar em ninguém' }); }
     const d = jogo.progresso.d;
     d.maior = Math.max(d.maior, c.vel * 3.6);
+  }
+
+  /** Cortou caminho pelo pasto e saiu do mapa: avisa, deixa ver a vista e busca de volta. */
+  divisa(p) {
+    const { jogo } = this, d = jogo.mundo.alem(p[0], p[2]);
+    if (d < 25) { if (!d) this.saiu = false; return; }
+    if (!this.saiu) { this.saiu = true; jogo.avisar('divisa'); }
+    if (d > 380) { this.saiu = false; jogo.voltar(); }
   }
 
   descobrir(p) {

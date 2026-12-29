@@ -83,8 +83,12 @@ def macro(m):
     c = slice(extra, extra + N)
     dist, rio, drio, fora = (a[c, c].astype("f4") for a in (dist, rio, drio, fora))
 
-    # fora do MDT mas em terra (ponta de praia, ilha pequena): chuta pelo afastamento da costa
-    base = np.where(ok, mdt, np.clip(1.5 + dist * .03, 0, 6))
+    # fora do MDT mas em terra (ponta de praia, mangue, divisa): sai da última cota medida e vai morrendo na planície
+    chute = np.clip(1.5 + dist * .03, 0, 4.2)
+    if ok.any() and not ok.all():
+        longe, q = nd.distance_transform_edt(~ok, return_indices=True)
+        chute += (nd.gaussian_filter(mdt[tuple(q)], 5) - chute) * np.exp(-longe * PASSO / 260)
+    base = np.where(ok, mdt, chute)
     # o MDT saiu de curva de 5 m: a baixada inteira trava em 5, até com o pé na areia. Desce ela pro real
     base = base - 2.3 * (1 - suave(5, 24, base))
     ingreme = nd.maximum_filter(np.where(dist > 0, base, 0), 31) > 9
@@ -122,10 +126,25 @@ class Relevo:
             self._cache[m] = np.load(p)[self.campo].astype("f4") / (32 if self.campo == "z" else 1) if p.exists() else None
         return self._cache[m]
 
+    def _perto(self, m, e, n):
+        """Região que não tem relevo: responde a vizinha mais perto, com a cota da beirada dela."""
+        viz = [(m[0] + i, m[1] + j) for i in (-1, 0, 1) for j in (-1, 0, 1) if (i or j) and self._pega((m[0] + i, m[1] + j)) is not None]
+        if not viz:
+            return None
+        d = np.stack([np.hypot(np.maximum(np.maximum(v[0] * MACRO - e, e - (v[0] + 1) * MACRO), 0), np.maximum(np.maximum(v[1] * MACRO - n, n - (v[1] + 1) * MACRO), 0)) for v in viz])
+        return np.array(viz)[d.argmin(0)]
+
     def __call__(self, e, n):
         e, n = np.atleast_1d(np.asarray(e, "f8")), np.atleast_1d(np.asarray(n, "f8"))
         s = np.full(e.shape, 2.0, "f4")
         mx, my = (e // MACRO).astype(int), (n // MACRO).astype(int)
+        # aqui valia 2 m pra quem saísse do mapa: a rua mergulhava 30 m na divisa e cavava o terreno junto
+        for m in {(int(a), int(b)) for a, b in zip(mx.ravel(), my.ravel())}:
+            if self._pega(m) is None:
+                q = (e // MACRO == m[0]) & (n // MACRO == m[1])
+                v = self._perto(m, e[q], n[q])
+                if v is not None:
+                    mx[q], my[q] = v[..., 0], v[..., 1]
         for m in {(int(a), int(b)) for a, b in zip(mx.ravel(), my.ravel())}:
             q = (mx == m[0]) & (my == m[1])
             z = self._pega(m)

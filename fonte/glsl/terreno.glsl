@@ -129,11 +129,12 @@ void main() {
   else if (k != 6 && k > 1) m.cor = relva(macro.rgb, xz, k);
   if (k == 8 || k == 2 || k == 3) {
     // pasto de morro: boi anda em curva de nível e deixa degrau de terra batida. mancha seca no ombro, verde no fundo da grota
-    float rampa = smoothstep(.985, .93, n.y) * smoothstep(.62, .78, n.y), sobe = alt * .85 + (ruidoV(xz * .031) - .5) * 3.4 + (ruidoV(xz * .13) - .5) * 1.1 + (ruidoV(xz * .61) - .5) * .22, passo = fwidth(alt) * .85;
-    float f = fract(sobe), gado = smoothstep(.0, .1, f) * smoothstep(.36, .2, f) * smoothstep(.42, .62, ruidoV(xz * .083 + 3.) * .7 + ruidoV(xz * .37 + 11.) * .3) * smoothstep(.45, .12, passo) * rampa;
+    // regular e larga ela virava curva de nível de mapa: a trilha afina, some, junta com a de baixo e só aparece onde o gado passa todo dia
+    float rampa = smoothstep(.975, .91, n.y) * smoothstep(.62, .78, n.y), q = ruidoV(xz * .13), sobe = alt * 1.05 + (ruidoV(xz * .031) - .5) * 5.6 + (q - .5) * 1.9 + (ruidoV(xz * .61) - .5) * .3, passo = fwidth(alt) * 1.05;
+    float f = fract(sobe), l = mix(.1, .3, ruidoV(xz * .29 + 19.)), gado = smoothstep(.0, .05, f) * smoothstep(l, l * .5, f) * smoothstep(.5, .72, ruidoV(xz * .021 + 3.) * .55 + ruidoV(xz * .37 + 11.) * .25 + q * .2) * smoothstep(.36, .08, passo) * rampa;
     float chapa = ruidoV(xz * .017 + 50.) * .6 + ruidoV(xz * .051 + 8.) * .4;
     m.cor *= mix(vec3(1), mix(vec3(.8, .86, .74), vec3(1.22, 1.1, .86), smoothstep(.3, .7, chapa)), .8 * smoothstep(12., 70., dist));
-    m.cor = mix(m.cor, mix(vec3(.165, .118, .07), m.cor * 1.25, .35), gado * .75);
+    m.cor = mix(m.cor * (1. - .3 * gado), mix(vec3(.165, .118, .07), m.cor * 1.25, .45), gado * .6);
   }
   float agarra = 0.;
   if (k == 6) m.cor = pedra(macro.rgb, xz, alt, px, n, agarra);

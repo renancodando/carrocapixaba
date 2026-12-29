@@ -14,7 +14,7 @@ const PESO = [1.5, 1.4, 1.2, 0.9, 0.35, 0.04, 0];
 const HORA = [[0, 0.22], [4, 0.12], [6, 0.6], [7.5, 1], [9.5, 0.75], [12, 0.85], [15, 0.75], [17.5, 1.1], [19.5, 0.85], [22, 0.5], [24, 0.22]];
 
 /** Um carro no piloto automático. Sabe fingir de corpo rígido na hora do teste de batida. */
-class Motorista {
+export class Motorista {
   constructor(jogo, id, v, sentido, s) {
     const cor = CORES_RUA[Math.floor(Math.random() * CORES_RUA.length)], g = jogo.carros.garagem.pega(id);
     Object.assign(this, { jogo, m: id, meta: g.meta, v, sentido, s, n: 0, vel: 0, calma: 0.82 + Math.random() * 0.32, curva: null, prox: null, giro: 0, rodado: 0, est: 0, desvio: 0, puxa: 0, cedeu: 0, recua: 0, freando: 0, pos: [0, 0, 0], q: [0, 0, 0, 1], luz: new Uint8Array(4), mais: Uint8Array.from([0, Math.random() * 90, 1 + Math.floor(Math.random() * (CHAPAS - 3)), 0]), sem: Math.random() * 9, preso: 0, arf: 0 });
@@ -27,7 +27,7 @@ class Motorista {
 
   // na chuva todo mundo tira o pé, menos vc
   limite() { const v = this.v; return ((v.vmax || VMAX[v.classe]) / 3.6) * this.calma * (v.piso > 1 && v.piso !== 3 ? 0.6 : 1) * (1 - 0.1 * (this.jogo.amb?.ar.molhado ?? 0) - 0.14 * (this.jogo.amb?.ar.poca ?? 0)); }
-  fim() { return this.sentido > 0 ? this.v.t1 - this.s : this.s - this.v.t0; }
+  fim() { return (this.sentido > 0 ? this.v.t1 - this.s : this.s - this.v.t0) - (this.prox?.corte ?? 0); }
 
   /** Ponto no meio da faixa, a `mais` metros daqui pra frente dentro da via. */
   naFaixa(v, sentido, s, n, o) { this.jogo.rede.ponto(v, limitar(s, 0, v.L), o); const f = this.jogo.rede.faixa(v, sentido, n) + this.desvio * sentido; o.x -= o.dz * f; o.z += o.dx * f; o.dx *= sentido; o.dz *= sentido; return o; }
@@ -39,13 +39,59 @@ class Motorista {
     for (const o of op) {
       const b = this.naFaixa(o.v, o.sentido, o.sentido > 0 ? o.v.t0 : o.v.t1, 0, {}), reto = a.dx * b.dx + a.dz * b.dz;
       if (reto < -0.75) continue;
-      const k = (PESO[o.v.classe] + 0.05) * (reto > 0.8 ? 2.2 : 1) * (0.35 + Math.random());
+      const beco = !rede.saidas(o.v, o.sentido).length;
+      if (beco && (o.v.mao || o.v.t1 - o.v.t0 < 26)) continue;
+      const k = (PESO[o.v.classe] + 0.05) * (reto > 0.8 ? 2.2 : 1) * (0.35 + Math.random()) * (beco ? 0.12 : 1);
       if (k > nota) { nota = k; melhor = { ...o, reto }; }
     }
-    if (!melhor) { this.prox = 'acabou'; return; }
+    if (!melhor) {
+      const { v, sentido: s } = this;
+      // mão única fechada não tem volta: para, liga o alerta e faz fila
+      this.prox = v.mao || v.t1 - v.t0 < 26 ? 'acabou' : { v, sentido: -s, n: 0, seta: -1, raio: 1.5, corte: (s > 0 ? v.fecha?.b : v.fecha?.a) == null ? 7 : 0, manobra: true };
+      this.no = s > 0 ? v.b : v.a;
+      return;
+    }
     const n = Math.min(melhor.reto > 0.8 ? this.n : 0, rede.quantas(melhor.v) - 1), b = this.naFaixa(melhor.v, melhor.sentido, melhor.sentido > 0 ? melhor.v.t0 : melhor.v.t1, n, {}), d = Math.hypot(b.x - a.x, b.z - a.z), k = d * 0.42, lado = a.dx * b.dz - a.dz * b.dx;
     this.prox = { ...melhor, n, d: d * (1 + 0.12 * (1 - melhor.reto)), P: [a.x, a.z, a.x + a.dx * k, a.z + a.dz * k, b.x - b.dx * k, b.z - b.dz * k, b.x, b.z], raio: melhor.reto > 0.98 ? 1e3 : d / Math.max(0.2, 2 * Math.sin(Math.acos(limitar(melhor.reto, -1, 1)) / 2)), seta: melhor.reto > 0.8 ? 0 : lado > 0 ? -1 : 1 };
     this.no = this.sentido > 0 ? this.v.b : this.v.a;
+  }
+
+  /** Rua sem saída: esterça, dá ré, sai pro outro lado. Três arcos do eixo de trás, que carro nenhum gira no próprio umbigo. */
+  virar() {
+    const { v, sentido: s } = this, a = this.naFaixa(v, s, this.s, this.n, {}), b = this.naFaixa(v, -s, this.s, 0, {}), h = this.meta, tras = -h.rodas[2][2];
+    const R = limitar((h.rodas[0][2] + tras) * 1.85, 4.2, 8), lado = (b.x - a.x) * a.dz - (b.z - a.z) * a.dx, abre = limitar(Math.acos(limitar(1 - (lado * 0.5 + v.meia * 0.35) / R, -1, 1)), 0.6, 1.15);
+    const volta = Math.acos(limitar(lado / (2 * R) - 1 + Math.cos(abre), -0.95, Math.cos(abre)));
+    this.puxa = 0;
+    this.curva = { v, sentido: -s, n: 0, seta: -1, raio: 1.5, a, R, tras, giros: [0, abre, volta, Math.PI], k: 0, s: 0, pausa: 0.5, s0: this.s };
+    this.prox = null;
+  }
+
+  /** Ponto e rumo dentro da manobra: u pra frente da rua, l pra esquerda. */
+  noArco(o) {
+    const { a, R, tras, giros: g, k, s } = this.curva, sn = Math.sin, cs = Math.cos;
+    let u = -tras, l = 0;
+    for (let i = 0; i <= k && i < 3; i++) { const t = i < k ? g[i + 1] : g[i] + s / R, q = i === 1 ? -1 : 1; u += q * R * (sn(t) - sn(g[i])); l += q * R * (cs(g[i]) - cs(t)); if (i === k) o.t = t; }
+    if (k > 2) o.t = Math.PI;
+    const c = cs(o.t), d = sn(o.t);
+    u += tras * c; l += tras * d;
+    o.x = a.x + a.dx * u + a.dz * l; o.z = a.z + a.dz * u - a.dx * l; o.dx = a.dx * c + a.dz * d; o.dz = a.dz * c - a.dx * d; o.y = NaN; o.u = u;
+    return o;
+  }
+
+  manobrar(dt, livre) {
+    const c = this.curva, d = c.R * (c.giros[c.k + 1] - c.giros[c.k]), re = c.k === 1;
+    if ((c.pausa -= dt) > 0 || (!re && livre < 1.2)) { this.vel = 0; this.freando = 1; return !this.v.morta; }
+    const vai = Math.min(2.2, Math.sqrt(1.8 * (d - c.s)) + 0.12), v = Math.abs(this.vel) + limitar(vai - Math.abs(this.vel), -5 * dt, 1.5 * dt);
+    this.freando = vai < 1.4 && d - c.s < 1 ? 1 : 0;
+    this.vel = re ? -v : v;
+    c.s += v * dt;
+    if (c.s < d) return !this.v.morta;
+    c.k++; c.s = 0; c.pausa = 0.55; this.vel = 0;
+    if (c.k < 3) return !this.v.morta;
+    const o = this.noArco(S2), s = limitar(c.s0 - c.sentido * o.u, c.v.t0, c.v.t1), { x, z } = o, b = this.naFaixa(c.v, c.sentido, s, 0, {});
+    Object.assign(this, { sentido: c.sentido, n: 0, s, curva: null, resto: [x - b.x, z - b.z] });
+    this.jogo.transito.soltarNo(this);
+    return !this.v.morta;
   }
 
   /** Distância livre à frente e a velocidade de quem tá lá. */
@@ -83,6 +129,7 @@ class Motorista {
   }
 
   andar(dt, todos, tempo) {
+    if (this.curva?.giros) return this.manobrar(dt, this.radar(todos)[0]);
     if (!this.curva && !this.prox && this.fim() < 45 + this.vel) this.planejar();
     let alvo = this.limite() * (this.ceder(dt) ? 0.6 : 1), [d, vf] = this.radar(todos);
     // cara a cara com rival numa rua de uma faixa: alguém tem que dar ré, e não vai ser quem tá correndo
@@ -107,7 +154,7 @@ class Motorista {
         if (si) { const c = faseSemaforo(si.chave, tempo); if ((c === 0 || (c === 1 && f > this.vel * 1.1)) && f > -1) para(f - 1.2); }
         const cruza = this.sentido > 0 ? this.v.cedeB : this.v.cedeA;
         if (!si && cruza && f < 14) this.jogo.transito.vezDe(this, f) || para(f - 0.8);
-      } else if (this.prox === 'acabou') para(f - 1);
+      } else if (this.prox === 'acabou') { para(f - 1); if (this.vel < 0.3) this.espera = (this.espera ?? 0) + dt; }
     }
     // IDM: o modelo que os engenheiros de tráfego usam de verdade
     const folga = 2.2 + this.vel * 1.25 + Math.max(0, (this.vel * (this.vel - vf)) / 5.4), a = 1.9 * (1 - (this.vel / Math.max(alvo, 0.5)) ** 4 - (folga / Math.max(d, 0.3)) ** 2), ac = limitar(a, -7.5, 1.9);
@@ -117,17 +164,20 @@ class Motorista {
     let r = this.vel * dt;
     if (this.curva) { this.curva.t += r / Math.max(this.curva.d, 0.5); if (this.curva.t >= 1) { const c = this.curva; r = (c.t - 1) * c.d; this.v = c.v; this.sentido = c.sentido; this.n = c.n; this.s = (c.sentido > 0 ? c.v.t0 : c.v.t1) + r * c.sentido; this.curva = null; this.jogo.transito.soltarNo(this); } } else {
       this.s += r * this.sentido;
-      if (this.fim() <= 0) { if (!this.prox) this.planejar(); if (this.prox === 'acabou') return false; this.curva = { ...this.prox, t: -this.fim() / Math.max(this.prox.d, 0.5) }; this.prox = null; }
+      if (this.fim() <= 0) { if (!this.prox) this.planejar(); if (this.prox === 'acabou') return false; if (this.prox.manobra) { this.virar(); return !this.v.morta; } this.curva = { ...this.prox, t: -this.fim() / Math.max(this.prox.d, 0.5) }; this.prox = null; }
     }
     return !this.v.morta;
   }
 
   colocar(dt) {
     const o = S2, m = this.jogo.mundo, h = this.meta, ant = this.giro;
-    if (this.curva) { const c = this.curva, t = Math.min(c.t, 1), u = 1 - t, P = c.P, b = [u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t]; o.x = P[0] * b[0] + P[2] * b[1] + P[4] * b[2] + P[6] * b[3]; o.z = P[1] * b[0] + P[3] * b[1] + P[5] * b[2] + P[7] * b[3]; o.dx = 3 * u * u * (P[2] - P[0]) + 6 * u * t * (P[4] - P[2]) + 3 * t * t * (P[6] - P[4]); o.dz = 3 * u * u * (P[3] - P[1]) + 6 * u * t * (P[5] - P[3]) + 3 * t * t * (P[7] - P[5]); o.y = this.pos[1]; if (Math.hypot(o.dx, o.dz) < 1e-3) { o.dx = Math.sin(ant); o.dz = Math.cos(ant); } } else this.naFaixa(this.v, this.sentido, this.s, this.n, o);
+    const vira = this.curva?.giros;
+    if (vira) this.noArco(o);
+    else if (this.curva) { const c = this.curva, t = Math.min(c.t, 1), u = 1 - t, P = c.P, b = [u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t]; o.x = P[0] * b[0] + P[2] * b[1] + P[4] * b[2] + P[6] * b[3]; o.z = P[1] * b[0] + P[3] * b[1] + P[5] * b[2] + P[7] * b[3]; o.dx = 3 * u * u * (P[2] - P[0]) + 6 * u * t * (P[4] - P[2]) + 3 * t * t * (P[6] - P[4]); o.dz = 3 * u * u * (P[3] - P[1]) + 6 * u * t * (P[5] - P[3]) + 3 * t * t * (P[7] - P[5]); o.y = this.pos[1]; if (Math.hypot(o.dx, o.dz) < 1e-3) { o.dx = Math.sin(ant); o.dz = Math.cos(ant); } } else this.naFaixa(this.v, this.sentido, this.s, this.n, o);
     let g = Math.atan2(o.dx, o.dz) - Math.atan2(this.puxa, Math.max(this.vel, 2.5));
-    if (dt) { const q = ((g - ant + Math.PI * 3) % (Math.PI * 2)) - Math.PI, k = 1 - Math.exp(-dt * 9); g = ant + q * k; this.est += (limitar((q * k) / Math.max(this.vel * dt, 0.02) * (h.rodas[0][2] - h.rodas[2][2]), -0.55, 0.55) - this.est) * k; }
+    if (vira) { this.est += (limitar([0.5, -0.5, 0.5, 0][this.curva.k] - this.est, -1.5 * dt, 1.5 * dt)); } else if (dt) { const q = ((g - ant + Math.PI * 3) % (Math.PI * 2)) - Math.PI, k = 1 - Math.exp(-dt * 9); g = ant + q * k; this.est += (limitar((q * k) / Math.max(this.vel * dt, 0.02) * (h.rodas[0][2] - h.rodas[2][2]), -0.55, 0.55) - this.est) * k; }
     this.giro = g;
+    if (this.resto) { const [x, z] = this.resto, k = Math.exp(-dt * 1.6); o.x += x; o.z += z; this.resto = Math.abs(x) + Math.abs(z) < 0.02 ? null : [x * k, z * k]; }
     const fx = Math.sin(g), fz = Math.cos(g), za = h.rodas[0][2], zb = h.rodas[2][2], teto = (Number.isFinite(o.y) ? o.y : this.pos[1] || 1e4) + 2.2;
     const a = m.chao(o.x + fx * za, o.z + fz * za, teto, S), ya = S.y, nx = S.nx, nz = S.nz, b = m.chao(o.x + fx * zb, o.z + fz * zb, teto, S), yb = S.y;
     if (!a || !b) return;
@@ -144,9 +194,9 @@ class Motorista {
 
   vestir(tempo, acesas, chuva) {
     const q = this.q, p = this.pos, h = this.meta, gira = qEixo([1, 0, 0], this.rodado), est = qEixo([0, 1, 0], this.est);
-    for (let i = 0; i < 4; i++) { const w = this.rodas[i], l = qGirar(q, h.rodas[i]), k = qMult(q, i < 2 ? qMult(est, gira) : gira); w.p[0] = p[0] + l[0]; w.p[1] = p[1] + l[1]; w.p[2] = p[2] + l[2]; w.q = i % 2 ? qMult(k, VIRA) : k; w.luz[1] = 255 * embalo(this.vel / h.raio[0]); }
+    for (let i = 0; i < 4; i++) { const w = this.rodas[i], l = qGirar(q, h.rodas[i]), k = qMult(q, i < 2 ? qMult(est, gira) : gira); w.p[0] = p[0] + l[0]; w.p[1] = p[1] + l[1]; w.p[2] = p[2] + l[2]; w.q = i % 2 ? qMult(k, VIRA) : k; w.luz[1] = 255 * embalo(Math.abs(this.vel) / h.raio[0]); }
     const pisca = (tempo + this.sem) % 0.72 < 0.4 ? 255 : 0, s = this.curva?.seta ?? (this.prox?.seta && this.fim() < 38 ? this.prox.seta : 0), L = this.luz;
-    L[0] = acesas > 0.08 || chuva > 0.3 ? 205 : 0; L[1] = this.freando > 0.4 ? 255 : 0; L[2] = s > 0 ? pisca : 0; L[3] = s < 0 ? pisca : 0;
+    L[0] = acesas > 0.08 || chuva > 0.3 ? 205 : 0; L[1] = this.freando > 0.4 ? 255 : 0; L[2] = s > 0 || this.espera ? pisca : 0; L[3] = s < 0 || this.espera ? pisca : 0; this.mais[0] = this.curva?.k === 1 && this.curva.giros ? 255 : 0;
     const F = [Math.sin(this.giro), Math.cos(this.giro)], y = p[1], m = this.jogo.mundo;
     if (L[0] && this.olho < 110) this.pista = [4, 10, 19, 32].map((d) => { const z = d + h.compr / 2; return m.chao(p[0] + F[0] * z, p[2] + F[1] * z, y + 2.5, S) ? S.y - y - qGirar(q, [0, 0, h.compr / 2])[1] : 0; });
   }
@@ -267,9 +317,10 @@ export class Transito {
     }
     const todos = [jogador, ...outros, ...this.l], buzina = this.jogo.comandos?.buzina && this.jogo.estado === 'dirigindo';
     this.pressa = this.jogo.modo?.percurso ? [jogador, ...outros.filter((o) => o.piloto)] : buzina ? [jogador] : [];
+    const F = this.jogo.rend.cam.frente;
     this.l = this.l.filter((c) => {
-      const d = (c.olho = Math.hypot(c.pos[0] - P[0], c.pos[2] - P[2]));
-      if (c.morto || d > 340 || c.preso > 25 || !mundo.em(c.pos[0], c.pos[2]) || !c.andar(dt, todos, tempo)) { this.soltarNo(c); c.morto = true; return false; }
+      const dx = c.pos[0] - P[0], dz = c.pos[2] - P[2], d = (c.olho = Math.hypot(dx, dz)), foiEmbora = c.espera > 7 && (d > 150 || (d > 30 && (dx * F[0] + dz * F[2]) / d < 0.3));
+      if (c.morto || foiEmbora || d > 340 || c.preso > 25 || !mundo.em(c.pos[0], c.pos[2]) || !c.andar(dt, todos, tempo)) { this.soltarNo(c); c.morto = true; return false; }
       c.colocar(dt);
       c.vestir(tempo, acesas, chuva);
       return true;

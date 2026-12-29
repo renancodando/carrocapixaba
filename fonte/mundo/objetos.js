@@ -3,6 +3,7 @@ import { gl, programa, criarMalha, desenhar, apagarMalha } from '../motor/gl.js'
 import { caixaVisivel } from '../base/matematica.js';
 import { Peca } from './peca.js';
 import { MOLDES, Solto, derrubar } from '../fisica/solto.js';
+import { FECHO } from './interdicao.js';
 
 const ZINCO = [0.42, 0.43, 0.44], CONCRETO = [0.36, 0.345, 0.32], PRETO = [0.02, 0.02, 0.022], BRANCO = [0.7, 0.7, 0.68];
 export const CICLO = 45;
@@ -51,10 +52,26 @@ function modelos() {
   const MADEIRA = [0.3, 0.26, 0.2], mourao = new Peca().tubo([[0, -0.4, 0], [0, 0.6, 0.01], [0, 1.36, 0], [0, 1.4, 0]], [0.072, 0.066, 0.058, 0.03], 6, 12, MADEIRA), esticador = new Peca().tubo([[0, -0.5, 0], [0, 1.48, 0], [0, 1.53, 0]], [0.115, 0.1, 0.06], 7, 12, MADEIRA).tubo([[0, 0.05, 1.05], [0, 1.05, 0.06]], [0.05, 0.045], 5, 12, MADEIRA);
   const cupim = new Peca(), TERRA = [0.19, 0.118, 0.07], anel = [[0, 0.52], [0.17, 0.49], [0.37, 0.43], [0.55, 0.34], [0.69, 0.21], [0.76, 0.03]];
   anel.forEach(([y, r], k) => { for (let a = 0; a < 9; a++) { const t = (a / 9) * 6.28318, s = 1 + 0.14 * Math.sin(t * 2 + k * 0.9) + 0.1 * Math.sin(t * 5 + k * 2.1); cupim.por([Math.cos(t) * r * s, (y - (k ? 0 : 0.12)) * (1 + 0.1 * Math.sin(t * 3 + 1)), Math.sin(t) * r * s], [Math.cos(t), 0.15 + k * k * 0.12, Math.sin(t)], 13, TERRA); if (k) { const p = (k - 1) * 9 + a, q = (k - 1) * 9 + ((a + 1) % 9); cupim.quad(p, p + 9, q + 9, q); } } });
-  return { metal, concreto, trafo, longe, sinal, onibus, radar, placa, sol, cadeira, mourao, esticador, cupim };
+  /* pista fechada: barreira de plástico cheia d'água, cavalete zebrado, placa de obra e, na roça, porteira de tábua */
+  const LARANJA = [0.9, 0.2, 0.015], jersey = new Peca(), corte = [[0.3, 0], [0.3, 0.1], [0.15, 0.36], [0.1, 0.84], [-0.1, 0.84], [-0.15, 0.36], [-0.3, 0.1], [-0.3, 0]];
+  for (let k = 0; k < corte.length - 1; k++) {
+    const [z0, y0] = corte[k], [z1, y1] = corte[k + 1], n = [0, z0 - z1, y1 - y0];
+    jersey.quad(...[[0.98, y0, z0], [0.98, y1, z1], [-0.98, y1, z1], [-0.98, y0, z0]].map((p) => jersey.por(p, n, 14, BRANCO)));
+  }
+  for (const s of [1, -1]) { const q = corte.map(([z, y]) => jersey.por([0.98 * s, y, z], [s, 0, 0], 14, BRANCO)); for (let k = 0; k < 3; k++) jersey.quad(q[k], q[k + 1], q[6 - k], q[7 - k]); }
+  for (const x of [-0.5, 0.5]) jersey.caixa([x, 0.05, 0], [0.34, 0.1, 0.62], 14, [0.02, 0.02, 0.02]);
+  const cavalete = new Peca();
+  for (const y of [0.34, 0.7, 1.06]) cavalete.caixa([0, y, 0.05], [1.5, 0.2, 0.025], 15, BRANCO);
+  for (const x of [-0.62, 0.62]) cavalete.tubo([[x, 0, 0.27], [x, 1.2, 0.03]], [0.022], 4, 1, ZINCO).tubo([[x, 0, -0.33], [x, 1.2, 0.01]], [0.022], 4, 1, ZINCO);
+  cavalete.caixa([0, 0.2, -0.02], [1.24, 0.03, 0.03], 1, ZINCO);
+  const aviso = new Peca().chapa([0, 1.86, 0.03], 0.95, 0.95, 3, BRANCO, 0.04).tubo([[0, -0.2, 0], [0, 2.3, 0]], [0.032], 5, 1, ZINCO), TABUA = [0.21, 0.165, 0.12], porteira = new Peca();
+  for (const y of [0.3, 0.55, 0.8, 1.05, 1.3]) porteira.caixa([0, y, 0], [2.92, 0.13, 0.028], 16, TABUA);
+  for (const x of [-1.4, 0, 1.4]) porteira.caixa([x, 0.8, 0.03], [0.11, 1.2, 0.034], 16, TABUA);
+  { const q = Math.atan2(0.98, 1.34), c = Math.cos(q) * 0.83, s = Math.sin(q) * 0.83, l = 0.055; for (const m of [-1, 1]) porteira.quad(...[[-c - s * l, -s + c * l], [c - s * l, s + c * l], [c + s * l, s - c * l], [-c + s * l, -s - c * l]].map(([x, y]) => porteira.por([m * 0.7 + x * m, 0.8 + y, 0.05], [0, 0, 1], 16, TABUA))); }
+  return { metal, concreto, trafo, longe, sinal, onibus, radar, placa, sol, cadeira, mourao, esticador, cupim, jersey, cavalete, aviso, porteira };
 }
 /** O que o carro derruba, e onde a cadeirinha fica em volta do guarda-sol. */
-const DA_PRAIA = ['sol', 'cadeira'], CAI = ['placa', ...DA_PRAIA, 'mourao', 'esticador'];
+const DA_PRAIA = ['sol', 'cadeira'], CAI = ['placa', ...DA_PRAIA, 'mourao', 'esticador', 'cavalete'];
 const casa = (x, z) => (x >> 4) * 256 + (z >> 4);
 function* perto(grade, x, z, r = 4) { for (let i = (x - r) >> 4; i <= (x + r) >> 4; i++) for (let j = (z - r) >> 4; j <= (z + r) >> 4; j++) { const l = grade.get(i * 256 + j); if (l) yield* l; } }
 /** O arame de A até B passa por dentro da planta do carro? */
@@ -113,6 +130,11 @@ export default class Objetos {
       if (ant) vaos.push([ant, e]);
       ant = C[i + 5] ? e : null;
     }
+    for (let i = 0, F = b.fecho ?? []; i < F.length; i += 6) {
+      const t = FECHO[F[i]], aviso = t === 'aviso', roca = t === 'esticador' || t === 'mourao', e = [t, [F[i + 1] + b.ox, F[i + 2], F[i + 3] + b.oz, F[i + 4], aviso ? 0 : F[i + 5], 1, aviso ? F[i + 5] : 0, roca ? this.roca : 260]];
+      l.push(e);
+      if (t === 'mourao') vaos.push([l.at(-2), e]);
+    }
     for (let i = 0; i < K.length; i += 5) l.push(['cupim', [K[i] + b.ox, K[i + 1], K[i + 2] + b.oz, K[i + 3], (K[i + 3] * 5.3) % 1, K[i + 4], 0, this.roca]]);
     // placa sai da própria rua: velocidade da via, PARE de quem não tem preferência, lombada e praia
     const poe = (v, s, sentido, placa, folga = 0.7) => {
@@ -132,7 +154,7 @@ export default class Objetos {
     });
     const s = {};
     for (const [, d] of l) if (d[1] === null) { this.mundo.chao(d[0], d[2], 1e4, s); d[1] = s.y ?? 0; }
-    const g = { b, l, vaos, telas: new Map(), cai: l.filter(([t]) => CAI.includes(t)), grade: new Map() };
+    const g = { b, l, vaos, folga: b.fecho?.length ? 90 : 5, telas: new Map(), cai: l.filter(([t]) => CAI.includes(t)), grade: new Map() };
     // fazenda tem milhar de mourão por bloco: cada carro só pergunta pros da casinha dele
     const guarda = (m, x, z, i) => { const q = casa(x - b.ox, z - b.oz), c = m.get(q); if (c) c.push(i); else m.set(q, [i]); };
     for (const i of g.cai) guarda(g.grade, i[1][0], i[1][2], i);
@@ -158,7 +180,7 @@ export default class Objetos {
     for (const g of this.blocos.values()) {
       for (const c of corpos) {
         const x = c.p[0], z = c.p[2], b = g.b;
-        if (c.dormindo || c.vel < 0.4 || x < b.ox - 5 || z < b.oz - 5 || x > b.ox + 1029 || z > b.oz + 1029) continue;
+        if (c.dormindo || c.vel < 0.4 || x < b.ox - g.folga || z < b.oz - g.folga || x > b.ox + 1024 + g.folga || z > b.oz + 1024 + g.folga) continue;
         for (const i of perto(g.grade, x - b.ox, z - b.oz)) {
           const d = i[1];
           if (i.caiu || !(Math.abs(d[0] - x) < 4 && Math.abs(d[2] - z) < 4) || (DA_PRAIA.includes(i[0]) && !this.praia)) continue;
