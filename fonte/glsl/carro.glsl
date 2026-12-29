@@ -181,18 +181,6 @@ vec3 lampadas(vec3 n, vec3 v, float rug, vec3 f0) {
 #endif
   return s;
 }
-// lente de lanterna: lâmpada no meio, prisma espalhando e a beirada escura. acesa por igual ela parecia adesivo.
-// barra de LED é chapa reta virada pra trás, então pela normal ela já sai inteira acesa
-vec3 lente(vec3 n, vec3 borda, vec3 meio, float fraca, float forte) {
-  if (fraca + forte <= 0.) return vec3(0);
-  float k = smoothstep(.0085, .003, max(fwidth(vL.x), fwidth(vL.y))), c = abs(dot(n, vFre));
-  c *= c * c;
-  float miolo = c * c, prisma = 1. + k * (.45 * sin(vL.x * 390.) * sin(vL.y * 390.) - .16 * step(.8, fract(vL.y * 38.)));
-  // o olho lê vermelho fundo na lanterna e quase laranja no freio. sem teto as duas estouravam no msm rosa
-  fraca /= 1. + fraca * .85;
-  forte /= 1. + forte * .12;
-  return (borda * fraca + mix(borda, meio, miolo) * forte) * mix(.12, 1., miolo) * prisma;
-}
 vec3 reflexo(vec3 n, vec3 v, float rug) {
   return entorno(reflect(-v, n), rug);
 }
@@ -227,6 +215,76 @@ vec3 metalico(vec3 c, vec3 n, vec3 v, float rug, float oc) {
 vec3 envernizar(vec3 base, vec3 n, vec3 v, float oc, float rug, float forca) {
   float nv = max(dot(n, v), .03), F = fresnel(nv, .04) * forca;
   return base * (1. - F) + reflexo(n, v, rug) * F * ocReflexo(nv, oc, .05) + (min(brilhoSol(n, v, rug + .07, vec3(.04)), vec3(60.)) + lampadas(n, v, rug + .08, vec3(.04))) * forca;
+}
+// Farol e lanterna por dentro. A lente é lisa por fora e canelada por dentro; uns 3 cm atrás dela mora o refletor cromado com a lâmpada.
+// Nada disso é malha: o olho entra pela lente, entorta no acrílico e acha o fundo. Era um plástico vermelho liso, igual brinquedo de camelô.
+struct Peca { vec2 tam, w, cel, f; vec3 T, B; float px, fino, perto, R, r, beira, novo, canela, sorte; };
+// vCor: de ponta a ponta em x e y, largura e altura. cada cuia tem mais ou menos o tamanho que uma lâmpada pede
+Peca abrirLente(vec3 n, vec3 v, float cuia, float prof) {
+  Peca p;
+  float a = floor(vCor.a * 255. + .5), redonda = step(127.5, a), s = floor(mod(a, 128.) * .5) / 63.;
+  p.novo = mod(a, 2.);
+  p.tam = max(vec2(vCor.b, s * s) * .64, .004);
+  p.w = (vCor.rg - .5) * p.tam;
+  p.px = max(max(fwidth(p.w.x), fwidth(p.w.y)), 1e-5);
+  p.fino = smoothstep(.0022, .0008, p.px);
+  // base da peça tirada da derivada: vale pra lente deitada, em pé ou que dobra a quina
+  vec3 dx = dFdx(vP), dy = dFdy(vP), p2 = cross(dy, n), p1 = cross(n, dx);
+  p.T = normalize(p2 * dFdx(p.w.x) + p1 * dFdy(p.w.x) + 1e-9); p.B = normalize(p2 * dFdx(p.w.y) + p1 * dFdy(p.w.y) + 1e-9);
+  float nv = max(dot(n, v), .12), menor = min(p.tam.x, p.tam.y), base = menor < .045 ? max(menor, .015) : clamp(menor, .055, cuia);
+  p.canela = sin(p.w.x * 1257.) * p.fino;
+  vec2 fundo = p.w - vec2(dot(v, p.T), dot(v, p.B)) / (1.5 * sqrt(1. - (1. - nv * nv) / 2.25)) * min(prof, menor * .4) + vec2(p.canela * .0016 * (1. - p.novo), 0.);
+  vec2 nb = redonda > .5 ? vec2(1) : max(floor(p.tam / base + .5), 1.), q = (fundo / p.tam + .5) * nb, id = clamp(floor(q), vec2(0), nb - 1.);
+  p.cel = p.tam / nb; p.f = (q - id - .5) * p.cel; p.sorte = id.x;
+  p.R = .5 * min(p.cel.x, p.cel.y); p.r = length(p.f) / p.R; p.perto = smoothstep(p.R * 1.1, p.R * .3, p.px);
+  p.beira = redonda > .5 ? .5 * menor * (1. - length(vCor.rg * 2. - 1.)) : min(min(vCor.r, 1. - vCor.r) * p.tam.x, min(vCor.g, 1. - vCor.g) * p.tam.y);
+  return p;
+}
+// brilha: quanto cada pedaço acende. gato: quanto devolve o farol de quem vem atrás
+vec3 lanterna(vec3 tinta, vec3 n, vec3 v, float oc, out float brilha, out float gato) {
+  Peca p = abrirLente(n, v, .12, .03);
+  float grande = step(.045, min(p.tam.x, p.tam.y)), guia = p.novo * grande * step(.14, p.tam.x);
+  vec3 j = acaso3(vec3(floor(p.f * 170.), p.sorte)) - .5, m = normalize(n - (p.T * p.f.x + p.B * p.f.y) / p.R * .75 * p.perto + (p.T * j.x + p.B * j.y) * .34 * p.fino);
+  float cromo = smoothstep(1.32, .95, p.r) * p.perto + .55 * (1. - p.perto), lampada = smoothstep(.3, .2, p.r) * grande * p.perto * (1. - guia), dentro = mix(.45, 1., smoothstep(0., .006 + p.px, p.beira));
+  // carro novo não tem lâmpada: é filete de luz correndo a peça de ponta a ponta, com o miolo fumê
+  float alto = max(.0055, p.px * .7), filete = guia * (exp(-pow((p.w.y - .2 * p.tam.y) / alto, 2.)) + exp(-pow((p.w.y + .16 * p.tam.y) / alto, 2.)));
+  // no pé da peça mora o olho de gato
+  float faixa = p.tam.y > .1 && vCor.a < .5 ? smoothstep(.235, .215, vCor.g) * (1. - guia) : 0.;
+  vec2 h = fract(vec2(p.w.x + p.w.y * .5, p.w.y) * 230.) - .5;
+  float prisma = mix(.6, .35 + 1.1 * smoothstep(.5, .1, max(abs(h.x), abs(h.y))), p.fino);
+  gato = mix(.05, 1.1, faixa) * prisma;
+  brilha = mix((.34 + 1.05 * exp(-p.r * p.r * 2.2) + 1.6 * lampada) * (1. + .16 * p.canela) * mix(1., .3, faixa) * mix(1., .8 + .4 * step(.12, abs(p.f.y / p.cel.y) * 2.), p.perto * grande), .3 + 2.6 * filete, guia) * dentro;
+  vec3 volta = entorno(reflect(-v, m), .14) * mix(.1, .82, cromo) * (1. - .55 * smoothstep(.55, 1.2, p.r) * p.perto) * mix(1., .45, guia);
+  // a luz passa duas vezes na tinta: por isso vermelho de lanterna é fundo, e não vermelho de lata
+  vec3 c = mix(volta * tinta * tinta * (1. + .2 * p.canela) + fosco(tinta * .045, n, oc), fosco(tinta * mix(.05, .2, prisma), n, oc) + volta * tinta * tinta * .12, faixa) * dentro;
+  c = mix(c, c * .4 + fosco(vec3(.2, .19, .17) * tinta, n, oc), lampada * .55) + fosco(tinta * .3, n, oc) * min(filete, 1.);
+  return c * mix(.4, 1., oc);
+}
+// o olho lê vermelho fundo na lanterna e quase laranja no freio. sem teto as duas estouravam no msm rosa
+vec3 acender(vec3 borda, vec3 meio, float brilha, float fraca, float forte) {
+  fraca /= 1. + fraca * .85;
+  forte /= 1. + forte * .12;
+  return borda * fraca * brilha + mix(borda, meio, smoothstep(.7, 2., brilha)) * forte * brilha;
+}
+vec3 farolDe(vec3 n, vec3 v, float oc, out float brilha) {
+  Peca p = abrirLente(n, v, .19, .045);
+  vec3 fora = (p.T * p.f.x + p.B * p.f.y) / p.R;
+  float dentro = mix(.35, 1., smoothstep(0., .007 + p.px, p.beira));
+  if (p.novo < .5) {
+    // antigo: cuia cromada, capinha na frente da lâmpada e vidro riscado em pé, com tijolinho em cima
+    float k = smoothstep(.004, .0012, p.px), tijolo = step(.18, abs(fract(p.w.y * 38.) - .5)), lampada = smoothstep(.2, .13, p.r) * p.perto;
+    vec3 m = normalize(n - fora * .8 * p.perto + p.T * (sin(p.w.x * 520.) * .3 * k + sin(p.w.x * 130.) * .1) + p.B * (tijolo - .5) * .1 * k);
+    vec3 c = entorno(reflect(-v, m), .1) * vec3(.62, .64, .67) * (1. - .5 * smoothstep(.6, 1.25, p.r) * p.perto) + fosco(vec3(.05), n, oc);
+    brilha = (.45 + 1.1 * exp(-p.r * p.r * 2.) + 1.5 * lampada) * (1. + .15 * sin(p.w.x * 520.) * k);
+    return mix(c, c * .35, lampada * .8) * dentro * mix(.45, 1., oc);
+  }
+  // novo: fundo preto, bola de vidro do projetor com aro e o filete de LED no pé
+  float pequena = 1. - step(.05, min(p.tam.x, p.tam.y)), bola = max(smoothstep(.56, .56 - p.px / p.R - .02, p.r), pequena), aro = smoothstep(.56, .6, p.r) * smoothstep(.72, .67, p.r) * (1. - pequena), filete = exp(-pow((p.w.y + .34 * p.tam.y) / max(.0045, p.px * .7), 2.)) * (1. - pequena) * step(.2, p.tam.x);
+  vec3 nb = normalize(n + fora * 1.5), fundo = entorno(reflect(-v, normalize(n + p.B * .25 * sin(p.w.y * 210.) * p.perto)), .3) * .1 + fosco(vec3(.018), n, oc);
+  vec3 vidro = entorno(reflect(-v, nb), .03) * (.06 + .5 * pow(1. - max(dot(nb, v), 0.), 3.)) * vec3(.85, .92, 1.25) + entorno(normalize(-v - 1.2 * fora), .1) * vec3(.1, .11, .13);
+  vec3 c = mix(fundo, vidro, bola * p.perto) + entorno(reflect(-v, normalize(n + fora * .9)), .12) * .6 * aro * p.perto + fosco(vec3(.34), n, oc) * filete;
+  brilha = mix(.9, .06 + 2.4 * bola + .3 * aro, p.perto) + 1.1 * filete;
+  return c * dentro * mix(.45, 1., oc);
 }
 vec3 pintura(vec4 tinta, vec3 n, vec3 v, float oc, float suj) {
   vec3 c = tinta.rgb * tinta.rgb, nf = n;
@@ -412,22 +470,19 @@ void main() {
   else if (vC == 3) c = fosco(alb * mix(1., .6, uMolhado) + suj * .02, n, oc) + reflexo(n, v, .5) * .03 * oc;
 #endif
   else if (vC == 4) c = metalico(alb * .9, nl, v, rug, oc);
-  else if (vC == 5) { // farol: refletor facetado atrás de uma lente limpa
-    // lente canelada: o vidro espalha a rua em listra de pé, e no fundo tem o espelho com a lâmpada
-    float w = fwidth(vL.x), k = smoothstep(.0075, .002, w), h = smoothstep(.02, .006, w);
-    vec3 lateral = normalize(cross(vec3(0, 1, 0), vFre)), g = normalize(nl + lateral * (sin(vL.x * 480.) * .34 * k + sin(vL.x * 96.) * .1 * h) + vec3(0, sin(vL.y * 74.) * .12 * h, 0));
-    vec3 fundo = entorno(reflect(-v, g), .1), espalha = entorno(reflect(-v, normalize(nl + vFre * .6)), .3);
-    c = envernizar(mix(espalha, fundo, .6) * vec3(.5, .52, .55) * oc + fosco(vec3(.06), n, oc), nl, v, oc, .02, 1.);
-    float fr = max(dot(v, vFre), 0.);
-    luz = vec3(1., .95, .86) * uEmissao * vLz.x * (2600. + 3.2e5 * vLz.x * pow(fr, 34.) + 2.2e4 * fr * fr * fr);
-  } else if (vC == 6) {
-    c = envernizar(fosco(vec3(.3, .008, .008), n, oc), nl, v, oc, .03, 1.);
-    float tr = .3 + .7 * max(-dot(v, vFre), 0.);
-    luz = lente(n, vec3(1., .026, .012), vec3(1., .1, .03), uEmissao * tr * min(vLz.x, .5) * 900., uEmissao * tr * vLz.y * 7000.);
-  } else if (vC == 7) {
-    c = envernizar(fosco(vec3(.62, .2, .015), n, oc), nl, v, oc, .03, 1.);
-    luz = lente(n, vec3(1., .3, .015), vec3(1., .42, .05), 0., uEmissao * 8000. * (vL.x > 0. ? vLz.z : vLz.w));
-  } else if (vC == 8) { c = envernizar(fosco(vec3(.6), n, oc), nl, v, oc, .03, 1.); luz = vec3(1., .97, .9) * uEmissao * 6000. * vMs.x; }
+  else if (vC == 5) {
+    float brilha, fr = max(dot(v, vFre), 0.);
+    c = envernizar(farolDe(n, v, oc, brilha), nl, v, oc, .02, 1.);
+    luz = vec3(1., .95, .86) * uEmissao * vLz.x * (2600. + 3.2e5 * vLz.x * pow(fr, 34.) + 2.2e4 * fr * fr * fr) * brilha;
+  } else if (vC >= 6 && vC <= 8) { // lanterna, seta e ré são a msm peça com tinta diferente
+    float brilha, gato, tr = .3 + .7 * abs(dot(v, vFre));
+    vec3 tinta = vC == 6 ? vec3(.86, .045, .035) : vC == 7 ? vec3(.95, .42, .04) : vec3(.88);
+    c = envernizar(lanterna(tinta, n, v, oc, brilha, gato), nl, v, oc, .03, 1.);
+    luz = tinta * farol(vP, v, vec3(7.)) * gato;
+    if (vC == 6) luz += acender(vec3(1., .026, .012), vec3(1., .1, .03), brilha, uEmissao * tr * min(vLz.x, .5) * 900., uEmissao * tr * vLz.y * 7000.);
+    else if (vC == 7) luz += acender(vec3(1., .3, .015), vec3(1., .42, .05), brilha, 0., uEmissao * 8000. * (vL.x > 0. ? vLz.z : vLz.w));
+    else luz += vec3(1., .97, .9) * uEmissao * 6000. * vMs.x * brilha;
+  }
 #ifdef DENTRO
   else if (vC == 3) c = forrar(alb, n, v, .75, oc);
   else if (vC == 9) c = met > .5 ? metalico(alb * .9, n, v, rug, oc) : rug < .2 ? envernizar(forrar(alb, n, v, .5, oc), n, v, oc, rug, 1.) : forrar(alb, n, v, rug, oc);

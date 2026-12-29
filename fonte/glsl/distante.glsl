@@ -78,7 +78,7 @@ void main() {
   a *= mix(1., .7 + .6 * mix(g2, g3, .35 + .3 * perto), .35 + .45 * perto);
   // quanto mais escuro e verde o dado, mais fechada é a mata
   float mata = clamp(smoothstep(.085, .045, dot(c.rgb, vec3(.3, .55, .15))) * step(c.b, c.g * .8) + mato * .6, 0., 1.) * verde;
-  if (mata > 0.) { vec3 nc = n, am = mataLonge(xz, vP / dist, dist, nc); a = mix(a, am * (.6 + 7. * dot(c.rgb, vec3(.3, .55, .15))), mata); n = normalize(mix(n, nc, mata)); }
+  if (mata > 0.) { vec3 nc = n, am = mataLonge(xz, vP / dist, dist, 0., nc); a = mix(a, am * (.6 + 7. * dot(c.rgb, vec3(.3, .55, .15))), mata); n = normalize(mix(n, nc, mata)); }
   // cidade baixa: telhado, laje e quintal, um quadradinho cada
   vec2 id = floor(mat2(.92, .39, -.39, .92) * xz / 14.);
   float h = acaso(id);

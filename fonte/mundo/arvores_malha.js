@@ -44,6 +44,8 @@ class Copa {
   }
 }
 
+const V = (a, b, k = 1) => a.map((x, e) => x + b[e] * k), tam = (v) => Math.hypot(...v) || 1, un = (v) => v.map((x) => x / tam(v)), pt = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
 /** Galho de verdade: liga cada ramalhete ao tronco pelo caminho mais curto e engrossa conforme o que carrega. */
 function esqueleto(c, ramos, grossura, mastro) {
   const topo = Math.max(...ramos.map((r) => r[1])), baixo = Math.min(...ramos.map((r) => r[1])), rnd = sorteador(91);
@@ -62,7 +64,7 @@ function esqueleto(c, ramos, grossura, mastro) {
   for (let i = nos.length - 1; i > 0; i--) { peso[i] = Math.max(peso[i], 1); peso[nos[i].pai] += peso[i]; }
   const raio = (i) => grossura * (peso[i] / peso[0]) ** 0.6, filhos = nos.map(() => []), nota = (a, b) => peso[b] - peso[a];
   for (let i = 1; i < nos.length; i++) filhos[nos[i].pai].push(i);
-  const fila = [[0]], V = (a, b, k = 1) => a.map((x, e) => x + b[e] * k), tam = (v) => Math.hypot(...v) || 1, un = (v) => v.map((x) => x / tam(v)), pt = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const fila = [[0]];
   // cada pernada é um tubo só, do pé até a ponta. era um tubo por pedaço e aparecia fresta de céu no meio do tronco
   while (fila.length) {
     const l = fila.pop();
@@ -129,7 +131,8 @@ export function deCopa(d, camada, { tronco = 0.2, esc = [1, 1, 1], qtd = 999, ta
   if (poda) cartas = cartas.filter((p, i) => p[1] > poda * (0.9 + ((i * 0.618) % 1) * 0.25));
   if (so) so = [...pos(so), so[3]];
   if (so) cartas = cartas.filter((p) => Math.hypot(p[0] - so[0], p[1] - so[1], p[2] - so[2]) < so[3]).map((p) => [p[0] - so[0], Math.max(p[1] - so[1] + so[3] * 0.45, 0.15), p[2] - so[2]]);
-  if (d.mastro) esqueleto(c, d.ramos.map(pos), tronco, d.mastro.map(pos));
+  if (d.corpo) d.corpo(c);
+  else if (d.mastro) esqueleto(c, d.ramos.map(pos), tronco, d.mastro.map(pos));
   else if (tronco) esqueleto(c, d.ramos.map(pos).map(estica).filter((r) => r[1] > poda * 0.85 && cartas.filter((p) => Math.hypot(p[0] - r[0], p[1] - r[1], p[2] - r[2]) < d.raio * 1.3).length > 3), tronco);
   const n = cartas.length, meio = [0, 1, 2].map((e) => cartas.reduce((t, p) => t + p[e], 0) / n), R = Math.max(...cartas.map((p) => Math.hypot(p[0] - meio[0], (p[1] - meio[1]) * 1.3, p[2] - meio[2]))) || 1;
   const lista = cartas.map(([x, y, z, k = 1]) => ({ p: [x, y, z], cel: celas[(rnd() * celas.length) | 0], r: d.raio * tam * k * (0.82 + rnd() * 0.4), g: (rnd() - 0.5) * (andares ? 0.5 : gira), lado: rnd() < 0.5 ? -1 : 1, broto: rnd() })), chato = andares ? 0.56 : 1;
@@ -153,9 +156,11 @@ export function deCopa(d, camada, { tronco = 0.2, esc = [1, 1, 1], qtd = 999, ta
     const luz = [-1, 1].map((b) => { const q = [p[0], p[1] + b * r * 0.5 * chato, p[2]]; return banho((w) => corda(q, w) * folha); });
     c.quad(...[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => c.por(p, f, [((cel % 2) + 0.5 + a * lado * 0.494) / 2, (Math.floor(cel / 2) + 0.5 - b * 0.494) / 2], 0.3 + dist * 0.7, camada, 0, [a * cg - b * sg * chato, a * sg + b * cg * chato], luz[b > 0 ? 1 : 0], broto * 1.2 - 0.75 + luz[1][0] * 0.5)));
   }
+  const grosso = c.i.length;
+  d.raizes?.(c);
   // elipsoide que abraça a copa: diz onde o raio de sol sai dela, pra sombra do prédio do lado entrar na conta
   const ys = cartas.map((p) => p[1]).sort((a, b) => a - b), rs = cartas.map((p) => Math.hypot(p[0], p[2])).sort((a, b) => a - b), y0 = ys[(n * 0.03) | 0] - d.raio * 0.35, y1 = ys[(n * 0.97) | 0] + d.raio * 0.45, rx = rs[(n * 0.93) | 0] + d.raio * 0.45;
-  return Object.assign(c.fechar(), { miolo: [0, (y0 + y1) / 2, 0, acende], copa: [rx, (y1 - y0) / 2] });
+  return Object.assign(c.fechar(), { miolo: [0, (y0 + y1) / 2, 0, acende], copa: [rx, (y1 - y0) / 2], grosso });
 }
 
 const juntas = (rnd, centro, raio, n, chato = 0.7) => Array.from({ length: n }, () => { const a = rnd() * 6.2832, h = rnd() * 2 - 1, r = raio * Math.cbrt(rnd()), s = Math.sqrt(1 - h * h); return [centro[0] + Math.cos(a) * s * r, centro[1] + h * r * chato, centro[2] + Math.sin(a) * s * r]; });
@@ -199,6 +204,57 @@ export function deCopaSolta({ semente, alt, larg, raio, pernadas, cheio }) {
     }
   }
   return { cartas, ramos, raio };
+}
+
+/** Cano simples que segue os pontos: raiz de mangue não carrega ninguém, dispensa o esqueleto. */
+function cano(c, P, raio, lados, luz) {
+  let ant = null, U = [1, 0, 0];
+  P.forEach((p, k) => {
+    const w = un(V(P[Math.min(k + 1, P.length - 1)], P[Math.max(k - 1, 0)], -1));
+    U = un(V(U, w, -pt(U, w)));
+    const T = [w[1] * U[2] - w[2] * U[1], w[2] * U[0] - w[0] * U[2], w[0] * U[1] - w[1] * U[0]];
+    const anel = Array.from({ length: lados + 1 }, (_, q) => { const g = ((q % lados) / lados) * 6.28318, n = [0, 1, 2].map((e) => U[e] * Math.cos(g) + T[e] * Math.sin(g)); return c.por(V(p, n, raio(k / (P.length - 1))), n, [q / lados, (k * 0.4) / CASCA], 0, 0, luz(p[1])); });
+    if (ant) for (let q = 0; q < lados; q++) c.quad(ant[q], ant[q + 1], anel[q + 1], anel[q]);
+    ant = anel;
+  });
+}
+
+/** Mangue-vermelho: tronco fino que nem encosta na lama, em pé numa gaiola de raiz arqueada. Vem a touceira inteira de uma vez, senão fechar a copa custava o quádruplo de árvore. */
+export function deMangue({ semente, alt, larg, raio, pes, galhos, cheio }) {
+  const rnd = sorteador(semente), cartas = [], troncos = [];
+  for (let p = 0; p < pes; p++) {
+    const k = Math.sqrt((p + 0.3) / pes), az = p * 2.39996 + rnd() * 0.7, o = [Math.cos(az) * larg * k * 0.74, 0, Math.sin(az) * larg * k * 0.74], topo = alt * (1 - 0.3 * k * k) * (0.88 + rnd() * 0.2), ramos = [];
+    for (let g = 0; g < galhos; g++) {
+      const a = g * 2.39996 + rnd() * 1.2, r = larg * 0.5 * Math.sqrt((g + 0.3) / galhos) * (0.8 + rnd() * 0.4), q = [o[0] + Math.cos(a) * r, topo - 0.5 - r * r * 0.12 - rnd() * 0.8, o[2] + Math.sin(a) * r];
+      ramos.push(V(q, [o[0], 1.05, o[2]], -1));
+      cartas.push(...juntas(rnd, q, 0.95, cheio, 0.55));
+    }
+    troncos.push({ o, ramos });
+  }
+  const escuro = (y) => 0.2 + 0.22 * limitar(y / 1.6, 0, 1), claro = () => 0.3;
+  const corpo = (c) => {
+    for (const { o, ramos } of troncos) {
+      const g = 0.085 + rnd() * 0.03, alto = Math.min(...ramos.map((r) => r[1])) + 1.05, forq = [o[0] + (rnd() - 0.5) * 0.5, alto * 0.72, o[2] + (rnd() - 0.5) * 0.5], meio = [(o[0] + forq[0]) / 2 + (rnd() - 0.5) * 0.25, (0.8 + forq[1]) / 2, (o[2] + forq[2]) / 2 + (rnd() - 0.5) * 0.25];
+      cano(c, [[o[0], 0.72, o[2]], [o[0], 1.15, o[2]], meio, forq], (s) => g * (1 - 0.35 * s) * (s < 0.1 ? 0.7 : 1), 6, claro);
+      for (const r of ramos) { const p = [o[0] + r[0] * 0.92, r[1] + 1.0, o[2] + r[2] * 0.92]; cano(c, [V(forq, [0, -0.1, 0]), [forq[0] * 0.45 + p[0] * 0.55, forq[1] * 0.62 + p[1] * 0.38, forq[2] * 0.45 + p[2] * 0.55], p], (s) => g * (0.6 - 0.42 * s), 4, claro); }
+    }
+  };
+  /* raiz vem por último na lista de triângulos: a sombra de longe corta ela fora e ninguém dá falta */
+  const raizes = (c) => {
+    for (const { o, ramos } of troncos) {
+      const n = 6 + ((rnd() * 3) | 0);
+      for (let i = 0; i < n; i++) {
+        // sai quase deitada do tronco, faz o arco e finca de pé na lama. a mais alta vai mais longe
+        const a = (i / n) * 6.28318 + rnd() * 0.5, h = 0.8 + (i % 3) * 0.42 + rnd() * 0.25, longe = 0.45 + h * 0.62 + rnd() * 0.4, gr = 0.028 + rnd() * 0.014, arco = (l, y, b, x, z) => (s) => [x + Math.cos(b) * l * Math.sin(s * 1.5708), y * Math.max(Math.cos(s * 1.5708), 0) ** 0.85 - 0.22 * s, z + Math.sin(b) * l * Math.sin(s * 1.5708)], ponto = arco(longe, h, a, o[0], o[2]);
+        cano(c, [0, 0.25, 0.5, 0.75, 1].map(ponto), (s) => gr * (1.25 - 0.45 * s), 3, escuro);
+        // e a raiz solta outra raiz no meio do caminho
+        if (rnd() < 0.55) { const m = ponto(0.45); cano(c, [0, 0.45, 1].map(arco(0.35 + rnd() * 0.45, m[1], a + (rnd() - 0.5) * 1.3, m[0], m[2])), (s) => gr * (0.85 - 0.25 * s), 3, escuro); }
+      }
+      // as que descem direto do galho, feito corda
+      for (let i = 0; i < 2; i++) { const r = ramos[(rnd() * ramos.length) | 0], x = o[0] + r[0] * 0.6, z = o[2] + r[2] * 0.6, y = 1.05 + r[1] * 0.62; cano(c, [[x, y, z], [x + 0.09, y * 0.55, z - 0.07], [x + 0.02, -0.2, z]], () => 0.01, 3, escuro); }
+    }
+  };
+  return { cartas, ramos: [], corpo, raizes, raio };
 }
 
 /** Coqueiro (ou palmeira): estipe curvo com anel de folha caída e copa em espiral áurea. */

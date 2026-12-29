@@ -26,7 +26,7 @@ void main() {
 #ifdef PASSE_SOMBRA
 flat in ivec2 vT;
 in vec2 vUV;
-void main() { if (vT.x == 6 && fract(vUV.x / .13) > .3 && vUV.y > .3) discard; }
+void main() { if (vT.x == 13 || (vT.x == 6 && fract(vUV.x / .13) > .3 && vUV.y > .3)) discard; }
 #else
 #incluir mundo
 uniform sampler2DArray tFachada;
@@ -160,6 +160,19 @@ vec3 comodo(vec3 r, vec3 o, vec3 cx, vec2 h, out float fundo) {
   if (q.y < .85 && abs(q.x - cx.x * h.y) < .95) return mix(vec3(.13, .08, .05), vec3(.2, .22, .26), h.x); // sofá
   return tom;
 }
+// alvenaria em fiada: tijolo baiano, bloco de concreto, canjiquinha. devolve sorteio de cada peça e o quanto ali é massa
+vec2 fiada(vec2 p, vec2 tam, float junta) {
+  vec2 q = p / tam;
+  q.x += floor(q.y) * .5;
+  vec2 w = (.5 - abs(fract(q) - .5)) * tam, aa = fwidth(p) + junta * .5;
+  float some = smoothstep(tam.y * .7, tam.y * .2, max(aa.x, aa.y) - junta * .5);
+  return vec2(mix(.5, acaso(floor(q)), some), mix(junta / tam.y, 1. - smoothstep(junta - aa.y, junta + aa.y, min(w.x, w.y)), some));
+}
+vec3 baiano(vec2 p) {
+  vec2 f = fiada(p, vec2(.3, .2), .012);
+  return mix(vec3(.36, .13, .06) * (.7 + .6 * f.x) * (.9 + .1 * sin(p.y * 157.)), vec3(.27, .25, .22), f.y * .9);
+}
+vec3 bloco(vec2 p) { vec2 f = fiada(p, vec2(.4, .2), .01); return mix(vec3(.25, .245, .23) * (.82 + .3 * f.x), vec3(.31, .3, .28), f.y * .8); }
 // que tipo de comércio mora atrás de cada letreiro: 0 prateleira, 1 mesa e balcão, 2 roupa, 3 lavanderia, 4 salão, 5 vazia, 6 feira e carne, 7 oficina
 const int RAMO[32] = int[32](1, 1, 0, 0, 1, 4, 0, 1, 6, 4, 7, 1, 0, 0, 1, 0, 6, 1, 0, 0, 7, 0, 1, 2, 6, 2, 1, 3, 4, 1, 5, 7);
 // a loja vem assada em planos: parede do fundo e duas fileiras de móvel. aqui só se acha onde o olhar bate em cada um
@@ -189,6 +202,8 @@ void main() {
   int t = vT.x;
   bool tijolo = (vT.y & 1) != 0 && t < 5, frente = (vT.y & 2) != 0 && t < 5;
   int est = (vT.y >> 2) & 7;
+  bool cru = t == 0 && (est == 2 || est == 3); // lateral que ficou no reboco. a conta é do malha_predios.js
+  if (cru) est -= 2;
   float dist = length(vP), perto = smoothstep(120., 30., dist), s = vD.x;
   vec2 xz = vP.xz + uAtlas.xy, uv = xz * uAtlas.z;
   vec3 n = normalize(vN), v = vP / dist, emite = vec3(0);
@@ -249,12 +264,7 @@ void main() {
     vec2 nd = b.xy * 2. - 1.;
     nd *= step(.02, length(nd));
     if (tijolo) { // tijolo baiano sem reboco, com a massa escorrida e a viga de concreto no pé de cada andar
-      vec2 q = vec2(vUV.x / .3, vUV.y / .2);
-      q.x += .5 * mod(floor(q.y), 2.);
-      vec2 w = fract(q), id = floor(q);
-      float massa = 1. - smoothstep(.0, .05, w.x) * smoothstep(1., .95, w.x) * smoothstep(.0, .09, w.y) * smoothstep(1., .91, w.y);
-      parede = mix(vec3(.36, .13, .06) * (.7 + .6 * acaso(id)) * (.85 + .15 * sin(w.y * 25.)), vec3(.27, .25, .22), massa * .9);
-      parede = mix(parede, vec3(.25, .24, .22), smoothstep(.09, .07, fract(vUV.y / pe)));
+      parede = mix(baiano(vUV), vec3(.25, .24, .22), smoothstep(.09, .07, fract(vUV.y / pe)));
       parede = mix(vec3(.3, .16, .1), parede, smoothstep(140., 30., dist));
     } else {
       float topo = vD.w - vUV.y, idade = acaso1(s * .03), acab = acaso1(s * .023), junta = 0.;
@@ -279,9 +289,29 @@ void main() {
             ap = 1.;
             apoio = mix(mix(vec3(.5, .46, .38), apoio * 1.4, step(.6, qual)) * (.94 + .12 * acaso(floor(q)) * some), vec3(.2), smoothstep(.465, .485, max(w.x, w.y)) * some * .7);
             m.rug = .3;
+          } else if (modo < .7 && t == 0 && !cru) {
+            // friso de massa pintado de outra cor: na platibanda, na laje de cada andar e nas quinas
+            float claro = dot(vCor, vec3(.3, .55, .15));
+            apoio = claro < .55 || (claro < .72 && qual > .3) ? vec3(.78, .77, .74) : mix(apoio, vCor * .5, step(.36, qual));
+            ap = max(smoothstep(aa.y, -aa.y, topo + .02), smoothstep(aa.y, -aa.y, abs(fract(vUV.y / pe + .5) - .5) * pe - .09) * step(.6, vUV.y));
+            if (modo > .55) ap = max(ap, smoothstep(aa.x, -aa.x, beira - .2));
+            parede *= 1. - .35 * smoothstep(.05, .0, abs(fract(vUV.y / pe + .5) * pe - .5 * pe + .11)) * step(.6, vUV.y) * perto; // sombrinha embaixo do ressalto
+          } else if (modo < .8 && t == 0 && frente && nc > 1.5 && cel.x == floor(nc * .5)) {
+            // pano de pedra do lado da porta, o luxo possível
+            vec2 f = fiada(vUV, vec2(.31, .06), .004);
+            apoio = mix(vec3(.2, .185, .165), qual < .5 ? vec3(.42, .33, .22) : vec3(.36, .35, .33), f.x) * (1. - .7 * f.y);
+            nd += vec2(0., f.x - .5) * .12 * perto;
+            ap = 1.;
           }
         }
         parede = mix(parede, apoio, ap);
+      }
+      if (cru) {
+        // reboco cinza, mancha de cada dia de serviço, a viga aparecendo e a chuva que lava só onde quer
+        float dia = ruidoV(vUV * vec2(.32, .55) + s), colher = ruidoV(vUV * vec2(2.1, 3.3) + s);
+        parede = mix(vec3(.265, .25, .225), vec3(.37, .355, .325), dia) * (.86 + .24 * colher);
+        parede = mix(parede, vec3(.3, .295, .28) * (.85 + .2 * ruidoV(vUV * vec2(9., 1.3))), smoothstep(.02, -.02, min(abs(fract(vUV.y / pe + .5) - .5) * pe - .13, min(vUV.x, larg - vUV.x) - .16)) * .75 * step(1.5, larg));
+        m.rug = .95;
       }
       if (t == 1 && acab < .5) { // pastilha: a pele de prédio de praia, porque tinta aqui não dura dois verões
         float l = acab < .3 ? .1 : .05;
@@ -418,13 +448,43 @@ void main() {
       vec4 d = graudo(vUV * .5, 12.);
       float ex = float(vT.y);
       bool portao = ex == floor(acaso1(s * .01) * 3.) && vD.z > 2.2;
+      vec3 tan = vec3(-n.z, 0., n.x);
       if (portao && vUV.x > .15 && vUV.x < vD.z - .15 && vUV.y < vD.w - .12) {
-        vec2 f = vec2((vUV.x - .15) / (vD.z - .3), vUV.y / vD.w);
-        vec4 a = texture(tFachada, vec3(f, 6.)), b = texture(tFachadaN, vec3(f, 6.));
-        m.cor = a.rgb * a.rgb * mix(vec3(.55), vCor, .35);
-        m.n = normalize(n + vec3(-n.z, 0., n.x) * (b.x * 2. - 1.) + vec3(0, 1, 0) * (b.y * 2. - 1.));
-        m.rug = .55;
+        vec2 f = vec2((vUV.x - .15) / (vD.z - .3), vUV.y / vD.w), aa = fwidth(vUV) + .001;
+        float gosto = acaso1(s * .061), q = acaso1(s * .083);
+        vec3 tinta = q < .3 ? vec3(.5, .5, .49) : q < .48 ? vec3(.12, .06, .035) : q < .62 ? vec3(.028) : q < .8 ? vec3(.62, .61, .58) : q < .9 ? vec3(.035, .11, .06) : vec3(.05, .09, .2);
+        float quadro = max(smoothstep(.07 + aa.x, .07 - aa.x, min(vUV.x - .15, vD.z - .15 - vUV.x)), smoothstep(.06 + aa.y, .06 - aa.y, min(vUV.y - .04, vD.w - .12 - vUV.y)));
+        quadro = max(quadro, smoothstep(.05 + aa.x, .05 - aa.x, abs(vUV.x - vD.z * .5)));
+        if (gosto < .4) {
+          vec4 a = texture(tFachada, vec3(f, 6.)), b = texture(tFachadaN, vec3(f, 6.));
+          m.cor = a.rgb * a.rgb * tinta * 2.;
+          m.n = normalize(n + tan * (b.x * 2. - 1.) + vec3(0, 1, 0) * (b.y * 2. - 1.));
+        } else if (gosto < .62) { // ripa de alumínio deitada
+          float r = fract(vUV.y / .11), some = smoothstep(.07, .02, aa.y);
+          m.cor = tinta * mix(1., mix(.35, 1.08, smoothstep(.0, .16, r)), (1. - quadro) * some);
+          m.n = normalize(n + vec3(0, 1, 0) * (smoothstep(.3, 0., r) - smoothstep(.8, 1., r)) * .5 * some * (1. - quadro));
+        } else if (gosto < .78) { // tábua em pé, com travessa
+          float r = vUV.x / .14, w = abs(fract(r) - .5), trave = smoothstep(.06 + aa.y, .06 - aa.y, abs(abs(vUV.y - vD.w * .46) - vD.w * .27));
+          m.cor = vec3(.2, .105, .05) * (.7 + .5 * acaso1(floor(r) + s)) * (.7 + .5 * ruidoV(vec2(vUV.x * 60., vUV.y * 2.5 + s)));
+          m.cor *= 1. - .75 * smoothstep(.42, .48, w) * (1. - trave) * smoothstep(.09, .03, aa.x);
+          m.cor *= 1. + .25 * trave;
+        } else { // de ferro vazado: dá pra ver o quintal inteiro, cachorro incluso
+          float barra = smoothstep(.011 + aa.x, .011 - aa.x * .5, abs(fract(vUV.x / .125) - .5) * .125), trave = smoothstep(.02 + aa.y, .02 - aa.y, abs(vUV.y - vD.w * .5));
+          if (max(max(barra, trave), quadro) < .15 + .7 * grao(gl_FragCoord.xy + 5.588 * mod(uQuadroN, 8.))) discard;
+          m.cor = tinta;
+        }
+        m.cor *= 1. - vec3(.3, .4, .48) * smoothstep(.45, .02, vUV.y) * ruidoV(vec2(vUV.x * 5., vUV.y * 2. + s)); // ferrugem e barro começam pelo pé
+        m.rug = .5;
       } else {
+        // nem todo muro ganhou massa e tinta. e o que ganhou um dia desbota
+        float obra = acaso1(s * .047);
+        vec3 cor0 = m.cor;
+        if (obra < .1) m.cor = baiano(vUV);
+        else if (obra < .24) m.cor = bloco(vUV);
+        else if (obra < .31) { m.cor = vec3(.2, .19, .175) * (.6 + .8 * ruidoV(vUV * 46.)); d.zw *= 5.; } // chapisco
+        else if (obra < .38) { vec2 f = fiada(vUV, vec2(.31, .06), .004); m.cor = mix(vec3(.2, .185, .165), vec3(.42, .34, .23), f.x) * (1. - .7 * f.y); }
+        if (obra < .38) m.cor = mix(m.cor, cor0, smoothstep(.03, -.03, min(min(vUV.x, vD.z - vUV.x) - .1, vD.w - .1 - vUV.y)) * step(.24, obra)); // pilarete e cinta por cima
+        m.cor *= 1. - .3 * smoothstep(.012, .0, abs(vD.w - .06 - vUV.y)) * smoothstep(40., 12., dist); // pingadeira
         m.cor *= mix(1., d.x, .22) * (.94 + .12 * ruidoV(vUV * .3 + s)) * (1. - vec3(.3, .33, .4) * smoothstep(.6, 0., vUV.y) * ruidoV(vUV * vec2(1.4, .7) + s));
         m.cor *= 1. - vec3(.3, .28, .33) * smoothstep(.5, .95, ruidoV(vec2(vUV.x * 3.4, vUV.y * .4 + s))) * smoothstep(1.1, 0., vD.w - vUV.y) * acaso1(s * .07);
         bool fora = ex < 8.5; // ninguém picha o muro por dentro
@@ -436,6 +496,17 @@ void main() {
         m.n = normalize(n + (vec3(-n.z, 0., n.x) * d.z - vec3(0, 1, 0) * d.w) * .05 * perto);
       }
     }
+  } else if (t == 13) {
+    vec2 aa = fwidth(vUV) + 1e-4;
+    float haste = smoothstep(.009 + aa.x, .009 - aa.x, abs(fract(vUV.x / 1.6 + .5) - .5) * 1.6) * step(vUV.y, .47), fio;
+    if (vT.y == 1) { // concertina: volta em cima de volta
+      fio = 9.;
+      for (float i = -1.; i < 2.; i++) { vec2 q = vec2(vUV.x - (floor(vUV.x / .17) + i + .5) * .17, vUV.y - .23) / vec2(.17, .22); fio = min(fio, abs(length(q) - 1.) * .19); }
+    } else fio = abs(fract((vUV.y - .02) / .11) - .5) * .11 + step(.47, vUV.y);
+    if (max(haste, clamp((vT.y == 1 ? .007 : .0022) / (aa.y + .001), 0., 1.) * smoothstep(aa.y * 1.2 + .003, 0., fio)) < grao(gl_FragCoord.xy + 5.588 * mod(uQuadroN, 8.))) discard;
+    m.cor = haste > .5 ? vec3(.42) : vec3(.34, .35, .36);
+    m.rug = .4; m.f0 = .3;
+    m.oc = 1.;
   } else {
     m.oc = 1.;
     float plano = 0.;

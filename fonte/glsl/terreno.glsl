@@ -4,14 +4,20 @@ layout(location = 1) in float aAlt;
 layout(location = 2) in vec2 aNor;
 layout(location = 3) in float aCopa; // 1/20 m
 uniform vec3 uBloco;
+uniform sampler2D tAbrigo;
+uniform vec4 uAbrigoL;
 out vec3 vP;
 out vec3 vN;
 out float vCopa;
+out float vAberto; // 1 = praia de mar aberto, 0 = fundo de baía
 void main() {
   vec3 p = vec3(aGrade.x * 8., aAlt * .03125, aGrade.y * 8.) + uBloco;
   // mata vista de longe é um tapete só: o chão sobe até a copa e as árvores furam por cima
   vCopa = aCopa * .05 * smoothstep(110., 250., length(p.xz));
   p.y += vCopa;
+#ifndef PASSE_SOMBRA
+  vAberto = uAbrigoL.z > 0. ? textureLod(tAbrigo, (p.xz + uAbrigoL.xy) * uAbrigoL.zw, 0.).r : 1.;
+#endif
   vP = curvar(p);
   vN = vec3(aNor.x, sqrt(max(1. - dot(aNor, aNor), 0.)), aNor.y);
   gl_Position = uVP * vec4(vP, 1.);
@@ -26,6 +32,7 @@ void main() {}
 in vec3 vP;
 in vec3 vN;
 in float vCopa;
+in float vAberto;
 out vec4 cor;
 // camada, repetição por metro, força da normal, contraste
 const vec4 MAT[11] = vec4[11](vec4(5, .25, .4, .5), vec4(5, .8, .16, .2), vec4(6, .5, .9, 1.), vec4(6, .25, 1., 1.1), vec4(7, .25, 1., 1.), vec4(4, .25, .7, .8), vec4(8, .125, 1.3, 1.1), vec4(4, .25, .5, .7), vec4(6, .25, .9, 1.), vec4(6, .25, .8, 1.), vec4(13, .25, .4, .6));
@@ -117,6 +124,14 @@ void main() {
     if (pele.g > .04) lago = 0.;
     if (k == 0) k = pele.g > .04 ? 1 : 9;
   }
+  // na beira da baía o avião fotografou água, e a margem vinha pintada de mar. ali é pedra jogada, lodo ou capim
+  if (k > 1 && alt < 3.4) {
+    float mar = smoothstep(.05, .08, (macro.b - macro.r) / max(macro.r + macro.g + macro.b, .01)) * step(macro.g, macro.b + .02) * smoothstep(3.4, 2.4, alt);
+    if (mar > 0.) {
+      if (k != 9 && mar > .5 && alt < 1.1 + torto.x * .5) k = 6;
+      macro.rgb = mix(macro.rgb, (k == 9 ? vec3(.24, .225, .17) : k == 6 ? vec3(.34, .33, .31) : k == 7 || k == 10 ? vec3(.4, .39, .36) : vec3(.25, .285, .18)) * (.75 + .5 * ruidoV(xz * .35)), mar);
+    }
+  }
   macro.rgb = semLona(macro.rgb, k);
   vec4 mt = MAT[min(k, 10)];
   Material m;
@@ -136,6 +151,9 @@ void main() {
     m.cor *= mix(vec3(1), mix(vec3(.8, .86, .74), vec3(1.22, 1.1, .86), smoothstep(.3, .7, chapa)), .8 * smoothstep(12., 70., dist));
     m.cor = mix(m.cor * (1. - .3 * gado), mix(vec3(.165, .118, .07), m.cor * 1.25, .45), gado * .6);
   }
+  // chão de mangue: lama preta, lisa, com poça da última maré e pau de raiz espetado. onde tem capim não é mangue
+  float lama = k == 9 && alt < 1.5 ? smoothstep(.07, .01, pele.a) * smoothstep(1.5, 1.3, alt) : 0.;
+  if (lama > 0.) m.cor = mix(m.cor, mix(vec3(.03, .026, .02), vec3(.066, .055, .04), smoothstep(.3, .75, tufo)) * (.8 + .4 * ruidoV(xz * 2.3)), lama);
   float agarra = 0.;
   if (k == 6) m.cor = pedra(macro.rgb, xz, alt, px, n, agarra);
   // pátio: a foto aérea conta se é cimento ou asfalto cansado
@@ -225,21 +243,29 @@ void main() {
   // onde a árvore de verdade já parou de ser desenhada, o chão vira copa
   float so = smoothstep(ALCANCE * .62, ALCANCE * .95, dist), copa = max((k == 4 ? smoothstep(.42, .56, n.y) : k == 3 ? .6 * (1. - ingreme * .7) : 0.) * so, smoothstep(.3, 2.4, vCopa));
   // com árvore por cima, isso aqui é só o vão entre as copas
-  if (copa > 0.) { vec3 nc = n, a = mataLonge(xz, normalize(vP), dist, nc) * mix(.7, 1., so); m.cor = mix(m.cor, a, copa); m.n = normalize(mix(m.n, nc, copa)); m.oc = mix(m.oc, 1., copa); }
+  if (copa > 0.) { vec3 nc = n, a = mataLonge(xz, normalize(vP), dist, float(k == 9), nc) * mix(.7, 1., so); m.cor = mix(m.cor, a, copa); m.n = normalize(mix(m.n, nc, copa)); m.oc = mix(m.oc, 1., copa); }
   // mata não devolve sol igual parede: folha faz sombra em folha
   if (k == 4 || k == 3 || k == 9) m.oc *= mix(.84, 1., copa);
   if (k == 2 || k == 8) m.cor *= .9;
   // areia onde a onda lambe fica escura e lisa
-  float sobe = alt - uAtlas.w, lambe = smoothstep(uMar.x * .55 + .55, .1, sobe - .25 * ruidoV(xz * .05)) * step(sobe, 3.);
+  float sobe = alt - uAtlas.w, lambe = smoothstep(uMar.x * .55 * vAberto + mix(.22, .55, vAberto), .1 * vAberto, sobe - .25 * ruidoV(xz * .05) * vAberto) * step(sobe, 3.);
   if (lambe > 0. && alt < 6.) {
     m.cor *= mix(1., .52, lambe);
-    m.rug = mix(m.rug, .16, lambe * lambe);
-    m.n = normalize(mix(m.n, n, lambe * .8));
+    m.rug = mix(m.rug, k == 1 ? .16 : k == 9 ? .3 : .45, lambe * lambe);
+    m.n = normalize(mix(m.n, n, lambe * (k == 1 ? .8 : .25)));
     m.f0 = .025;
+  }
+  if (lama > 0. && vCopa < .5) {
+    float poca = smoothstep(.56, .66, ruidoV(xz * .31 + 5.) * .7 + ruidoV(xz * 1.3) * .3) * lama;
+    m.cor *= 1. - .45 * poca;
+    m.rug = mix(m.rug, mix(.58, .08, poca), lama);
+    m.n = normalize(mix(m.n, n, max(poca * .97, lama * .3)));
+    m.f0 = .022;
+    m.oc *= 1. - .62 * lama; // copa fechada em cima: ali quem aparece no espelho da poça é folha, céu quase nada
   }
   // linha da maré: alga, graveto e tampinha que a última onda grande largou
   if (k == 1 && dist < 90. && lambe < .9) {
-    float linha = abs(sobe - uMar.x * .55 - .66 - .3 * ruidoV(xz * .06) - .1 * ruidoV(xz * .6)), alga = smoothstep(.1, .01, linha) * smoothstep(.5, .66, ruidoV(xz * 4.3) * .55 + ruidoV(xz * 15.) * .45);
+    float linha = abs(sobe - uMar.x * .55 * vAberto - .66 - .3 * ruidoV(xz * .06) - .1 * ruidoV(xz * .6)), alga = smoothstep(.1, .01, linha) * smoothstep(.5, .66, ruidoV(xz * 4.3) * .55 + ruidoV(xz * 15.) * .45);
     m.cor = mix(m.cor, vec3(.055, .04, .02) * (.7 + .8 * ruidoV(xz * 31.)), alga * .8 * smoothstep(90., 45., dist));
   }
   if (k < 2) baixo = 3.; // areia bebe a chuva, não faz poça

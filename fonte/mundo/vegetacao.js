@@ -2,12 +2,12 @@
 import { gl, programa, criarTextura, criarAlvo, usarAlvo, apagarAlvo, apagarTextura, criarMalha, desenhar, apagarMalha, preencher, gerarMips, telaCheia } from '../motor/gl.js';
 import { caixaVisivel } from '../base/matematica.js';
 import { abrirPacote } from './materiais.js';
-import { deCopa, deCopaSolta, deMastro, deGuardaChuva, palmeira, pintarFolha, pintarRamos, PASSO } from './arvores_malha.js';
+import { deCopa, deCopaSolta, deMangue, deMastro, deGuardaChuva, palmeira, pintarFolha, pintarRamos, PASSO } from './arvores_malha.js';
 
-const ESP = 10, FLUTUA = 6;
+const ESP = 11, FLUTUA = 6;
 
 // quanto o cartaz de cada espécie precisa clarear pra bater com a malha na distância da troca. medido em foto, sol a favor e contra
-const ACERTO = [1.42, 1.62, 0.83, 0.94, 0.95, 1, 0.98, 0.95, 0.9, 0.97];
+const ACERTO = [1.42, 1.62, 0.83, 0.94, 0.95, 1, 0.98, 0.95, 0.9, 0.97, 0.95];
 
 export default class Vegetacao {
   constructor(mundo, nivel) {
@@ -63,14 +63,15 @@ export default class Vegetacao {
       deCopa(deMastro({ semente: 19, alt: 16, saia: 0.14, raio: 0.92, galhos: 47, cheio: 3, sobe: 0.8, torto: 0.8, espalha: 0.42, solto: 0.75, ponta: 2, plumas: [[1.12, 1, 0, 0.62], [0.9, 1, 0.05, 0.85], [0.64, 1, 0.15], [0.36, 1, 0.2]], forma: (t) => 0.22 + 4.1 * (1 - t) ** 0.9 * Math.min(1, 0.6 + t * 3) }), 4, { tronco: 0.21, celas: [1], gira: 0.3, densidade: 1.15, acende: 0.4 }),
       deCopa(deGuardaChuva({ semente: 43, alt: 8.6, larg: 5.4, raio: 0.95, galhos: 29, cheio: 7 }), 4, { tronco: 0.23, celas: [2, 3], densidade: 1.3 }),
       deCopa(deCopaSolta({ semente: 88, alt: 6.6, larg: 2.9, raio: 0.62, pernadas: 11, cheio: 9 }), 2, { tronco: 0.13, densidade: 1.5 }),
+      deCopa(deMangue({ semente: 28, alt: 6.4, larg: 5.6, ...(this.nivel.luzCor < 2048 ? { raio: 1, pes: 5, galhos: 4, cheio: 8 } : { raio: 0.86, pes: 6, galhos: 5, cheio: 9 }) }), 2, { densidade: 2.2 }),
     ];
-    this.cascas = [[0.24, 0.215, 0.18], [0.4, 0.39, 0.36], cas.casca, oit.casca, oit.casca.map((c) => c * 0.8), cas.casca, [0.44, 0.4, 0.345], [0.17, 0.145, 0.12], [0.25, 0.225, 0.19], [0.21, 0.185, 0.155]];
-    this.fibras = [0, 0, 1, 1, 1, 1, 0.7, 1, 1, 1]; // 0 = estipe, 0.7 = eucalipto lisinho, 1 = casca rachada
-    this.verdes = [[0.72, 0.74, 0.66], [0.68, 0.76, 0.66], [0.95, 0.95, 0.85], [0.74, 0.9, 0.6], [0.62, 0.84, 0.5], [0.9, 0.95, 0.8], [0.68, 0.74, 0.66], [0.83, 0.88, 1.34], [0.92, 0.96, 0.85], [0.88, 1.02, 0.72]];
+    this.cascas = [[0.24, 0.215, 0.18], [0.4, 0.39, 0.36], cas.casca, oit.casca, oit.casca.map((c) => c * 0.8), cas.casca, [0.44, 0.4, 0.345], [0.17, 0.145, 0.12], [0.25, 0.225, 0.19], [0.21, 0.185, 0.155], [0.185, 0.155, 0.125]];
+    this.fibras = [0, 0, 1, 1, 1, 1, 0.7, 1, 1, 1, 0.6]; // 0 = estipe, 0.6 = mangue, 0.7 = eucalipto lisinho, 1 = casca rachada
+    this.verdes = [[0.72, 0.74, 0.66], [0.68, 0.76, 0.66], [0.95, 0.95, 0.85], [0.74, 0.9, 0.6], [0.62, 0.84, 0.5], [0.9, 0.95, 0.8], [0.68, 0.74, 0.66], [0.83, 0.88, 1.34], [0.92, 0.96, 0.85], [0.88, 1.02, 0.72], [0.8, 0.94, 0.5]];
     this.malhas = malhas.map((m) => {
       const inst = gl.createBuffer();
       const r = criarMalha([{ dados: m.v, passo: PASSO, campos: [[0, 3, gl.SHORT, 0], [1, 2, gl.UNSIGNED_BYTE, 6], [2, 4, gl.BYTE, 8, true], [3, 2, gl.UNSIGNED_SHORT, 12, true], [6, 2, gl.SHORT, 16], [7, 4, gl.BYTE, 20, true]] }, { buffer: inst, passo: FLUTUA * 4, campos: [[4, 4, gl.FLOAT, 0, false, 1], [5, 2, gl.FLOAT, 16, false, 1]] }], m.i);
-      return Object.assign(r, { inst, qtd: 0, alt: m.alt, raio: m.raio });
+      return Object.assign(r, { inst, qtd: 0, alt: m.alt, raio: m.raio, grosso: m.grosso ?? m.i.length });
     });
     malhas.forEach((m, i) => { this.tam.set([m.raio, m.alt], i * 2); this.miolos.set(m.miolo, i * 4); this.copas.set(m.copa, i * 2); });
     this.epoca(new Date().getMonth());
@@ -80,9 +81,9 @@ export default class Vegetacao {
   /** Flamboyant pega fogo em dezembro, ipê amarela no fim do inverno, quaresmeira roxa na quaresma (dã) e de novo em setembro. */
   epoca(mes) {
     const flamb = [0.4, 0.15, 0, 0, 0, 0, 0, 0, 0, 0.05, 0.3, 0.55][mes], ipe = [0, 0, 0, 0, 0, 0.15, 0.4, 0.6, 0.45, 0.1, 0, 0][mes], roxa = [0.1, 0.4, 0.55, 0.35, 0, 0, 0, 0.2, 0.35, 0.15, 0, 0][mes];
-    this.verdes.forEach((v, i) => this.tintas.set([...v, i === 8 ? flamb : i === 3 ? ipe : i === 9 ? roxa : 0], i * 4));
+    this.verdes.forEach((v, i) => this.tintas.set([...v, i === 8 ? flamb : i === 3 ? ipe : i === 9 ? roxa : i === 5 ? 0.66 : 0], i * 4));
     // 4º número: folha velha avermelhada, que castanheira de praia tem o ano inteiro
-    this.flores.set([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.035, 0.78, 0.5, 0.03, 0.004, 0, 0, 0, 0.004, 0, 0, 0, 0.012, 0, 0, 0, 0.006, 0, 0, 0, 0.01, 0.62, 0.05, 0.02, 0.003, 0.5, 0.08, 0.42, 0.008]);
+    this.flores.set([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.035, 0.78, 0.5, 0.03, 0.004, 0, 0, 0, 0.004, 0.52, 0.025, 0.2, 0.012, 0, 0, 0, 0.006, 0, 0, 0, 0.01, 0.62, 0.05, 0.02, 0.003, 0.5, 0.08, 0.42, 0.008, 0, 0, 0, 0.003]);
   }
 
   /** Assa grande com corte sorteado e reduz. No tamanho final e com corte seco, fiapo virava mancha e palma de coqueiro saía tracejada. */
@@ -187,12 +188,12 @@ export default class Vegetacao {
     });
   }
 
-  malhasPerto(p, cam) {
+  malhasPerto(p, cam, longe = false) {
     p.v3('uBase', this.base[0] - cam.pos[0], this.base[1] - cam.pos[1], this.base[2] - cam.pos[2]).v4('uLimite', this.perto, 8, 0, 0).tex('tFolha', this.folha).tex('tFolhaN', this.folhaN);
     this.malhas.forEach((m, e) => {
       if (!m.qtd) return;
       p.f('uFibra', this.fibras[e]).v3('uCasca', ...this.cascas[e]).v4('uTinta', ...this.tintas.subarray(e * 4, e * 4 + 4)).v4('uFlor', ...this.flores.subarray(e * 4, e * 4 + 4)).v4('uMiolo', ...this.miolos.subarray(e * 4, e * 4 + 4)).v2('uCopa', this.copas[e * 2], this.copas[e * 2 + 1]);
-      desenhar(m, 0, m.n, m.qtd);
+      desenhar(m, 0, longe ? m.grosso : m.n, m.qtd);
     });
   }
 
@@ -210,7 +211,7 @@ export default class Vegetacao {
   sombra(cam, c, planos) {
     if (!this.base) return;
     gl.disable(gl.CULL_FACE);
-    if (c < 2) this.malhasPerto(this.p.sombra.usar(), cam);
+    if (c < 2) this.malhasPerto(this.p.sombra.usar(), cam, c > 0);
     if (c > 0) this.cartazes(this.p.longeS.usar(), cam, planos, this.nivel.cascatas[c] * 1.3, 1);
     gl.enable(gl.CULL_FACE);
   }

@@ -517,7 +517,7 @@ def mangue(piso, wc, foto, mata, bx, by):
     e, n = np.meshgrid(bx * BLOCO + np.arange(128) * 8 + 4, (by + 1) * BLOCO - np.arange(128) * 8 - 4)
     baia = (n > 7749500) & (n < 7766000) & ((e < 363900) | ((e < 364400) & (n > 7757600)))
     troca = (piso == 1) & (baia | np.isin(wc, (90, 95)))
-    if not troca.any():
+    if not troca.any() and not (wc == 95).any():
         return piso, mata
     cidade = nd.binary_dilation(piso == 7, iterations=4) & baia
     agua = nd.binary_dilation(piso == 0, iterations=1)
@@ -525,6 +525,9 @@ def mangue(piso, wc, foto, mata, bx, by):
     c = foto.reshape(128, 2, 128, 2, 3).astype("f4").mean((1, 3))
     # lama aparece cinza na foto; copa de mangue é escura e puxa pro verde
     copa = np.clip((c[..., 1] - np.maximum(c[..., 0], c[..., 2])) / 7 + (92 - c.mean(-1)) / 60, 0, 1) * (troca & (novo == 9))
+    # tem faixa de voo em que o mangue saiu azul e a conta do verde deu zero: 830 ha pelados no Lameirão. quem desempata é o satélite
+    certo = (wc == 95) & (novo == 9) & (c.mean(-1) < 74)
+    copa = np.maximum(copa, certo * (.66 + .34 * lattice(e, n, 23, 5)))
     copa = copa.reshape(64, 2, 64, 2).mean((1, 3)).ravel()
     return novo, np.maximum(mata, np.round(copa * 15).astype("u1"))
 
@@ -573,7 +576,7 @@ def so_mangue(b):
     cab, sec = abre(arq)
     antes = sec["piso"].reshape(128, 128)
     novo, mata = mangue(antes, solo(*b), np.asarray(Image.open(io.BytesIO(sec["cor"].tobytes())).convert("RGB")), sec["mata"], *b)
-    m = int((novo != antes).sum())
+    m = int((novo != antes).sum() + (mata != sec["mata"]).sum())
     if m:
         sec["piso"], sec["mata"] = novo.ravel(), mata
         grava(arq, cab, sec)

@@ -3,7 +3,7 @@ import { Montador, triangular, porQuadra } from './montador.js';
 import { limitar, sorteador, semente2 } from '../base/matematica.js';
 import { emVia } from './malha_vias.js';
 
-export const P = { casa: 0, alto: 1, medio: 2, galpao: 3, igreja: 4, muro: 5, grade: 6, telha: 7, laje: 8, tanque: 9, metal: 10, reboco: 11, palha: 12 };
+export const P = { casa: 0, alto: 1, medio: 2, galpao: 3, igreja: 4, muro: 5, grade: 6, telha: 7, laje: 8, tanque: 9, metal: 10, reboco: 11, palha: 12, choque: 13 };
 // o que cada andar repete de janela em janela. a mesma tabela mora no predios.glsl: mexeu aqui, mexe lá
 export const PADROES = [[7, 1, 1, 7], [7, 1, 9], [8, 1, 9], [4, 1], [8, 8, 4, 4], [7, 7, 1, 9, 1], [4, 4, 9], [13]];
 export const MIUDO = { vidro: 0, alvenaria: 1, ar: 2, toldo: 3, beiral: 4, n: 9 };
@@ -107,10 +107,12 @@ export function malhaPredios(b, pr, gs, H, rua, vs = [], solo = (x, z) => H.em(x
     const estilo = quiosque ? 7 : t === 1 ? [0, 0, 1, 1, 1, 2, 2, 3, 4, 5, 5, 6, 7][(rnd() * 13) | 0] : 0, ex = (tijolo ? 1 : 0) | (estilo << 2), pe = Math.min(Math.round(h * 2), 255) / 2 / andares;
     olheiro.predio?.(obb, zero, h + platibanda, cor);
     let ares = 14;
+    // a frente recebe tinta, a lateral fica no reboco cru ou nem isso: o dinheiro acabou antes. bairro com os quatro lados pintados parecia condomínio
+    const obra = t === 0 && !quiosque && !tijolo ? (s * 0.7548) % 1 : 1, cru = obra < 0.27 ? 8 : obra < 0.36 ? 1 : 0;
     const frentes = frentesDaRua(xs, zs, rua, t === 0);
     for (let k = 0; k < n; k++) {
       const j = (k + 1) % n, dx = xs[j] - xs[k], dz = zs[j] - zs[k], L = Math.hypot(dx, dz) || 1, frente = frentes[k];
-      parede(xs[k], zs[k], xs[j], zs[j], base, alto + platibanda, zero, s, t, cor, andares, h, ex | frente | (!frente && !quiosque && (t === 0 || t === 2) && L > 2.4 && livre(xs[k], zs[k], xs[j], zs[j], L) ? 4 : 0));
+      parede(xs[k], zs[k], xs[j], zs[j], base, alto + platibanda, zero, s, t, cor, andares, h, ex | frente | (!frente && !quiosque && (t === 0 || t === 2) && L > 2.4 && livre(xs[k], zs[k], xs[j], zs[j], L) ? 4 : 0) | (frente ? 0 : cru));
       paredes.push(xs[k], zs[k], xs[j], zs[j], base, alto);
       const nc = Math.max(1, Math.floor(L / 3.05 + 0.4)), lc = L / nc, ux = dx / L, uz = dz / L, em = (tipo, u, y, larg, prof, c) => poe(tipo, xs[k] + ux * u, y, zs[k] + uz * u, -uz, ux, larg, prof, c, s);
       if (t === 1 && L > 1.5) {
@@ -209,14 +211,14 @@ export function malhaPredios(b, pr, gs, H, rua, vs = [], solo = (x, z) => H.em(x
     caixote(x, z, 1, 0, R * 0.7, R * 0.7, y, y + pe, s, P.reboco, [150, 146, 140]);
   }
 
-  const patios = muros(gs, H, ocup, balcao, parede, plano, paredes, b, chao, folga, praia, alicerce);
+  const { patios, jardim } = muros(gs, H, ocup, balcao, parede, plano, paredes, b, chao, folga, praia, alicerce);
   grupos[2].push([iniC, m.idx.length]);
   // miudeza por último: de longe eu simplesmente não desenho esse grupo
   const qual = new Uint8Array(m.idx.length / 3);
   grupos.forEach((g, c) => { for (const [x, y] of g) qual.fill(c, x / 3, y / 3); });
   const malha = m.fechar(), h16 = new Int16Array(malha.v);
   Object.assign(malha, porQuadra(malha.i, (k, p) => { p[0] = h16[k * 12] / 16; p[1] = h16[k * 12 + 2] / 16; }, (t) => qual[t], 3));
-  return { malha, paredes: Float32Array.from(paredes), topo, ocup, patios, lumes, miudos: Float32Array.from(miudos) };
+  return { malha, paredes: Float32Array.from(paredes), topo, ocup, patios, jardim, lumes, miudos: Float32Array.from(miudos) };
 }
 
 /** Contorno convexo da planta, sem os cantinhos que cadastro de prefeitura adora. */
@@ -366,7 +368,7 @@ function faixaDeAreia(vs, chao, rua) {
 
 /** Muro na testada dos lotes: rua brasileira sem muro fica com cara de subúrbio americano. */
 function muros(gs, H, ocup, balcao, parede, plano, paredes, b, chao, folga, praia, alicerce) {
-  const onde = (x, z) => (x >= 0 && z >= 0 && x < 1024 && z < 1024 ? (z >> 1) * 512 + (x >> 1) : -1), tem = (x, z) => ocup[onde(x, z)] > 0, patios = new Set();
+  const onde = (x, z) => (x >= 0 && z >= 0 && x < 1024 && z < 1024 ? (z >> 1) * 512 + (x >> 1) : -1), tem = (x, z) => ocup[onde(x, z)] > 0, patios = new Set(), jardim = [];
   /** Comércio logo atrás da calçada: ninguém levanta muro na frente da própria vitrine. O recuo vira pátio cimentado. */
   const vende = (x, z, nx, nz) => {
     let d = 0.6;
@@ -383,7 +385,14 @@ function muros(gs, H, ocup, balcao, parede, plano, paredes, b, chao, folga, prai
     parede(C[0], C[1], D[0], D[1], pe, y1, y0 + 0.15, sem, t, cor, 1, hM, 9);
     if (t === P.muro) plano([[A[0], y1, A[1]], [C[0], y1, C[1]], [D[0], y1, D[1]], [B[0], y1, B[1]]], sem, P.reboco, cor, 0, [1, 0]);
     paredes.push(A[0], A[1], B[0], B[1], pe, y1);
+    // cerca elétrica ou concertina em cima do muro, o enfeite de natal permanente da Grande Vitória
+    if (t === P.muro && choque && sem % 100 < 30) {
+      const m = (P1, q) => P1[q] + P1[q + 2] * e * 0.5;
+      parede(m(B, 0), m(B, 1), m(A, 0), m(A, 1), y1 - 0.02, y1 + 0.52, y1, sem, P.choque, cor, 1, 0.5, sem % 100 < 11 ? 1 : 0);
+      parede(m(A, 0), m(A, 1), m(B, 0), m(B, 1), y1 - 0.02, y1 + 0.52, y1, sem, P.choque, cor, 1, 0.5, sem % 100 < 11 ? 1 : 0);
+    }
   };
+  const N = b.by * 1024, choque = N > 7738000 && N < 7776000;
   for (let g = 0; g < gs.tipo.length; g++) {
     if (gs.tipo[g] !== 1) continue;
     const a = gs.ini[g], n = gs.ini[g + 1] - a, p = gs.p;
@@ -417,6 +426,11 @@ function muros(gs, H, ocup, balcao, parede, plano, paredes, b, chao, folga, prai
           pano(A, B, sem, t, cor, hM, Math.round((q - s) / passo));
           subiu = true;
         }
+        // primavera caindo por cima do muro, ou uma moita qualquer que ninguém poda
+        if (subiu && sem % 37 < 14 && dist > 2.4) {
+          const [gx, gz, hx, hz] = em(s + lote * (0.2 + (sem % 61) / 100)), x = gx + hx * 0.62, z = gz + hz * 0.62;
+          if (!tem(x, z) && folga(gx, gz) > 1.2) jardim.push(x, H.em(gx, gz) + (t === P.muro ? hM - 1.05 : -0.1), z, 0.62 + (sem % 23) / 70, sem % 37 < 8 ? 1 : 0);
+        }
         // divisa: o muro dobra e vai até a casa. testada sozinha parecia cenário de papelão visto da coxia
         if (subiu) for (const q of [s, s + lote]) {
           if (q < fechado + 0.5) continue;
@@ -432,6 +446,6 @@ function muros(gs, H, ocup, balcao, parede, plano, paredes, b, chao, folga, prai
       s += lote;
     }
   }
-  return patios;
+  return { patios, jardim };
 }
 // RNCWEB

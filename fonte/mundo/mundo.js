@@ -53,15 +53,26 @@ export class Mundo {
     gl.bindBuffer(gl.ARRAY_BUFFER, this.grade);
     gl.bufferData(gl.ARRAY_BUFFER, gradeFixa(), gl.STATIC_DRAW);
     const n = Math.min(2, Math.max(1, (navigator.hardwareConcurrency || 4) >> 2));
-    const url = new URL(base || './', location.href).href, lista = [...this.existe];
-    this.peoes = Array.from({ length: n }, () => {
-      const w = new Worker(new URL('./bloco.worker.js', import.meta.url), { type: 'module' });
-      w.postMessage({ tipo: 'inicio', base: url, blocos: lista, longe: this.nivel.longe });
-      w.livre = true;
-      w.onmessage = ({ data }) => { w.livre = true; this.receber(data); };
-      return w;
-    });
+    this.turno = { tipo: 'inicio', base: new URL(base || './', location.href).href, blocos: [...this.existe], longe: this.nivel.longe };
+    this.tombos = 0;
+    this.peoes = Array.from({ length: n }, (_, i) => this.contratar(i));
     andar?.(1);
+  }
+
+  /** Peão que nem chegou a carregar (rede piscou no 4G) é trocado. Depois de quatro tombos desiste, e quem tá na tela de espera fica sabendo. */
+  contratar(i) {
+    const w = new Worker(new URL('./bloco.worker.js', import.meta.url), { type: 'module' });
+    w.postMessage(this.turno);
+    w.livre = true;
+    w.onmessage = ({ data }) => { w.livre = true; this.receber(data); };
+    w.onerror = (e) => {
+      console.error('montador de blocos', e.message ?? 'não carregou');
+      w.livre = false;
+      w.terminate();
+      this.pedidos.delete(w.faz);
+      if (++this.tombos < 4) setTimeout(() => { this.peoes[i] = this.contratar(i); }, 1200);
+    };
+    return w;
   }
 
   /** Lista do que precisa, mais perto primeiro. frente puxa a fila pro lado que o carro tá indo. */
@@ -88,6 +99,7 @@ export class Mundo {
       const q = this.quer.find(([, k]) => !this.blocos.has(k) && !this.pedidos.has(k));
       if (!q) return;
       w.livre = false;
+      w.faz = q[1];
       this.pedidos.set(q[1], ++this.id);
       w.postMessage({ id: q[1], bx: q[2], by: q[3] });
     }
@@ -170,13 +182,19 @@ export class Mundo {
 
   /** Espera o entorno ficar pronto (carregamento e viagem rápida). */
   async encher(cam, raio, andar) {
+    if (this.tombos > 3) { this.tombos = 0; this.peoes = this.peoes.map((_, i) => this.contratar(i)); }
     this.planejar(cam.pos[0], cam.pos[2]);
     const alvo = this.quer.filter(([, , bx, by]) => { const [ox, oz] = cantoDe(bx, by); return Math.hypot(Math.max(ox - cam.pos[0], 0, cam.pos[0] - ox - LADO), Math.max(oz - cam.pos[2], 0, cam.pos[2] - oz - LADO)) < raio; }).map((q) => q[1]);
-    for (;;) {
+    for (let antes = -1, parado = 0, relogio = performance.now(); ;) {
       this.quadro(cam, 0, 12);
-      const n = alvo.filter((k) => this.blocos.has(k) || !(this.existe.has(k) || this.anel.has(k))).length;
+      const agora = performance.now(), n = alvo.filter((k) => this.blocos.has(k) || !(this.existe.has(k) || this.anel.has(k))).length;
       andar?.(alvo.length ? n / alvo.length : 1);
       if (n >= alvo.length) return;
+      // celular bloqueado no meio da carga não conta como espera, por isso o teto em cada passo
+      parado = n !== antes ? 0 : parado + Math.min(agora - relogio, 250);
+      if (this.tombos > 3 || parado > 45000) throw new Error('o mapa parou de chegar');
+      antes = n;
+      relogio = agora;
       await new Promise((r) => setTimeout(r, 4));
     }
   }
@@ -271,7 +289,7 @@ export class Mundo {
       const m = b.casa && this.quadras(b, b.cc, p, cam.planos, 1e9, 1700 * k * b.cabe[1], 300 * k);
       if (m) { c.v3('uBloco', b.ox - p[0], -p[1], b.oz - p[2]); this.pedacos(b.casa, b.fc, m); }
     }
-    const t = this.p.terreno.usar().tex('tPisada', this.tPisada);
+    const t = this.beiraMar(this.p.terreno.usar(), p);
     gl.enable(gl.POLYGON_OFFSET_FILL);
     for (const { b, d } of this.vis) {
       const l = d < 220 ? 0 : d < 1300 ? 1 : 2, [o, n] = b.nivelT[l], e = d < 1700 * k ? l : 0;
@@ -284,6 +302,14 @@ export class Mundo {
     for (const k of this.camadas) k.opaco?.(cam);
   }
 
+  /** O chão molhado pela onda depende de quanto o lugar enxerga o oceano. Quem traz o mapa é o mar. */
+  beiraMar(t, p) {
+    const a = this.abrigo;
+    t.tex('tPisada', this.tPisada).tex('tAbrigo', a?.tex ?? this.tPisada);
+    if (a) t.v4('uAbrigoL', p[0] - a.x0, p[2] - a.z0, 1 / (a.l * a.passo), 1 / (a.a * a.passo)); else t.v4('uAbrigoL', 0, 0, 0, 0);
+    return t;
+  }
+
   /** Cenário magro pro espelho da lataria: rua, prédio e árvore de perto. Miudeza em 64 pixels ninguém vê. */
   refletir(cam, L = 330, retro = false) {
     const p = cam.pos, vis = [];
@@ -293,7 +319,7 @@ export class Mundo {
     for (const b of vis) { const m = b.via && this.quadras(b, b.cv, p, cam.planos, L, 90, 0, 0, L); if (m) { v.v3('uBloco', b.ox - p[0], -p[1], b.oz - p[2]); this.pedacos(b.via, b.fv, m); } }
     const c = this.p.predios.usar().tex('tFachada', this.mat.fachada).tex('tFachadaN', this.mat.fachadaN).tex('tPlacas', this.mat.placas).tex('tDentro', this.mat.dentro).v4('uJanela', this.janela[0], this.janela[1], this.janela[2], this.detalhe);
     for (const b of vis) { const m = b.casa && this.quadras(b, b.cc, p, cam.planos, L, 90); if (m) { c.v3('uBloco', b.ox - p[0], -p[1], b.oz - p[2]); this.pedacos(b.casa, b.fc, m); } }
-    const t = this.p.terreno.usar().tex('tPisada', this.tPisada);
+    const t = this.beiraMar(this.p.terreno.usar(), p);
     gl.enable(gl.POLYGON_OFFSET_FILL);
     gl.polygonOffset(3, 60);
     for (const b of vis) { if (!this.noQuadro(b, p, cam.planos)) continue; t.v3('uBloco', b.ox - p[0], -p[1] - 0.3, b.oz - p[2]); const [o, n] = b.nivelT[1]; desenhar(b.terreno, o, n); }

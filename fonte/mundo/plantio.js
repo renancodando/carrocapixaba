@@ -3,7 +3,10 @@ import { sorteador, semente2, limitar } from '../base/matematica.js';
 import { emVia } from './malha_vias.js';
 import { arvores } from './formato.js';
 
-export const ESPECIE = { coqueiro: 0, palmeira: 1, castanheira: 2, ipe: 3, mata: 4, arbusto: 5, eucalipto: 6, casuarina: 7, flamboyant: 8, moca: 9 };
+export const ESPECIE = { coqueiro: 0, palmeira: 1, castanheira: 2, ipe: 3, mata: 4, arbusto: 5, eucalipto: 6, casuarina: 7, flamboyant: 8, moca: 9, mangue: 10 };
+
+/** Até aqui a maré alcança (m): brejo abaixo disso é mangue, acima é taboa. */
+export const MARE = 1.4;
 
 const distVia = (v, x, z, teto) => {
   let d = teto;
@@ -52,14 +55,15 @@ export function mascaraRua(vs) {
   return (x, z) => (x < 0 || z < 0 || x >= 1024 || z >= 1024 ? 0 : m[(z >> 2) * 256 + (x >> 2)]);
 }
 
-export function plantar(b, vs, H, ocup, piso, baixo, malhaPostes, rua) {
+export function plantar(b, vs, H, ocup, piso, baixo, malhaPostes, rua, jardim = []) {
   const s = b.s, saida = { arv: [], carros: [], sois: [], sinais: [], troncos: [] }, rnd = sorteador(semente2(b.bx * 7, b.by * 13));
   const livre = (x, z) => x > 0 && z > 0 && x < 1024 && z < 1024 && !ocup[(z >> 1) * 512 + (x >> 1)];
   const chao = (x, z) => piso[limitar(z >> 3, 0, 127) * 128 + limitar(x >> 3, 0, 127)];
   const poe = (x, z, esc, esp, tom) => {
     const y = H.em(x, z);
+    if (esp === ESPECIE.arbusto) tom *= 0.83; // dali pra cima é primavera florida, e no meio do mato não tem disso
     saida.arv.push(x, y - 0.12, z, esc, esp, rnd() * 6.2832, Math.floor(tom * 255) / 255);
-    if (esp !== ESPECIE.arbusto) saida.troncos.push(x, z, esp <= 1 || esp === ESPECIE.eucalipto ? 0.2 : 0.16 + esc * 0.14);
+    if (esp !== ESPECIE.arbusto) saida.troncos.push(x, z, esp === ESPECIE.mangue ? 1.7 * esc : esp <= 1 || esp === ESPECIE.eucalipto ? 0.2 : 0.16 + esc * 0.14);
   };
   // eucalipto de celulose, em Aracruz e de São Mateus pra cima: talhão retangular, carreador no meio e árvore em fila até perder de vista. só no tabuleiro, que restinga não dá celulose
   const E0 = b.bx * 1024, N0 = (b.by + 1) * 1024, celulose = (N0 > 7793000 && N0 < 7832000) || N0 > 7921000;
@@ -101,18 +105,26 @@ export function plantar(b, vs, H, ocup, piso, baixo, malhaPostes, rua) {
       }
       continue;
     }
+    // brejo na cota da maré é mangue: touceira encostada em touceira. na grade tremida, que sorteio solto deixava clareira no meio
+    if (c === 9 && H.em(i * 16 + 8, j * 16 + 8) < MARE) {
+      for (let q = 0; q < 4; q++) {
+        const x = (i + ((q & 1) + 0.12 + rnd() * 0.76) / 2) * 16, z = (j + ((q >> 1) + 0.12 + rnd() * 0.76) / 2) * 16;
+        if (rnd() * 2.8 < n && H.em(x, z) > 0.3 && !rua(x, z) && livre(x, z)) poe(x, z, 0.72 + rnd() * 0.42, ESPECIE.mangue, rnd());
+      }
+      continue;
+    }
     for (let k = 0; k < n; k++) {
       if (k + rnd() > n) continue;
       const x = (i + rnd()) * 16, z = (j + rnd()) * 16, y = H.em(x, z);
       if (y < 0.35 || rua(x, z) || !livre(x, z)) continue;
       const baixa = c === 3 || c === 9;
-      // brejo na cota da maré é mangue: árvore de verdade, fechada, uma encostada na outra
-      if (c === 9 && y < 1.4) { poe(x, z, 0.42 + rnd() * 0.42, rnd() < 0.8 ? 4 : 9, rnd()); continue; }
       poe(x, z, baixa ? 0.3 + rnd() * 0.3 : (0.85 + rnd() * 0.8) / Math.sqrt(Math.max(rala, 0.6)), baixa ? (rnd() < 0.55 ? 5 : 4) : rnd() < 0.05 ? 0 : 4, rnd());
       // sub-bosque: sem moita no pé a mata parece pomar
       if (!baixa && rnd() < 0.45) { const u = x + (rnd() - 0.5) * 9, w = z + (rnd() - 0.5) * 9; if (livre(u, w) && !rua(u, w)) poe(u, w, 0.75 + rnd() * 1.1, 5, rnd()); }
     }
   }
+
+  for (let k = 0; k < jardim.length; k += 5) saida.arv.push(jardim[k], jardim[k + 1], jardim[k + 2], jardim[k + 3], ESPECIE.arbusto, rnd() * 6.2832, jardim[k + 4] ? 0.86 + rnd() * 0.13 : rnd() * 0.8);
 
   /* carro parado no meio-fio. palmeira nascida rente à guia fica com a vaga dela, senão o carro amanhecia abraçado no tronco */
   const T = saida.troncos, encostado = (x, z, tx, tz) => {

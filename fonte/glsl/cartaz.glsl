@@ -7,9 +7,9 @@ layout(location = 3) in float aZ;
 layout(location = 1) in vec4 aQual;   // escala, espécie, giro, tom
 uniform vec3 uBloco;
 uniform vec4 uLimite;
-uniform vec2 uTam[10];
-uniform vec4 uMiolos[10];
-uniform vec2 uCopas[10];
+uniform vec2 uTam[11];
+uniform vec4 uMiolos[11];
+uniform vec2 uCopas[11];
 out vec3 vP;
 out vec3 vPe;
 out vec2 vUV;
@@ -85,8 +85,8 @@ void main() {
 #incluir folhagem
 uniform sampler2DArray tCartazN;
 uniform vec4 uLimite;
-uniform vec4 uTintas[10];
-uniform vec4 uFlores[10];
+uniform vec4 uTintas[11];
+uniform vec4 uFlores[11];
 out vec4 cor;
 void main() {
   vec3 q = celula();

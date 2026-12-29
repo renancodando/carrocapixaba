@@ -4,7 +4,7 @@ import { Grade } from './grade.js';
 import { erros, indices, verticesTerreno, verticesCopa, NOS } from './malha_terreno.js';
 import { malhaVias, detalhes, emVia, comCabeceiras } from './malha_vias.js';
 import { malhaPredios, alturaVizinha } from './malha_predios.js';
-import { plantar, postes, mapaLuz, mapaAreia, mascaraRua } from './plantio.js';
+import { plantar, postes, mapaLuz, mapaAreia, mascaraRua, MARE } from './plantio.js';
 import { gradeVias, gradeParedes } from './colisao.js';
 import { jeitoDaRua, buracosDe } from './buraco.js';
 import { mapaBeira } from './beira.js';
@@ -122,7 +122,7 @@ function dossel(em, H, perto, ocup) {
   // proporção de mata nos 48 m em volta. antes era tudo ou nada: uma pedrinha no morro e o dossel virava barraca de camping
   const classe = classeEm(em), L = 135, som = new Float32Array(L * L);
   // brejo na cota da maré é mangue fechado; mais alto é taboa, sem copa nenhuma. e canal tb vem como brejo, então abaixo d'água não conta
-  const pesa = (i, j) => { const t = classe(i, j); return t === 4 ? 1 : t === 3 ? 0.62 : t === 9 && H.no(i, j) > 0.3 && H.no(i, j) < 1.4 ? 0.9 : 0; };
+  const pesa = (i, j) => { const t = classe(i, j); return t === 4 ? 1 : t === 3 ? 0.62 : t === 9 && H.no(i, j) > 0.3 && H.no(i, j) < MARE ? 0.9 : 0; };
   for (let j = 1; j < L; j++) for (let i = 1, l = 0; i < L; i++) { l += pesa(i - 4, j - 4); som[j * L + i] = som[(j - 1) * L + i] + l; }
   for (let j = 0; j < 129; j++) for (let i = 0; i < 129; i++) {
     const k = j * 129 + i;
@@ -201,10 +201,12 @@ export async function montar(bx, by, pegar, pintar) {
     const n = em(dx, dy);
     if (n) vizinhos.push({ ox: dx * 1024, oz: -dy * 1024, vias: lazer(n, 'vias', vias), cruz: lazer(n, 'cruz', (q) => cruzamentos(q.s)), guias: lazer(n, 'gs', (q) => guias(q.s)) });
   }
-  mapaBeira(pele, vizinhos, classeEm(em));
+  // embaixo do mangue é lama pura, capim não nasce em água salgada
+  const classe = classeEm(em), folhas = (i, j) => em(i < 0 ? -1 : i > 127 ? 1 : 0, j < 0 ? 1 : j > 127 ? -1 : 0)?.s.mata[((j & 127) >> 1) * 64 + ((i & 127) >> 1)] ?? 0;
+  mapaBeira(pele, vizinhos, (i, j) => { const t = classe(i, j); return t === 9 && H.no(i, j) < MARE && folhas(i, j) > 3 ? 0 : t; });
   const piso = b.s.piso.slice();
   for (const k of casa.patios) piso[k] = 10;
-  const plant = plantar(b, vs, R, casa.ocup, piso, z, po.l, rua), roca = cercar(b, todas, R, piso, (x, zz) => !casa.ocup[(zz >> 1) * 512 + (x >> 1)], plant.troncos, pr);
+  const plant = plantar(b, vs, R, casa.ocup, piso, z, po.l, rua, casa.jardim), roca = cercar(b, todas, R, piso, (x, zz) => !casa.ocup[(zz >> 1) * 512 + (x >> 1)], plant.troncos, pr);
   // fio de luz com barriga: guarda só as pontas, a curva é do shader
   const fios = new Float32Array((po.fios.length / 2) * 6);
   for (let k = 0; k < po.fios.length; k += 2) { const p = po.l[po.fios[k]], q = po.l[po.fios[k + 1]]; fios.set([p.x, p.y + p.alt * 0.96, p.z, q.x, q.y + q.alt * 0.96, q.z], k * 3); }

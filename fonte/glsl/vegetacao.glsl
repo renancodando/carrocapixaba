@@ -87,7 +87,7 @@ void main() { if (vQ.x > .5 && texture(tFolha, vec3(vUV, vQ.x - 1.)).a < .4) dis
 #incluir folhagem
 uniform sampler2DArray tFolhaN;
 uniform vec3 uCasca;
-uniform float uFibra; // 0 = estipe de palmeira, .7 = tronco liso, 1 = casca rachada
+uniform float uFibra; // 0 = estipe de palmeira, .6 = mangue, .7 = tronco liso, 1 = casca rachada
 uniform vec4 uTinta;  // cor média da folha da espécie, flor da época
 uniform vec4 uFlor;   // cor da flor, folha velha espalhada na copa
 #ifdef ASSAR
@@ -136,6 +136,7 @@ void main() {
     float rude = uFibra > .9 ? 1.35 : uFibra > .5 ? .35 : 1.;
     n = normalize(mix(redonda, n, min(rude, 1.)));
     c = uCasca * mix(1., d.x, rude) * (.7 + .5 * ruidoV(tv * 3.));
+    bool mangue = uFibra > .5 && uFibra < .65;
     if (rude < .9) c *= mix(vec3(1), vec3(.62, .5, .4), smoothstep(.55, .75, ruidoV(tv * vec2(3., 1.7) + 5.)) * .8); // eucalipto solta a casca em tira
     // líquen: roda clara de borda roída que todo tronco de beira-mar tem. de ruído puro ele saía quadriculado
     vec2 lp = tv * vec2(6., 24.) + vec2(ruidoV(tv * vec2(34., 130.)), ruidoV(tv.yx * vec2(130., 34.) + 7.)) * .55, lc = floor(lp);
@@ -147,9 +148,10 @@ void main() {
       l = max(l, smoothstep(r, r * .6, length(g + h.xy - lp)) * (.5 + .5 * h.x));
     }
     c = mix(c, vec3(.3, .31, .25) * (.7 + .5 * d.x), l * .62 * uFibra);
+    if (mangue) c *= mix(vec3(.34, .36, .3), vec3(1), smoothstep(.42, .72, vSol.x + .22 * ruidoV(tv * vec2(5., 60.)))); // até onde a maré sobe todo dia: escura e com limo
 #ifndef ASSAR
     // e tem prefeitura que caia o tronco até a altura do peito. não me pergunta pra quê
-    if (fract(vQ.y * 5.1) > .7 && textureLod(tLuz, atlas(vP.xz), 0.).r > .03) c = mix(c, vec3(.62, .61, .57) * (.55 + .45 * d.x), smoothstep(1.16, 1.1, vSol.x + .12 * ruidoV(vec2(tv.x * 14., 2.))) * (.55 + .45 * smoothstep(.25, .6, ruidoV(tv * vec2(9., 31.)) + .1)));
+    if (!mangue && fract(vQ.y * 5.1) > .7 && textureLod(tLuz, atlas(vP.xz), 0.).r > .03) c = mix(c, vec3(.62, .61, .57) * (.55 + .45 * d.x), smoothstep(1.16, 1.1, vSol.x + .12 * ruidoV(vec2(tv.x * 14., 2.))) * (.55 + .45 * smoothstep(.25, .6, ruidoV(tv * vec2(9., 31.)) + .1)));
 #endif
   }
 #ifdef ASSAR

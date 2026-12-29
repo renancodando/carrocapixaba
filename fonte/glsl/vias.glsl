@@ -75,6 +75,12 @@ vec3 verdura(vec3 foto, vec2 xz, vec2 uv, float perto) {
   int k = int(textureLod(tPiso, uv, 0.).r * 255. + .5);
   return relva(foto, xz, k < 2 || k == 6 || k == 7 || k == 10 ? 8 : k) * .9 * mix(1., detalhe(xz * .5, 6.).x, perto);
 }
+// portão de garagem de cada lote. calçada e meio-fio fazem a msm conta, então a guia amarela cai na frente do rastro de pneu
+float garagem(float v, float sem, out float q, out float g) {
+  q = floor(v / 11.);
+  g = v - (q + .5) * 11. - 5. * (acaso(vec2(q, sem + 7.)) - .5);
+  return step(.45, acaso(vec2(q + 3., sem))) * step(abs(g), 1.5);
+}
 vec4 placa(vec2 uv, vec4 r) { return textureGrad(tPlacas, r.xy + clamp(uv, 0., 1.) * r.zw, dFdx(uv) * r.zw, dFdy(uv) * r.zw); }
 void main() {
   int t = vT.x, piso = vT.y & 7, fl = vT.z, classe = vT.w & 7;
@@ -313,32 +319,58 @@ void main() {
     m.oc *= mix(1., .55 + .45 * smoothstep(0., .4, d.y), perto);
     baixo = d.y;
   } else if (t == 2) {
-    // cada trecho de calçada tem um dono, cada dono tem um gosto. é assim no Brasil inteiro
-    float q = floor(v / 11.), h = acaso(vec2(q, floor(uv.x * 64.) + floor(uv.y * 64.) * 7.)), camada = h < .34 ? 9. : h < .55 ? 10. : h < .75 ? 15. : h < .9 ? 13. : 2.;
+    // cada trecho de calçada tem um dono, cada dono tem um gosto. é assim no Brasil inteiro. na avenida quem faz é a prefeitura, aí sai tudo igual
+    float q, g, sem = floor(vD.x + .5), nobre = classe < 2 ? 1. : 0., portao = garagem(v, sem, q, g), h = nobre > .5 ? .5 : acaso(vec2(q, sem));
+    float verde = nobre < .5 && h > .8 && meia > 1. ? 1. : 0., terra = step(.93, h) * verde, camada = nobre > .5 ? 15. : h < .3 || verde > 0. ? 13. : h < .47 ? 10. : h < .6 ? 9. : h < .72 ? 15. : 2.;
     if (lateral) camada = 13.;
     vec4 d = detalhe(deita * (camada == 13. ? .25 : .5), camada);
-    vec3 a = mix(vec3(.27, .26, .24), h < .55 ? vec3(.3, .27, .235) : vec3(.22, .2, .185), acaso1(q + 3.)) * (.8 + .35 * ruidoV(xz * .4));
+    float tom = acaso1(q + sem);
+    vec3 a = mix(vec3(.27, .26, .24), h < .6 ? vec3(.3, .27, .235) : vec3(.22, .2, .185), tom) * (.8 + .35 * ruidoV(xz * .4));
+    if (camada == 10. && nobre < .5) a = mix(a, tom < .4 ? vec3(.3, .16, .1) : tom < .7 ? vec3(.34, .28, .19) : vec3(.19, .2, .2), .6); // caco de cerâmica, ladrilho de sobra da obra
     a *= mix(1., d.x, perto);
-    if (meia > 1.9 && !lateral) { // piso tátil
+    vec2 torto = d.zw;
+    if (!lateral && camada == 13. && perto > 0.) { // cimento desempenado: junta a cada metro e meio, e a emenda com o vizinho nunca bate
+      float junta = max(risca(abs(fract(v / 1.55) - .5) * 1.55 - .775, .009, max(fw.x, .004)), risca(v - q * 11., .02, max(fw.x, .006)));
+      a *= 1. - .5 * junta * smoothstep(60., 20., dist);
+    }
+    if (verde > 0. && !lateral) {
+      // passeio com grama: só a trilha de cimento no meio. e tem dono que nem cimento pôs
+      vec4 cap = detalhe(xz * .5, terra > .5 ? 4. : 6.);
+      float trilha = terra > .5 ? 0. : max(risca(u - meia * .56, min(.5, meia * .3), max(fw.y, .015) + .03 * ruidoV(xz * 7.)), portao), tufo = smoothstep(.5, .68, ruidoV(xz * .9) * .6 + ruidoV(xz * 3.1) * .4);
+      vec3 chao = mix(mix(verdura(foto, xz, uv, perto), vec3(.24, .19, .135) * mix(1., cap.x, perto), terra > .5 ? 1. - tufo : .55 * tufo * smoothstep(.9, .5, abs(u - meia * .5) / meia)), vec3(.2, .17, .13), .1);
+      a = mix(chao, a, trilha);
+      torto = mix(cap.zw, torto, trilha);
+    }
+    if (nobre > .5 && meia > 1.9 && !lateral) { // piso tátil
       float f = risca(u - .95, .125, max(fw.y, .01));
       vec2 b = fract(vec2(v, u) / .0625) - .5;
-      a = mix(a, vec3(.5, .3, .05) * (.8 + .3 * smoothstep(.3, .2, length(b)) * smoothstep(20., 8., dist)), f * step(.35, acaso1(q * .37 + 9.)) * .85);
+      a = mix(a, vec3(.46, .28, .06) * (.8 + .3 * smoothstep(.3, .2, length(b)) * smoothstep(20., 8., dist)), f * .85);
     }
     a = mix(a, macro.rgb * .6, smoothstep(.55, .95, ruidoV(xz * .8) * .7 + u / meia * .3) * .4);
     if (!lateral && perto > 0.) {
-      vec2 g = xz * 1.4, gc = floor(g), gh = acaso2(gc + 3.);
-      a *= 1. - .45 * smoothstep(.055, .03, length(g - gc - .15 - .7 * gh)) * step(.72, gh.x) * smoothstep(40., 12., dist); // chiclete. todo mundo já pisou
+      vec2 c = xz * 1.4, gc = floor(c), gh = acaso2(gc + 3.);
+      a *= 1. - .45 * smoothstep(.055, .03, length(c - gc - .15 - .7 * gh)) * step(.72, gh.x) * smoothstep(40., 12., dist) * (1. - verde); // chiclete. todo mundo já pisou
       a *= 1. - .16 * smoothstep(.5, .8, ruidoV(xz * .27 + 5.));
+      if (nobre < .5) {
+        a *= 1. - portao * .3 * exp(-pow((abs(g) - .72) / .13, 2.)) * smoothstep(.25, .7, ruidoV(vec2(u * .7, v * 6.))); // roda entrando na garagem todo santo dia
+        // tampa do hidrômetro, encostada no muro
+        vec2 cx = vec2(v - q * 11. - 1.2 - 2. * tom, u - meia + .42);
+        float tampa = risca(cx.x, .22, max(fw.x, .01)) * risca(cx.y, .15, max(fw.y, .01)) * step(.35, tom) * step(1.2, meia), aro = tampa - risca(cx.x, .2, max(fw.x, .01)) * risca(cx.y, .13, max(fw.y, .01)) * tampa;
+        a = mix(a, vec3(.085, .088, .092) * (.8 + .4 * step(.5, fract((cx.x + cx.y) * 26.))), tampa) * (1. - .6 * aro);
+      }
     }
     if (!lateral) areia = pele.g * 1.05;
     m.cor = a;
-    m.n = torce(n, d.zw * .7 * perto);
-    m.rug = .82;
+    m.n = torce(n, torto * .7 * perto);
+    m.rug = mix(.82, .93, verde);
     baixo = d.y;
   } else if (t == 3) {
-    float h = acaso(floor(uv * 32.));
+    float h = acaso(floor(uv * 32.)), q, g, portao = garagem(v, floor(vD.x + .5), q, g);
     vec3 a = vec3(.27, .262, .245) * (.75 + .4 * ruidoV(vec2(v * 1.7, u * 9.)));
-    a = mix(a, h > .72 ? BRANCO * .9 : a, smoothstep(.25, .6, ruidoV(xz * 1.4)) * .8);
+    float tinta = smoothstep(.25, .6, ruidoV(xz * 1.4)) * .8;
+    a = mix(a, h > .72 ? BRANCO * .9 : a, tinta);
+    // guia amarela na frente do portão. não vale nada na lei, mas ninguém estaciona
+    if (classe > 3) a = mix(a, AMARELO * .85, portao * step(.62, acaso1(q * 3.1 + vD.x)) * min(tinta * 1.3, 1.));
     a *= 1. - .35 * smoothstep(.04, 0., abs(fract(v) - .5) * .5) * perto;
     a = mix(a, vec3(.12, .095, .07), smoothstep(.1, .0, u) * .6);
     m.cor = a;

@@ -464,6 +464,12 @@ export function malhaVias(vs, det, cz, gs, H, chaoBaixo, todas = vs, oz = 0) {
     }
     return piso > 3;
   }
+  /** Classe da rua que encosta neste meio-fio: 0 rodovia … 4 rua de bairro. */
+  function ruaDe(x, z) {
+    let d = 5, c = 9;
+    for (const o of todas) { if (projeta(o, x, z, o.meia + d) < 0) continue; const q = perto(o, x, z) - o.meia; if (q < d - 0.3 || (q < d + 0.3 && o.classe < c)) { d = Math.min(d, q); c = o.classe; } }
+    return c;
+  }
   function perto(o, x, z) {
     let d = 1e9;
     for (let j = 1; j < o.c.length; j++) {
@@ -502,7 +508,9 @@ export function malhaVias(vs, det, cz, gs, H, chaoBaixo, todas = vs, oz = 0) {
   for (let k = 0; k < gs.tipo.length; k++) {
     const jeito = gs.tipo[k], [P, W] = contorno(gs, k), n = W.length;
     let v = 0, ant = null;
-    const mato = jeito ? 0 : deTerra(P[(n >> 1) * 2], P[(n >> 1) * 2 + 1]) ? 1 : 0, linha = [], fecha = Math.hypot(P[0] - P[n * 2 - 2], P[1] - P[n * 2 - 1]) < 0.05;
+    const mx = P[(n >> 1) * 2], mz = P[(n >> 1) * 2 + 1], mato = jeito ? 0 : deTerra(mx, mz) ? 1 : 0, linha = [], fecha = Math.hypot(P[0] - P[n * 2 - 2], P[1] - P[n * 2 - 1]) < 0.05;
+    // calçadão da prefeitura com piso tátil é coisa de avenida da Grande Vitória. rua de bairro é cada dono com o seu gosto, e o sorteio dele vai no d0
+    const vix = jeito === 1 && oz > -27000 && oz < 16000, dono = Math.abs(Math.round(P[0] * 7 + P[1] * 13)) % 997;
     for (let i = 0; i < n; i++) {
       const x = P[i * 2], z = P[i * 2 + 1], larg = W[i], pi = i ? i - 1 : fecha ? n - 2 : -1, ni = i < n - 1 ? i + 1 : fecha ? 1 : -1;
       let nx = 0, nz = 0, m1 = 1;
@@ -510,11 +518,11 @@ export function malhaVias(vs, det, cz, gs, H, chaoBaixo, todas = vs, oz = 0) {
       const e = pi >= 0 ? soma(pi, i) : null, f = ni >= 0 ? soma(i, ni) : null;
       if (e && f) { nx = e[0] + f[0]; nz = e[1] + f[1]; const l = Math.hypot(nx, nz) || 1; nx /= l; nz /= l; m1 = Math.min(1 / Math.max(nx * e[0] + nz * e[1], 0.35), 1.8); } else { const q = e ?? f; nx = q[0]; nz = q[1]; }
       if (i && e) v += e[2];
-      const h = H.em(x, z), no = H.normal(x, z), l = larg * m1, x1 = x + nx * l, z1 = z + nz * l, w = Math.min(0.14, l);
+      const h = H.em(x, z), no = H.normal(x, z), l = larg * m1, x1 = x + nx * l, z1 = z + nz * l, w = Math.min(0.14, l), nobre = vix && larg > 1.9 && ruaDe(x, z) < 3 ? 1 : 4;
       if (jeito < 2) linha.push(x, z, larg);
       let q;
-      const guia = jeito && [vert(x, h - 0.05, z, v, 0, larg, 0, 0, T.guia, 1, 16, 4, -nx, 0.12, -nz), vert(x, h + GUIA - 0.012, z, v, 0.13, larg, 0, 0, T.guia, 1, 16, 4, -nx * 0.7, 0.7, -nz * 0.7),
-        vert(x + nx * 0.02, h + GUIA, z + nz * 0.02, v, 0.15, larg, 0, 0, T.guia, 1, 16, 4, no[0], no[1], no[2]), vert(x + nx * w, h + GUIA, z + nz * w, v, 0.29, larg, 0, 0, T.guia, 1, 16, 4, no[0], no[1], no[2])];
+      const guia = jeito && [vert(x, h - 0.05, z, v, 0, larg, dono, 0, T.guia, 1, 16, nobre, -nx, 0.12, -nz), vert(x, h + GUIA - 0.012, z, v, 0.13, larg, dono, 0, T.guia, 1, 16, nobre, -nx * 0.7, 0.7, -nz * 0.7),
+        vert(x + nx * 0.02, h + GUIA, z + nz * 0.02, v, 0.15, larg, dono, 0, T.guia, 1, 16, nobre, no[0], no[1], no[2]), vert(x + nx * w, h + GUIA, z + nz * w, v, 0.29, larg, dono, 0, T.guia, 1, 16, nobre, no[0], no[1], no[2])];
       if (jeito === 2) {
         q = guia;
         q.push(vert(x + nx * w, h + GUIA - 0.1, z + nz * w, v, 0.02, larg, 0, 0, T.guia, 1, 16, 4, nx, 0.1, nz));
@@ -522,8 +530,8 @@ export function malhaVias(vs, det, cz, gs, H, chaoBaixo, todas = vs, oz = 0) {
       } else if (jeito) {
         // calçada é quase plana de lado. quem sobe é o barranco, e ele não pode engolir o passeio
         const hx = H.em(x1, z1), topo = Math.max(h + limitar(hx - h, -0.07 * l, 0.07 * l), hx - 0.2 - GUIA);
-        q = [...guia, vert(x + nx * w, h + GUIA, z + nz * w, v, w, larg, 0, 0, T.calcada, 1, 16, 4, no[0], no[1], no[2]), vert(x1, topo + GUIA + 0.02, z1, v, larg, larg, 0, 0, T.calcada, 1, 16, 4, no[0], no[1], no[2]),
-          vert(x1, Math.min(hx, topo) - 0.9, z1, v, larg + 1, larg, 0, 0, T.calcada, 1, 16, 4, nx, 0.2, nz)];
+        q = [...guia, vert(x + nx * w, h + GUIA, z + nz * w, v, w, larg, dono, 0, T.calcada, 1, 16, nobre, no[0], no[1], no[2]), vert(x1, topo + GUIA + 0.02, z1, v, larg, larg, dono, 0, T.calcada, 1, 16, nobre, no[0], no[1], no[2]),
+          vert(x1, Math.min(hx, topo) - 0.9, z1, v, larg + 1, larg, dono, 0, T.calcada, 1, 16, nobre, nx, 0.2, nz)];
         q.pe = pe(x1, z1, nx, nz, topo + GUIA + 0.02, v);
         if (ant) {
           for (const j of [0, 1]) liga(ant, q, j);

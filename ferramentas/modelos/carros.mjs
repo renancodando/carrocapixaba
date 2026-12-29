@@ -35,9 +35,9 @@ const perto = (t, x, y, r) => Math.hypot(Math.abs(t.x) - x, t.y * t.alt - y) < r
 
 /* frente: pra onde o carro aponta no arquivo original. placas: altura (ou [x, altura]) da [dianteira, traseira]; o encaixe na lataria é por raio */
 const CARROS = {
-  agha: { arq: 'khronos_conceito', frente: '+z', compr: 4.36, larg: 2.12, roda: (t) => /Wheel(Front|Rear)[LR]\//.test(`${t.nome}/`) && !/BrakePad/.test(t.nome), tris: 30000, palitos: /Wipers$/,
+  agha: { novo: true, arq: 'khronos_conceito', frente: '+z', compr: 4.36, larg: 2.12, roda: (t) => /Wheel(Front|Rear)[LR]\//.test(`${t.nome}/`) && !/BrakePad/.test(t.nome), tris: 30000, palitos: /Wipers$/,
     classe: porMat({ 0: C.preto, 1: C.vidro, 2: (t) => (/Interior/.test(t.nome) ? C.interior : C.preto), 5: (t) => (/Interior/.test(t.no) ? C.interior : C.metal), 9: null, 10: C.pintura2, 11: C.pintura, 12: C.seta, 13: C.lanterna, 14: C.farol, 15: C.metal, 16: C.brilho, 17: C.disco, 18: C.pneu, 19: C.pneu, 20: C.metal, 21: C.roda }, C.interior), placas: [0.36, 0.33], traseira: true },
-  moreno: { arq: '70fbe62656ec4bd0b136c4a52ee39904', frente: '-x', compr: 4.28, roda: (t) => /wheel00\d/.test(t.no), tris: 26000,
+  moreno: { novo: true, arq: '70fbe62656ec4bd0b136c4a52ee39904', frente: '-x', compr: 4.28, roda: (t) => /wheel00\d/.test(t.no), tris: 26000,
     classe: porMat({ 0: (t) => (t.z < 0.2 ? (t.lado > 0.6 && t.y < 0.62 ? C.lanterna : C.vidro) : /Cyber/.test(t.no) ? null : C.brilho), 1: (t) => (t.z > 0.5 ? C.seta : C.lanterna), 2: C.farol, 3: (t) => (t.roda ? C.pneu : C.preto), 4: null, 5: C.pintura, 6: (t) => (/hub/.test(t.no) ? C.brilho : t.z > 0.5 ? null : C.lanterna), 7: C.vidro, 8: C.roda, 9: C.disco, 10: C.disco, 11: C.roda, 12: C.brilho, 13: null }, C.preto), placas: [0.42, 0.6] },
   mare: { forro: false, arq: '2322139894c545b6838000f08d853662', frente: '+z', compr: 4.12, roda: (t) => /Pneu_/.test(t.no), tris: 26000,
     classe: porMat({ 0: (t) => (t.c[2] > t.c[0] * 2 ? C.pintura : C.preto), 1: (t) => (perto(t, 0.563, 0.664, 0.092) && t.z > 0.94 && lum(t.c) > 0.1 ? C.farol : vermelho(t.c) ? (t.z > 0.5 ? C.seta : C.lanterna) : laranja(t.c) ? C.seta : lum(t.c) > 0.3 ? C.metal : C.preto), 2: null, 3: C.vidro, 10: C.pneu, 11: C.roda }, C.interior), placas: [0.36, 0.42] },
@@ -49,16 +49,18 @@ const CARROS = {
       if (t.z > 0.9 && t.x3 < 1.84 && t.m !== 0 && perto(t, 0.542, 0.719, 0.09)) return null;
       if (t.z < 0.2 && t.m !== 0 && Math.abs(t.x) < 0.08 && t.y > 0.55 && t.y < 0.66) return null;
       if (t.m === 2 && t.y > 0.62 && c[2] > c[0] * 1.25 && c[2] > 0.3) return null; // chapa pintada de céu atrás do para-brisa. tapava a cabine inteira
-      if (vermelho(c)) return t.z > 0.5 ? C.seta : C.lanterna;
+      // o para-choque vem com o reflexo pintado na textura: vermelho e laranja nele não é luz, é cromo
+      if (vermelho(c)) return t.z > 0.5 ? C.seta : t.z > 0.1 || perto(t, 0.568, 0.675, 0.078) ? C.lanterna : C.metal;
       if (t.m === 1 && t.y > 0.55 && c[0] > 0.25 && c[2] > c[0] * 1.4) return C.vidro;
       if (t.m === 0 && t.lado > 0.74 && lum(c) > 0.3) return C.pintura2; // saia e blusa, igual da época
       if (roxo) return t.m === 1 ? C.vidro : t.z > 0.62 ? C.farol : C.vidro;
       if (azul) return C.pintura;
-      if (laranja(c)) return t.fora ? C.seta : C.interior;
+      // banco laranja é banco. já piscou de seta, um metro de luz atrás do motorista
+      if (laranja(c)) return t.fora && t.lado > 0.5 && (t.y < 0.5 || t.z > 0.6) ? C.seta : t.z > 0.9 || t.z < 0.1 ? C.metal : C.interior;
       if (t.m === 0) return C.interior;
       return lum(c) > 0.45 ? C.metal : t.m === 3 && !t.fora ? C.interior : C.preto;
     }, placas: [0.43, 0.735], lentes: [[0.542, 0.719, 0.1, 0.3]] },
-  colibri: { arq: '52f04071cf054a9a900bac4938f6665f', frente: '-z', compr: 4.55, roda: (t) => [17, 18, 19, 20, 23, 24, 25, 26].includes(t.i), tris: 30000,
+  colibri: { novo: true, arq: '52f04071cf054a9a900bac4938f6665f', frente: '-z', compr: 4.55, roda: (t) => [17, 18, 19, 20, 23, 24, 25, 26].includes(t.i), tris: 30000,
     classe: (t) => {
       const e = t.emi;
       if (t.a < 0.7) return t.a < 0.03 ? null : t.y > 0.5 && t.z < 0.8 && t.z > 0.2 ? C.vidro : C.farol;
@@ -88,8 +90,8 @@ const CARROS = {
   // Uno com escada em cima é o carro mais rápido do Brasil, isso é ciência
   firma: { escada: true },
   viatura: { giroflex: true },
-  tucano: { arq: '7674a3bd168a451daf73fc0a33d39589', frente: '+z', compr: 4.48, roda: (t) => /[FB][LR]_wheel/.test(t.no) && !/brakes/.test(t.no), tris: 13000, transito: true, classe: suv(), semLogo: true, placas: [0.46, 0.76] },
-  sertao: { arq: '30bc2e09de66426bb67be72c95fa2476', frente: '+z', compr: 4.32, roda: (t) => /[FB][LR]_wheel/.test(t.no) && !/brakes/.test(t.no), tris: 13000, transito: true, classe: suv(), semLogo: true, placas: [0.59, 0.84] },
+  tucano: { novo: true, arq: '7674a3bd168a451daf73fc0a33d39589', frente: '+z', compr: 4.48, roda: (t) => /[FB][LR]_wheel/.test(t.no) && !/brakes/.test(t.no), tris: 13000, transito: true, classe: suv(), semLogo: true, placas: [0.46, 0.76] },
+  sertao: { novo: true, arq: '30bc2e09de66426bb67be72c95fa2476', frente: '+z', compr: 4.32, roda: (t) => /[FB][LR]_wheel/.test(t.no) && !/brakes/.test(t.no), tris: 13000, transito: true, classe: suv(), semLogo: true, placas: [0.59, 0.84] },
   busao: { arq: '14fe03d792914d51b6c6250b393c44fd', frente: '+x', compr: 12.2, roda: (t) => [3, 4].includes(t.m), tris: 13000, transito: true,
     classe: porMat({ 0: null, 1: C.preto, 2: C.metal, 3: (t) => (t.raio > 0.62 ? C.pneu : C.roda), 4: (t) => (t.raio > 0.62 ? C.pneu : C.roda), 5: (t) => (t.z > 0.97 && t.y < 0.33 ? C.farol : C.vidro), 6: (t) => (t.z > 0.8 ? C.farol : C.interior), 7: C.metal, 8: C.preto, 9: C.preto, 10: C.interior, 11: (t) => (t.z < 0.02 && t.y > 0.44 && t.y < 0.51 && t.tam < 0.2 ? null : C.pintura), 12: C.preto, 13: C.metal, 14: (t) => (t.z > 0.5 ? C.seta : C.lanterna), 15: (t) => (t.z > 0.5 ? C.seta : C.lanterna), 16: C.metal, 17: C.pintura2, 18: (t) => (t.y > 0.7 ? C.pintura : C.pintura2), 19: C.interior }, C.preto), placas: [0.44, 0.75] },
 };
@@ -136,6 +138,30 @@ class Malha {
     let i = this.mapa.get(k);
     if (i === undefined) { i = this.cl.length; this.mapa.set(k, i); this.pos.push(...p); this.nor.push(...n); this.cor.push(...c); this.cl.push(cl); this.rm.push(rug, met); }
     return i;
+  }
+}
+
+/**
+ * Lente não usa a cor do vértice (o vermelho é do shader), então vai aí o mapa dela: de ponta a ponta (u de dentro pra fora do carro, v de baixo pra cima),
+ * largura em metros / 0,64, raiz da altura em 6 bits, se é de carro novo e se é redonda. Com isso o shader sabe onde pôr refletor, lâmpada e olho de gato.
+ */
+function mapearLentes(m, novo) {
+  const pai = new Map(), raiz = (k) => { while (pai.get(k) !== k) { pai.set(k, pai.get(pai.get(k))); k = pai.get(k); } return k; };
+  const nome = (i) => `${m.cl[i]}|${[0, 1, 2].map((e) => Math.round(m.pos[i * 3 + e] * 1500))}`, pecas = new Map();
+  for (let t = 0; t < m.idx.length; t += 3) if (FORA.includes(m.cl[m.idx[t]])) { const k = [0, 1, 2].map((q) => nome(m.idx[t + q])); for (const q of k) if (!pai.has(q)) pai.set(q, q); pai.set(raiz(k[1]), raiz(k[0])); pai.set(raiz(k[2]), raiz(k[0])); }
+  for (let t = 0; t < m.idx.length; t += 3) if (FORA.includes(m.cl[m.idx[t]])) { const k = raiz(nome(m.idx[t])); pecas.set(k, [...(pecas.get(k) ?? []), m.idx[t], m.idx[t + 1], m.idx[t + 2]]); }
+  for (const I of pecas.values()) {
+    const V = [...new Set(I)], P = (i) => m.pos.slice(i * 3, i * 3 + 3), xs = V.map((i) => m.pos[i * 3]), meio = Math.min(...xs) < -0.05 && Math.max(...xs) > 0.05, s = V.reduce((q, i) => q + m.pos[i * 3 + 2], 0) > 0 ? 1 : -1;
+    // lanterna que dobra a quina: a medida vai junto com a dobra, mas o caimento da tampa não conta
+    const y = V.map((i) => m.pos[i * 3 + 1]), w = V.map((i) => (meio ? 0 : -s * m.pos[i * 3 + 2])), my = y.reduce((a, b) => a + b, 0) / V.length, mw = w.reduce((a, b) => a + b, 0) / V.length;
+    const cai = y.reduce((q, v, k) => q + (v - my) * (w[k] - mw), 0) / (y.reduce((q, v) => q + (v - my) ** 2, 0) + 1e-6), h = new Map(V.map((i, k) => [i, (meio ? xs[k] : Math.abs(xs[k])) + w[k] - cai * (y[k] - my)]));
+    const h0 = Math.min(...h.values()), L = Math.max(Math.max(...h.values()) - h0, 0.004), y0 = Math.min(...y), A = Math.max(Math.max(...y) - y0, 0.004);
+    // frente e verso da casca contam separado, senão toda lente fechada parecia o dobro dela mesma
+    const lado = [0, 0];
+    for (let t = 0; t < I.length; t += 3) { const [a, b, c] = [0, 1, 2].map((q) => [h.get(I[t + q]), P(I[t + q])[1]]), d = ((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])) / 2; lado[d > 0 ? 1 : 0] += Math.abs(d); }
+    const cheia = Math.max(...lado) / (L * A), redonda = cheia > 0.72 && cheia < 0.85 && L / A > 0.75 && L / A < 1.33 && I.length > 36 ? 1 : 0;
+    for (const i of V) { m.cor.splice(i * 3, 3, ((h.get(i) - h0) / L) ** 2, ((m.pos[i * 3 + 1] - y0) / A) ** 2, Math.min(L / 0.64, 1) ** 2); m.rm.splice(i * 2, 2, (Math.round(Math.sqrt(Math.min(A / 0.64, 1)) * 63) * 2 + (novo ? 1 : 0)) / 127, redonda); }
+    if (process.env.LENTES && L * A > 4e-4) console.log('  lente', m.cl[I[0]], s > 0 ? 'frente' : 'trás', `${(L * 100).toFixed(1)}×${(A * 100).toFixed(1)} cm`, `cheia ${cheia.toFixed(2)}`, redonda ? 'redonda' : '', `x ${(xs.reduce((a, b) => a + b, 0) / xs.length).toFixed(2)} y ${my.toFixed(2)} tris ${I.length / 3}`);
   }
 }
 
@@ -620,6 +646,7 @@ for (const id of ids) {
     for (let a = 0; a <= 4; a++) for (let g = 0; g < 24; g++) { const f = a / 4, w = (g / 24) * Math.PI * 2, dx = Math.cos(w) * f * r, dy = Math.sin(w) * f * r, prof = 0.035 * (1 - f * f), n = [dx * 0.7 / r, 0, 0].map((v, e) => v * 0.9 + N[e] + (up[e] * dy * 0.63) / r), l = Math.hypot(...n); anel.push(corpo.vert([s * x + dx, y + up[1] * dy + N[1] * prof, zc + r * Math.sin(inc) + up[2] * dy + N[2] * prof], n.map((v) => v / l), C.farol, [1, 1, 1], 0.1, 0)); }
     for (let a = 0; a < 4; a++) for (let g = 0; g < 24; g++) { const i = a * 24 + g, j = a * 24 + ((g + 1) % 24); if (a) corpo.idx.push(anel[i], anel[i + 24], anel[j]); corpo.idx.push(anel[j], anel[i + 24], anel[j + 24]); }
   }
+  mapearLentes(corpo, cfg.novo);
   const dest = path.join(RAIZ, 'publico/modelos/carros'), embalar = (arq, it) => { const f = path.join(tmp, 'x.bin'); empacotar(f, it); fs.writeFileSync(path.join(dest, arq), zlib.gzipSync(fs.readFileSync(f), { level: 9 })); return fs.statSync(path.join(dest, arq)).size >> 10; };
   fs.mkdirSync(dest, { recursive: true });
   if (temCabine(id)) {
@@ -642,7 +669,7 @@ for (const id of ids) {
   // entra depois da oclusão: colada na lata, ela mesma se fazia sombra
   const veste = (grau) => {
     const m = new Malha();
-    if (cfg.traseira) vestirTraseira(m, C, casca, grau);
+    if (cfg.traseira) { vestirTraseira(m, C, casca, grau); mapearLentes(m, cfg.novo); }
     if (grau < 2) for (const v of varas) varrer(m, v, 1 + grau * 2, C.preto, [0.0135, 0.0135, 0.014]);
     return m.idx.length ? [{ m, idx: m.idx, ao: new Float32Array(m.cl.length).fill(0.92) }] : [];
   };
