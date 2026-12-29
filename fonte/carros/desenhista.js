@@ -77,7 +77,7 @@ export default class Carros {
       const g = this.garagem.pega(m), a = this.livre?.dentro(x, z, 1.4) || !g ? null : this.assentar(x, z, giro, C[i + 1] + 2, g.meta, s);
       if (!a) continue;
       const q = deitar(giro, ...a.n), cor = m === 'firma' ? CORES_RUA[0] : CORES_RUA[(sem * 31) % CORES_RUA.length];
-      const c = { m, pos: [a.x, a.y, a.z], q, tinta: tintaDe(cor, m === 'besouro' ? CORES_RUA[0] : [30, 31, 33, 0], (sem % 5) ? ARO.padrao : [40, 41, 43, 255]), luz: PARADA, mais: Uint8Array.from([0, (sem * 17) % 120, 1 + (sem % (CHAPAS - 3)), 0]), azar: C[i + 5], parado: true };
+      const c = { m, pos: [a.x, a.y, a.z], q, tinta: tintaDe(cor, m === 'besouro' ? CORES_RUA[0] : [30, 31, 33, 0], (sem % 5) ? ARO.padrao : [40, 41, 43, 255]), luz: PARADA, mais: Uint8Array.from([0, (sem * 17) % 120, 1 + (sem % (CHAPAS - 1)), 0]), azar: C[i + 5], parado: true };
       c.rodas = g.meta.rodas.map((w, k) => { const p = qGirar(q, w); return { p: [a.x + p[0], limitar(a.y + p[1], a.chao[k] + g.meta.raio[k] - 0.02, a.chao[k] + g.meta.raio[k] + 0.05), a.z + p[2]], q: k % 2 ? qMult(q, VIRA) : q, e: g.meta.raio[k] / g.meta.raio[0] }; });
       l.push(c);
     }
@@ -191,7 +191,7 @@ export default class Carros {
     if (c > 1 || !this.usa) return;
     gl.disable(gl.CULL_FACE);
     const p = this.p.sombra.usar(), um = (m, n = m.n) => { if (m?.pilha.n) { p.f('uEsc', m.esc); desenhar(m, 0, n, m.pilha.n); } };
-    for (const g of this.usa) if (c) um(g.s3); else { um(g.s1, this.banco ? g.s1.opaco : undefined); um(g.sr); um(g.s2); } // de dentro, vidro deixa o sol entrar
+    for (const g of this.usa) if (c) um(g.s3); else { um(g.s1, this.banco ? g.s1.opaco : undefined); um(g.sr, g.sr.opaco); um(g.s2); } // de dentro, vidro deixa o sol entrar
     gl.enable(gl.CULL_FACE);
   }
 
@@ -232,12 +232,23 @@ export default class Carros {
     if (!this.usa) return;
     this.registrar(cam);
     gl.disable(gl.CULL_FACE);
+    if (this.sob.qtd) {
+      // o escuro debaixo do carro entra antes dele. por cima, como é puxado pro olho, cortava o pé do pneu com uma régua
+      gl.enable(gl.BLEND);
+      gl.depthMask(false);
+      gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ZERO);
+      this.p.sob.usar();
+      desenhar(this.sob, 0, 6, this.sob.qtd);
+      gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
+      gl.depthMask(true);
+      gl.disable(gl.BLEND);
+    }
     if (this.heroi && this.hm.c.pilha.n) {
       const p = this.proHeroi(this.p.heroi.usar());
       p.f('uEsc', this.hm.c.esc);
       desenhar(this.hm.c, 0, this.hm.c.opaco, 1);
       this.marcas(p.f('uEsc', 1).v2('uPlanta', 0, 0));
-      desenhar(this.hm.r, 0, this.hm.r.n, this.hm.r.pilha.n);
+      desenhar(this.hm.r, 0, this.hm.r.opaco, this.hm.r.pilha.n);
     }
     if (this.banco) {
       this.antes(true);
@@ -245,7 +256,7 @@ export default class Carros {
     }
     for (const { c, m } of this.feridos) { this.proHeroi(this.p.heroi.usar(), c).f('uEsc', m.esc); desenhar(m, 0, m.opaco, 1); }
     const p = this.comum(this.p.corpo.usar());
-    for (const g of this.usa) for (const [n, tudo] of [['c0', 0], ['r0', 1], ['c1', 0], ['r1', 1], ['c2', 1], ['c3', 1]]) {
+    for (const g of this.usa) for (const [n, tudo] of [['c0', 0], ['r0', 0], ['c1', 0], ['r1', 0], ['c2', 1], ['c3', 1]]) {
       const m = g[n];
       if (!m?.pilha.n) continue;
       p.f('uEsc', m.esc);
@@ -295,11 +306,14 @@ export default class Carros {
   transparente(cam) {
     if (!this.usa) return;
     gl.disable(gl.CULL_FACE);
-    if (this.sob.qtd) { gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ZERO); this.p.sob.usar(); desenhar(this.sob, 0, 6, this.sob.qtd); gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); }
     if (this.facho.qtd) { this.p.facho.usar(); desenhar(this.facho, 0, this.facho.n, this.facho.qtd); }
     const p = this.comum(this.p.vidro.usar());
-    for (const g of this.usa) for (const n of ['c0', 'c1']) { const m = g[n]; if (m?.pilha.n) { p.f('uEsc', m.esc); desenhar(m, m.opaco, m.n - m.opaco, m.pilha.n); } }
+    for (const g of this.usa) for (const n of ['r0', 'r1', 'c0', 'c1']) { const m = g[n]; if (m?.pilha.n && m.n > m.opaco) { p.f('uEsc', m.esc); desenhar(m, m.opaco, m.n - m.opaco, m.pilha.n); } }
     for (const { c, m } of this.feridos) { this.proHeroi(this.p.vidroH.usar(), c).f('uEsc', m.esc); desenhar(m, m.opaco, m.n - m.opaco, 1); }
+    if (this.heroi && this.hm.r.pilha.n && this.hm.r.n > this.hm.r.opaco) {
+      this.marcas(this.proHeroi(this.p.vidroH.usar()).f('uEsc', 1).v2('uPlanta', 0, 0));
+      desenhar(this.hm.r, this.hm.r.opaco, this.hm.r.n - this.hm.r.opaco, this.hm.r.pilha.n);
+    }
     if (this.heroi && this.hm.c.pilha.n) { this.proHeroi(this.p.vidroH.usar()).f('uEsc', this.hm.c.esc); desenhar(this.hm.c, this.hm.c.opaco, this.hm.c.n - this.hm.c.opaco, 1); }
     if (this.banco) this.cabine.vidro(this.banco.m, this.banco.meta, 1, this.faixa(cam));
     if (this.lume.qtd) {

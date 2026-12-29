@@ -3,6 +3,7 @@ import { faseSemaforo, chaveSinal } from '../mundo/objetos.js';
 import { TRANSITO } from '../carros/catalogo.js';
 import { CORES_RUA, tintaDe } from '../carros/desenhista.js';
 import { CHAPAS } from '../carros/chapas.js';
+import { embalo } from '../carros/boneco.js';
 import { carros as bater } from '../fisica/batida.js';
 import { deitar, limitar, misturar, qEixo, qGirar, qMult, qNormalizar, saturar } from '../base/matematica.js';
 
@@ -20,7 +21,7 @@ class Motorista {
     this.tinta = tintaDe(id === 'busao' ? [[232, 232, 226, 0], [28, 92, 168, 40], [226, 176, 30, 0]][Math.floor(Math.random() * 3)] : id === 'firma' ? CORES_RUA[0] : cor, id === 'besouro' ? CORES_RUA[0] : [30, 31, 33, 0]);
     this.n = Math.floor(Math.random() * jogo.rede.quantas(v));
     this.vel = this.limite() * 0.8;
-    this.rodas = g.meta.rodas.map((_, i) => ({ p: [0, 0, 0], q: [0, 0, 0, 1], e: g.meta.raio[i] / g.meta.raio[0] }));
+    this.rodas = g.meta.rodas.map((_, i) => ({ p: [0, 0, 0], q: [0, 0, 0, 1], e: g.meta.raio[i] / g.meta.raio[0], luz: new Uint8Array(4) }));
     this.colocar(0);
   }
 
@@ -143,7 +144,7 @@ class Motorista {
 
   vestir(tempo, acesas, chuva) {
     const q = this.q, p = this.pos, h = this.meta, gira = qEixo([1, 0, 0], this.rodado), est = qEixo([0, 1, 0], this.est);
-    for (let i = 0; i < 4; i++) { const w = this.rodas[i], l = qGirar(q, h.rodas[i]), k = qMult(q, i < 2 ? qMult(est, gira) : gira); w.p[0] = p[0] + l[0]; w.p[1] = p[1] + l[1]; w.p[2] = p[2] + l[2]; w.q = i % 2 ? qMult(k, VIRA) : k; }
+    for (let i = 0; i < 4; i++) { const w = this.rodas[i], l = qGirar(q, h.rodas[i]), k = qMult(q, i < 2 ? qMult(est, gira) : gira); w.p[0] = p[0] + l[0]; w.p[1] = p[1] + l[1]; w.p[2] = p[2] + l[2]; w.q = i % 2 ? qMult(k, VIRA) : k; w.luz[1] = 255 * embalo(this.vel / h.raio[0]); }
     const pisca = (tempo + this.sem) % 0.72 < 0.4 ? 255 : 0, s = this.curva?.seta ?? (this.prox?.seta && this.fim() < 38 ? this.prox.seta : 0), L = this.luz;
     L[0] = acesas > 0.08 || chuva > 0.3 ? 205 : 0; L[1] = this.freando > 0.4 ? 255 : 0; L[2] = s > 0 ? pisca : 0; L[3] = s < 0 ? pisca : 0;
     const F = [Math.sin(this.giro), Math.cos(this.giro)], y = p[1], m = this.jogo.mundo;

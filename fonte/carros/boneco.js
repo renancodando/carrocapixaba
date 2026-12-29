@@ -4,11 +4,13 @@ import { SOLOS } from '../fisica/pneu.js';
 import { tintaDe } from './desenhista.js';
 
 const VIRA = [0, 1, 0, 0];
+/** De 15 a 50 km/h os raios vão virando borrão. */
+export const embalo = (om) => saturar((Math.abs(om) - 14) / 32);
 
 export class Boneco {
   constructor(carro, id, { cor, cor2, aro, chapa = 0, taa = 0 } = {}) {
     Object.assign(this, { carro, m: id, tinta: tintaDe(cor ?? [180, 20, 22, 160], cor2 ?? [30, 31, 33, 0], aro), pos: [0, 0, 0], q: [0, 0, 0, 1], luz: new Uint8Array(4), mais: Uint8Array.from([0, 0, chapa, taa]), sujo: 0, farol: 0, seta: 0, amassos: [] });
-    this.rodas = carro.rodas.map((_, i) => ({ p: [0, 0, 0], q: [0, 0, 0, 1], e: carro.meta.raio[i] / carro.meta.raio[0], luz: new Uint8Array(4) }));
+    this.rodas = carro.rodas.map((_, i) => ({ p: [0, 0, 0], q: [0, 0, 0, 1], e: carro.meta.raio[i] / carro.meta.raio[0], luz: Uint8Array.from([0, 0, (carro.f.pneu.letra ?? 0) * 85, 0]) }));
     this.guardar();
   }
 
@@ -25,6 +27,8 @@ export class Boneco {
       r.p = [p[0] + l[0], p[1] + l[1], p[2] + l[2]];
       r.q = i % 2 ? qMult(g, VIRA) : g;
       r.luz[0] = 255 * saturar((w.disco - 430) / 380);
+      r.luz[1] = 255 * embalo(w.om);
+      r.luz[3] = 255 * saturar(w.aperto / 0.05);
       this.sujo += (SOLOS[w.solo][5] > 0.3 && c.vel > 3 && w.toca ? 0.012 * SOLOS[w.solo][5] : 0) * dt;
     }
     this.sujo = limitar(this.sujo - chuva * 0.01 * dt, 0, 1);

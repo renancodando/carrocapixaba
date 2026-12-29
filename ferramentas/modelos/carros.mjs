@@ -7,12 +7,12 @@ import { execFileSync } from 'node:child_process';
 import { MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
 import { lerGltf } from './gltf.mjs';
 import { empacotar } from '../pacote.mjs';
-import { sorteador } from '../../fonte/base/matematica.js';
+import { limitar, misturar, sorteador } from '../../fonte/base/matematica.js';
 import { vestirTraseira } from './traseira.mjs';
 import { montarCabine, temCabine } from './cabine.mjs';
 
 const [, , pasta, ...so] = process.argv, PY = process.env.PYTHON ?? 'python3', RAIZ = new URL('../../', import.meta.url).pathname;
-const C = { pintura: 0, pintura2: 1, vidro: 2, preto: 3, metal: 4, farol: 5, lanterna: 6, seta: 7, re: 8, interior: 9, brilho: 10, pneu: 11, placa: 12, disco: 13, roda: 14, giroV: 15, giroA: 16, letreiro: 17, volante: 18, espelho: 19, relogio: 20, limpaA: 21, limpaB: 22 };
+const C = { pintura: 0, pintura2: 1, vidro: 2, preto: 3, metal: 4, farol: 5, lanterna: 6, seta: 7, re: 8, interior: 9, brilho: 10, pneu: 11, placa: 12, disco: 13, roda: 14, giroV: 15, giroA: 16, letreiro: 17, volante: 18, espelho: 19, relogio: 20, limpaA: 21, limpaB: 22, borrao: 24 }, SOME = 32;
 const lum = (c) => c[0] * 0.3 + c[1] * 0.55 + c[2] * 0.15, vivo = (c) => (Math.max(...c) - Math.min(...c)) / (Math.max(...c) + 0.01);
 const vermelho = (c) => c[0] > 0.12 && c[1] < c[0] * 0.22, laranja = (c) => c[0] > 0.2 && c[1] > c[0] * 0.12 && c[1] < c[0] * 0.62 && c[2] < c[1] * 0.6;
 const porMat = (m, resto) => (t) => { const v = m[t.m]; return v === undefined ? resto : typeof v === 'function' ? v(t) : v; };
@@ -318,9 +318,9 @@ function alisar(m, idx) {
   return { m: { pos: leva(P, 3), nor, cor: leva(m.cor, 3), cl: de.map((i) => m.cl[i]), rm: leva(m.rm, 2) }, idx: I, de };
 }
 
-/** Olhando a roda de lado: até que raio aparece aro, e dali pra fora borracha? Pneu de modelo caro tem forro escondido, então só vale o que se vê. */
-function raioDoAro(m, R, N = 180) {
-  const Z = new Float32Array(N * N).fill(-1e9), D = new Int8Array(N * N).fill(-1), k = N / 2 / R, P = m.pos;
+/** Foto da roda vista de lado: qual triângulo aparece em cada pixel e a que distância. Pneu de modelo caro tem forro escondido, então só vale o que se vê. */
+function deLado(m, R, N) {
+  const Z = new Float32Array(N * N).fill(-1e9), D = new Int32Array(N * N).fill(-1), k = N / 2 / R, P = m.pos;
   for (let t = 0; t < m.idx.length; t += 3) {
     const [a, b, c] = [m.idx[t] * 3, m.idx[t + 1] * 3, m.idx[t + 2] * 3], q = [a, b, c].map((i) => [P[i + 2] * k + N / 2, P[i + 1] * k + N / 2, P[i]]), ar = (q[1][0] - q[0][0]) * (q[2][1] - q[0][1]) - (q[2][0] - q[0][0]) * (q[1][1] - q[0][1]);
     if (Math.abs(ar) < 1e-7) continue;
@@ -329,14 +329,70 @@ function raioDoAro(m, R, N = 180) {
       const X = x + 0.5 - q[0][0], Y = y + 0.5 - q[0][1], u = (X * (q[2][1] - q[0][1]) - (q[2][0] - q[0][0]) * Y) / ar, v = ((q[1][0] - q[0][0]) * Y - X * (q[1][1] - q[0][1])) / ar;
       if (u < 0 || v < 0 || u + v > 1) continue;
       const z = q[0][2] + u * (q[1][2] - q[0][2]) + v * (q[2][2] - q[0][2]);
-      if (z > Z[y * N + x]) { Z[y * N + x] = z; D[y * N + x] = m.cl[m.idx[t]] === C.pneu ? 1 : 0; }
+      if (z > Z[y * N + x]) { Z[y * N + x] = z; D[y * N + x] = t; }
     }
   }
-  const aro = new Float32Array(N / 2), tudo = new Float32Array(N / 2);
-  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const r = Math.floor(Math.hypot(x + 0.5 - N / 2, y + 0.5 - N / 2)); if (r < N / 2 && D[y * N + x] >= 0) { tudo[r]++; aro[r] += D[y * N + x]; } }
+  return { Z, D };
+}
+
+/** Até que raio aparece aro, e dali pra fora borracha? */
+function raioDoAro(m, R, N = 180) {
+  const { D } = deLado(m, R, N), aro = new Float32Array(N / 2), tudo = new Float32Array(N / 2);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const r = Math.floor(Math.hypot(x + 0.5 - N / 2, y + 0.5 - N / 2)), t = D[y * N + x]; if (r < N / 2 && t >= 0) { tudo[r]++; aro[r] += m.cl[m.idx[t]] === C.pneu ? 1 : 0; } }
   let r = N / 2 - 2;
   while (r > N * 0.2 && aro[r] >= tudo[r] * 0.55) r--;
   return ((r + 1) / (N / 2)) * R;
+}
+
+/** Roda embalada não mostra raio, mostra borrão. Mede anel por anel quanto é metal e quanto é vão, e o jogo troca os raios por esse disco. Calota lisa fica de fora: girando ela é igual. */
+function borrar(m, ao, aneis, lados, N = 360) {
+  let R = 0;
+  for (const i of m.idx) if (m.cl[i] === C.pneu) R = Math.max(R, Math.hypot(m.pos[i * 3 + 1], m.pos[i * 3 + 2]));
+  const aro = raioDoAro(m, R), { Z, D } = deLado(m, aro, N), dono = (k) => (D[k] < 0 ? -1 : m.cl[m.idx[D[k]]]), metal = (c) => c >= 0 && c !== C.pneu && c !== C.disco;
+  let face = -9;
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (Math.hypot(x - N / 2, y - N / 2) < N * 0.44 && metal(dono(y * N + x))) face = Math.max(face, Z[y * N + x]);
+  const corte = face - 0.095, A = Array.from({ length: aneis }, () => ({ n: 0, c: 0, x: 0, nx: 0, nr: 0, nt: 0, tinta: 0, l: 0, ao: 0 }));
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const dz = x + 0.5 - N / 2, dy = y + 0.5 - N / 2, r = Math.hypot(dy, dz), k = y * N + x, a = A[Math.floor((r / (N / 2)) * aneis)];
+    if (!a) continue;
+    a.n++;
+    if (!metal(dono(k)) || Z[k] < corte) continue;
+    a.c++;
+    a.x += Z[k];
+    for (let e = 0; e < 3; e++) {
+      const i = m.idx[D[k] + e], ny = m.nor[i * 3 + 1], nz = m.nor[i * 3 + 2], s = m.nor[i * 3] < 0 ? -1 : 1;
+      a.nx += Math.abs(m.nor[i * 3]) / 3; a.nr += (s * (ny * dy + nz * dz)) / r / 3; a.nt += ((nz * dy - ny * dz) / r) ** 2 / 3; a.ao += ao[i] / 3;
+      if (m.cl[i] === C.roda) a.tinta += 1 / 3; else a.l += lum([m.cor[i * 3], m.cor[i * 3 + 1], m.cor[i * 3 + 2]]) / 3;
+    }
+  }
+  const miolo = A.slice(Math.floor(aneis * 0.2), Math.floor(aneis * 0.92)), vao = 1 - miolo.reduce((s, a) => s + a.c / a.n, 0) / miolo.length, torce = miolo.reduce((s, a) => s + a.nt / Math.max(a.c, 1), 0) / miolo.length;
+  if (vao < 0.05 && torce < 0.03) return { vao, torce };
+  const o = { pos: [], nor: [], cor: [], cl: [], rm: [] }, idx = [], sombra = [];
+  let xis = face - 0.01;
+  const perfil = A.map((a, k) => {
+    const c = a.c / Math.max(a.n, 1), q = Math.max(a.c, 1);
+    if (a.c > 6) xis = a.x / q;
+    const n = [a.nx / q || 1, a.nr / q], l = Math.hypot(...n) || 1;
+    return { x: xis + 0.004, r: ((k + (k ? 0.5 : 0)) / aneis) * aro, c, tinta: a.tinta / q, l: a.c > a.tinta ? a.l / Math.max(a.c - a.tinta, 1) : 0, nx: n[0] / l, nr: n[1] / l, ao: a.c ? a.ao / q : 0.8 };
+  });
+  perfil.push({ ...perfil[aneis - 1], r: aro * 0.995 });
+  for (let g = 0; g < lados; g++) for (const p of perfil) {
+    const w = (g / lados) * Math.PI * 2, c = Math.cos(w), s = Math.sin(w);
+    o.pos.push(p.x, p.r * c, p.r * s); o.nor.push(p.nx, p.nr * c, p.nr * s); o.cor.push(p.c ** 2, p.tinta ** 2, p.l); o.cl.push(C.borrao); o.rm.push(0.42, 0); sombra.push(p.ao);
+  }
+  const n = perfil.length;
+  for (let g = 0; g < lados; g++) for (let k = 0; k < n - 1; k++) { const a = g * n + k, b = ((g + 1) % lados) * n + k; if (k) idx.push(a, b, a + 1); idx.push(a + 1, b, b + 1); }
+  return { vao, torce, corte, aro, disco: { m: o, idx: Uint32Array.from(idx), ao: sombra } };
+}
+
+/** Raio vai marcado: embalou, o sombreador some com ele e fica o borrão. Aro, pneu e o que é redondo de nascença ficam. */
+function separar({ m, idx, ao, de }, { corte, aro }) {
+  const fica = [], some = [];
+  for (let t = 0; t < idx.length; t += 3) {
+    const v = [idx[t], idx[t + 1], idx[t + 2]], c = [0, 1, 2].map((e) => (m.pos[v[0] * 3 + e] + m.pos[v[1] * 3 + e] + m.pos[v[2] * 3 + e]) / 3);
+    (m.cl[v[0]] !== C.pneu && m.cl[v[0]] !== C.disco && c[0] > corte && Math.hypot(c[1], c[2]) < aro * 0.93 ? some : fica).push(...v);
+  }
+  return [{ m, idx: Uint32Array.from(fica), ao, de }, { m: { ...m, cl: Array.from(m.cl, (v) => v + SOME) }, idx: Uint32Array.from(some), ao, de }];
 }
 
 /** Pneu torneado: mede o perfil no modelo e gira. O simplificador deixava roda de rua com 12 lados, parecia carro de papelão. */
@@ -347,12 +403,13 @@ function tornear(roda, lados, cheio) {
   if (q < 24) return null;
   const R = r.reduce((a, b) => Math.max(a, b)), aro = raioDoAro(roda, R), fora = (f0, f1) => { let m = -9; r.forEach((v, k) => { if (v >= R * f0 && v <= R * f1) m = Math.max(m, x[k]); }); return m; }, dentro = (f0, f1) => { let m = 9; r.forEach((v, k) => { if (v >= R * f0 && v <= R * f1) m = Math.min(m, x[k]); }); return m; };
   const xf = fora(0, 1), xd = dentro(0, 1), L = xf - xd, meio = (aro + R) / 2, ombro = Math.min(fora(0.985, 1), xf - L * 0.05), ombroD = Math.max(dentro(0.985, 1), xd + L * 0.05);
-  const perfil = cheio > 1 ? [[xf - L * 0.12, aro * 0.93], [xf - L * 0.015, aro * 1.03], [xf, meio], [xf - L * 0.03, R * 0.955], [ombro - L * 0.02, R * 0.994], [(xf + xd) / 2, R], [ombroD + L * 0.02, R * 0.994], [xd, meio]] : cheio ? [[xf - L * 0.08, aro * 0.93], [xf, meio], [ombro, R * 0.985], [ombroD, R * 0.985]] : [[xf - L * 0.05, aro * 0.9], [ombro, R], [ombroD, R]];
+  const S = R - aro, perfil = cheio > 2 ? [[xf - L * 0.12, aro * 0.93], [xf - L * 0.035, aro * 1.004], [xf - L * 0.008, aro + S * 0.2], [xf, aro + S * 0.46], [xf - L * 0.01, aro + S * 0.68], [misturar(ombro, xf, 0.6) - L * 0.004, aro + S * 0.86], [ombro - L * 0.004, R * 0.982], [ombro - L * 0.05, R * 0.9965], [(xf + xd) / 2, R], [ombroD + L * 0.05, R * 0.9965], [ombroD, R * 0.982], [xd, meio]]
+    : cheio > 1 ? [[xf - L * 0.12, aro * 0.93], [xf - L * 0.015, aro * 1.03], [xf, meio], [xf - L * 0.03, R * 0.955], [ombro - L * 0.02, R * 0.994], [(xf + xd) / 2, R], [ombroD + L * 0.02, R * 0.994], [xd, meio]] : cheio ? [[xf - L * 0.08, aro * 0.93], [xf, meio], [ombro, R * 0.985], [ombroD, R * 0.985]] : [[xf - L * 0.05, aro * 0.9], [ombro, R], [ombroD, R]];
   const m = { pos: [], nor: [], cor: [], cl: [], rm: [] }, idx = [], n = perfil.length, ao = [];
   const nr = perfil.map((_, k) => { const a = perfil[Math.max(k - 1, 0)], b = perfil[Math.min(k + 1, n - 1)], dx = b[0] - a[0], dr = b[1] - a[1], l = Math.hypot(dx, dr) || 1; return [dr / l, -dx / l]; });
   for (let g = 0; g < lados; g++) perfil.forEach(([px, pr], k) => {
     const w = (g / lados) * Math.PI * 2, c = Math.cos(w), s = Math.sin(w);
-    m.pos.push(px, pr * c, pr * s); m.nor.push(nr[k][0], nr[k][1] * c, nr[k][1] * s); m.cor.push(...cor.map((v) => v / q)); m.cl.push(C.pneu); m.rm.push(0.9, 0);
+    m.pos.push(px, pr * c, pr * s); m.nor.push(nr[k][0], nr[k][1] * c, nr[k][1] * s); m.cor.push(aro * aro, limitar((pr - aro) / S, 0, 1) ** 2, R * R); m.cl.push(C.pneu); m.rm.push(0.9, 0);
     ao.push(k === 0 && cheio ? 0.55 : px > xd + L * 0.3 ? 0.95 : 0.6);
   });
   for (let g = 0; g < lados; g++) for (let k = 0; k < n - 1; k++) { const a = g * n + k, b = ((g + 1) % lados) * n + k; idx.push(a, b, a + 1, a + 1, b, b + 1); }
@@ -361,6 +418,27 @@ function tornear(roda, lados, cheio) {
   for (let g = 0; g < T; g++) { const w = (g / T) * Math.PI * 2; m.pos.push(xf - L * 0.62, aro * Math.cos(w), aro * Math.sin(w)); m.nor.push(1, 0, 0); m.cor.push(0.014, 0.014, 0.015); m.cl.push(C.preto); m.rm.push(0.8, 0); ao.push(0.4); }
   for (let g = 1; g < T - 1; g++) idx.push(base, base + g, base + g + 1);
   return { m, idx: Uint32Array.from(idx), ao };
+}
+
+/** Onde quatro chapas se encontram sobra um furo de 3 mm que mostra o breu de dentro. Cada furo ganha um remendo por trás, da cor da lata. */
+function remendar({ m, idx, ao, de }) {
+  const ch = (i) => [0, 1, 2].map((e) => Math.round(m.pos[i * 3 + e] * 3200)).join(), aresta = new Map(), soltos = new Map(), G = 0.0045, grade = new Map(), o = { pos: [], nor: [], cor: [], cl: [], rm: [] }, I = [], sombra = [];
+  for (let t = 0; t < idx.length; t += 3) if (m.cl[idx[t]] < 2) for (let k = 0; k < 3; k++) { const a = idx[t + k], b = idx[t + ((k + 1) % 3)], e = [ch(a), ch(b)].sort().join('|'); aresta.set(e, aresta.has(e) ? null : [a, b]); }
+  for (const p of aresta.values()) for (const i of p ?? []) soltos.set(ch(i), i);
+  const cel = (i, d = [0, 0, 0]) => d.map((v, e) => Math.floor(m.pos[i * 3 + e] / G) + v).join();
+  for (const i of soltos.values()) { const c = cel(i); grade.set(c, [...(grade.get(c) ?? []), i]); }
+  const foi = new Set();
+  for (const i of soltos.values()) {
+    if (foi.has(i)) continue;
+    const viz = [];
+    for (let x = -1; x < 2; x++) for (let y = -1; y < 2; y++) for (let z = -1; z < 2; z++) for (const j of grade.get(cel(i, [x, y, z])) ?? []) if (Math.hypot(...[0, 1, 2].map((e) => m.pos[j * 3 + e] - m.pos[i * 3 + e])) < G && [0, 1, 2].reduce((s, e) => s + m.nor[j * 3 + e] * m.nor[i * 3 + e], 0) > 0.9) viz.push(j);
+    if (viz.length < 3) continue;
+    viz.forEach((j) => foi.add(j));
+    const med = (a) => [0, 1, 2].map((e) => viz.reduce((s, j) => s + a[j * 3 + e], 0) / viz.length), c = med(m.pos), n = med(m.nor), l = Math.hypot(...n) || 1, N = n.map((v) => v / l), u = Math.abs(N[1]) < 0.9 ? [N[2], 0, -N[0]] : [1, 0, 0], lu = Math.hypot(...u), U = u.map((v) => v / lu), V = [N[1] * U[2] - N[2] * U[1], N[2] * U[0] - N[0] * U[2], N[0] * U[1] - N[1] * U[0]], b = o.cl.length;
+    for (const [s, t] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { o.pos.push(...c.map((v, e) => v - N[e] * 0.0012 + (U[e] * s + V[e] * t) * 0.005)); o.nor.push(...N); o.cor.push(...med(m.cor)); o.cl.push(m.cl[i]); o.rm.push(m.rm[i * 2], m.rm[i * 2 + 1]); sombra.push(viz.reduce((q, j) => q + ao[de ? de[j] : j], 0) / viz.length); }
+    I.push(b, b + 1, b + 2, b, b + 2, b + 3);
+  }
+  return { m: o, idx: Uint32Array.from(I), ao: sombra };
 }
 
 /** Reordena pro cache de vértice da placa (e o gzip agradece). */
@@ -377,7 +455,7 @@ function arrumar(idx) {
  */
 function serializar(partes, esc = 1) {
   const ops = [], vidros = [];
-  partes.forEach((p, q) => { const a = [], b = []; for (let t = 0; t < p.idx.length; t += 3) (p.m.cl[p.idx[t]] === C.vidro ? b : a).push(p.idx[t], p.idx[t + 1], p.idx[t + 2]); ops.push(...arrumar(a).map((i) => [q, i])); vidros.push(...arrumar(b).map((i) => [q, i])); });
+  partes.forEach((p, q) => { const a = [], b = []; for (let t = 0; t < p.idx.length; t += 3) (p.m.cl[p.idx[t]] === C.vidro || p.m.cl[p.idx[t]] === C.borrao ? b : a).push(p.idx[t], p.idx[t + 1], p.idx[t + 2]); ops.push(...arrumar(a).map((i) => [q, i])); vidros.push(...arrumar(b).map((i) => [q, i])); });
   const mapa = new Map(), v = [], o = [...ops, ...vidros].map(([q, i]) => { const ch = q * 1e7 + i; let j = mapa.get(ch); if (j === undefined) { j = v.length; mapa.set(ch, j); v.push([partes[q], i]); } return j; });
   if (v.length > 65535) throw new Error('malha estourou 65k vértices');
   const b = Buffer.alloc(v.length * 16), dez = (x) => Math.max(-511, Math.min(511, Math.round(x * 511))) & 1023;
@@ -511,13 +589,15 @@ for (const id of ids) {
   // sombra por quina em parede grande e lisa vira leque de triângulo. dentro da caçamba ela sai da altura, que não depende de onde o modelista cortou a malha
   if (cfg.cacamba) { const [lx, y0, y1, z0, z1] = cfg.cacamba, p = corpo.pos; for (let i = 0; i < corpo.cl.length; i++) { const y = p[i * 3 + 1], z = p[i * 3 + 2]; if (corpo.cl[i] !== C.pintura && Math.abs(p[i * 3]) < lx && y > y0 && y < y1 && z > z0 && z < z1) aoC[i] = 0.5 + (0.45 * (y - y0)) / (y1 - y0); } }
   const aoR = rapido ? new Float32Array(roda.cl.length).fill(1) : oclusao(roda, [solido(roda, 2500)], rnd, 20, 0.35, verR.lado);
+  let gira3 = '';
   const esq = id === 'busao' ? 2 : 1, oC = (minimo, tira) => ({ ver: verC, minimo, tira }), oR = { ver: verR, minimo: 0.5 };
   const calcar = (nr, lados, cheio) => { const p = lados && tornear(roda, lados, cheio); return [{ ...reduzir(roda, nr, p ? { ...oR, tira: [C.pneu] } : oR), ao: aoR }, ...(p ? [p] : [])]; };
+  const embala = (nr, lados, cheio, aneis, volta) => { const l = calcar(nr, lados, cheio), b = borrar(roda, aoR, aneis, volta); gira3 = `vão ${b.vao.toFixed(2)} torce ${b.torce.toFixed(3)}`; return b.disco ? [...separar(l[0], b), ...l.slice(1), b.disco] : l; };
   // entra depois da oclusão: colada na lata, ela mesma se fazia sombra
   const veste = (grau) => { if (!cfg.traseira) return []; const m = new Malha(); vestirTraseira(m, C, casca, grau); return [{ m, idx: m.idx, ao: new Float32Array(m.cl.length).fill(0.92) }]; };
-  const solto = (nc, min, grau, ...r) => [serializar([{ ...reduzir(corpo, nc, oC(min)), ao: aoC }, ...veste(grau)], esq), serializar(calcar(...r))];
+  const solto = (nc, min, grau, ...r) => [serializar([{ ...reduzir(corpo, nc, oC(min)), ao: aoC }, ...veste(grau)].flatMap((p, k) => (k || grau ? [p] : [p, remendar(p)])), esq), serializar(embala(...r))];
   const junto = (nc, min, ...r) => { const l = calcar(...r); return serializar([{ ...reduzir(corpo, nc, oC(min, [C.interior])), ao: aoC }, ...(nc > 1000 ? veste(2) : []), ...rodas.flatMap((w, k) => l.map((p) => ({ ...p, d: w.c, s: k % 2 ? -1 : 1, k: w.r / rodas[0].r })))], esq); };
-  const [c0, r0] = cfg.transito ? solto(cfg.tris, 0.2, 0, 900, 40, 2) : solto(cfg.tris, 0.2, 0, 2600), [c1, r1] = solto(7400, 1, 1, 500, 28, 2), c2 = junto(2300, 3, 70, 18, 1), c3 = junto(620, 8, 14, 10, 0), malhas = { c0, r0, c1, r1, c2, c3 };
+  const [c0, r0] = cfg.transito ? solto(cfg.tris, 0.2, 0, 900, 48, 3, 12, 28) : solto(cfg.tris, 0.2, 0, 2600, 72, 3, 16, 40), [c1, r1] = solto(7400, 1, 1, 500, 36, 2, 9, 20), c2 = junto(2300, 3, 70, 18, 1), c3 = junto(620, 8, 14, 10, 0), malhas = { c0, r0, c1, r1, c2, c3 };
   const meta = { compr: cfg.compr, larg: +(meiaL * 2).toFixed(3), alt: +alt.toFixed(3), esc: esq, rodas: rodas.map((r) => r.c.map((v) => +v.toFixed(3))), raio: rodas.map((r) => +r.r.toFixed(3)), largRoda: +rodas[0].l.toFixed(3), malhas: Object.fromEntries(Object.entries(malhas).map(([n, m]) => [n, m.cab])) };
   // onde nasce o facho de cada lado
   const luz = (cl, s1) => { const s = [0, 0, 0, 0]; for (let k = 0; k < corpo.idx.length; k += 3) { const i = corpo.idx[k]; if (corpo.cl[i] !== cl || corpo.pos[i * 3] < 0 || corpo.pos[i * 3 + 2] * s1 < cfg.compr * 0.3) continue; for (let e = 0; e < 3; e++) s[e] += corpo.pos[i * 3 + e]; s[3]++; } return s[3] ? s.slice(0, 3).map((v) => +(v / s[3]).toFixed(3)) : null; };
@@ -526,7 +606,7 @@ for (const id of ids) {
   const grava = (arq, it) => embalar(arq, { meta: Buffer.from(JSON.stringify(meta)), ...it });
   const pega = (ns) => Object.fromEntries(ns.flatMap((n) => [[`${n}v`, malhas[n].v], [`${n}i`, malhas[n].i]]));
   const k0 = grava(`${id}.bin`, pega(['c0', 'r0'])), k1 = grava(`${id}_rua.bin`, pega(['c1', 'r1', 'c2', 'c3']));
-  console.log(id.padEnd(9), `${cfg.compr}×${(meiaL * 2).toFixed(2)}×${alt.toFixed(2)}`, 'rodas', rodas.map((r) => `${r.c.map((v) => v.toFixed(2))}|r${r.r.toFixed(3)}`).join(' '), 'tris', Object.values(malhas).map((m) => (m.cab[1] / 3) | 0).join(' '), `${k0}/${k1} KB`, 'farol', meta.farol, 'lant', meta.lanterna, 'classes', JSON.stringify(conta), `virados ${((aoC.virados ?? 0) * 100).toFixed(0)}%`, `${((performance.now() - t0) / 1000).toFixed(1)}s`);
+  console.log(id.padEnd(9), `${cfg.compr}×${(meiaL * 2).toFixed(2)}×${alt.toFixed(2)}`, 'rodas', rodas.map((r) => `${r.c.map((v) => v.toFixed(2))}|r${r.r.toFixed(3)}`).join(' '), 'tris', Object.values(malhas).map((m) => (m.cab[1] / 3) | 0).join(' '), `${k0}/${k1} KB`, 'farol', meta.farol, 'lant', meta.lanterna, 'classes', JSON.stringify(conta), `virados ${((aoC.virados ?? 0) * 100).toFixed(0)}%`, gira3, `${((performance.now() - t0) / 1000).toFixed(1)}s`);
 }
 fs.rmSync(tmp, { recursive: true });
 // RNCWEB

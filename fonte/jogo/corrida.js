@@ -3,7 +3,7 @@ import { Percurso } from './percurso.js';
 import { Piloto } from './piloto.js';
 import { DIFICULDADES } from './progresso.js';
 import { CARROS, fichaDe } from '../carros/catalogo.js';
-import { CHAPA_SIRENE } from '../carros/chapas.js';
+import { CHAPA_SIRENE, CHAPAS } from '../carros/chapas.js';
 import { deitar, limitar, saturar } from '../base/matematica.js';
 
 const GENTE = ['Zé do Moreno', 'Duda Itaparica', 'Careca da Glória', 'Bia Jacaraípe', 'Neném de Iriri', 'Tonho Aghá', 'Lelê Guriri', 'Manel da Barra', 'Rafa Camburi', 'Nanda Setiba', 'Gugu Meaípe', 'Tchê de Ubu', 'Dona Neusa', 'Cabeça', 'Pri de Regência', 'Marcão da Ilha'];
@@ -45,7 +45,7 @@ export class Corrida {
     this.rivais = escolhidos.map((id, k) => {
       const v = vaga(k), cores = CARROS[id].cores, livres = cores.map((_, i) => i).filter((i) => !usadas.has(`${id}/${i}`)), qual = livres.length ? livres[Math.floor(Math.random() * livres.length)] : k % cores.length, cor = cores[qual];
       usadas.add(`${id}/${qual}`);
-      const c = jogo.criar(id, { cor: cor[1], cor2: cor[2], chapa: 1 + Math.floor(Math.random() * 45) }, { simples: true, rival: true });
+      const c = jogo.criar(id, { cor: cor[1], cor2: cor[2], chapa: 1 + Math.floor(Math.random() * (CHAPAS - 1)) }, { simples: true, rival: true });
       this.por(c, v);
       const p = new Piloto(jogo, P, c, { ritmo: nivel.ritmo * (1.02 - k * 0.012) * (0.985 + Math.random() * 0.03), nome: nomes[k], s: P.fechado ? P.L + v.s : v.s, lado: v.lado });
       p.volta = P.fechado ? -1 : 0;

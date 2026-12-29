@@ -7,7 +7,7 @@ layout(location = 5) in vec4 iPos;    // relativa à câmera, escala
 layout(location = 6) in vec4 iQ;
 layout(location = 7) in vec4 iPinta;  // na roda é a cor do aro
 layout(location = 8) in vec4 iPinta2;
-layout(location = 9) in vec4 iLuz;    // farol, freio, seta esq., seta dir. (na roda: calor do disco)
+layout(location = 9) in vec4 iLuz;    // farol, freio, seta esq., seta dir. (na roda: calor do disco, embalo, letra do pneu, aperto)
 layout(location = 10) in vec4 iMais;  // ré, sujeira, placa, id
 uniform float uEsc;
 #ifdef HEROI
@@ -48,15 +48,27 @@ void main() {
   if (peca == 18) { p = uVolante.xyz + rodar(p - uVolante.xyz, uVolanteE, uVolante.w); n = rodar(n, uVolanteE, uVolante.w); peca = 9; }
   else if (peca > 20) { vec4 q = uLimpaP[peca - 21]; p = q.xyz + rodar(p - q.xyz, uLimpaE, q.w); n = rodar(n, uLimpaE, q.w); peca = 3; }
 #endif
+#ifndef DENTRO
+  bool raio = peca > 31;
+  if (raio) peca -= 32;
+  if (peca == 11 && iLuz.w > 0.) { // pneu com peso em cima estufa a lateral perto do chão. sem isso o carro parece pendurado
+    float b = smoothstep(-.5, -1., gira(iQ, p).y / max(aCor.z, .1));
+    p.x += aNor.x * b * b * iLuz.w * .034;
+  }
+#endif
   vL = p;
   vN = gira(iQ, n);
   vP = curvar(gira(iQ, p) + iPos.xyz);
   vC = peca; vAo = aCl.y / 255.;
   vCor = aCor;
-  if (vC == 11) vCor.r = abs(aNor.x); // pneu: quanto disso é flanco
+  if (vC == 11) vCor = vec4(abs(aNor.x), aCor.yzx); // pneu: quanto disso é flanco, altura na lateral, raio de fora e raio do aro
   vT1 = iPinta; vT2 = iPinta2; vLz = iLuz; vMs = vec4(iMais.xy, floor(iMais.zw * 255. + .5));
   vFre = gira(iQ, vec3(0, 0, 1));
   gl_Position = uVP * vec4(vP, 1.);
+#if !defined(DENTRO) && !defined(PASSE_SOMBRA)
+  // embalou: os raios saem de cena e quem aparece é o borrão deles. parada, é o contrário
+  if (raio ? iLuz.y > .99 : peca == 24 && iLuz.y < .01) gl_Position = vec4(0, 0, 2, 1);
+#endif
 #ifdef DENTRO
   // o plano de perto do jogo é 22 cm, bom pra rua e péssimo pra porta do lado. aqui dentro a profundidade ganha uma emenda e vai até 6 cm
   gl_Position.z = max(gl_Position.z, .272 * gl_Position.w - .076);
@@ -243,14 +255,27 @@ vec3 pintura(vec4 tinta, vec3 n, vec3 v, float oc, float suj) {
   vec3 r = envernizar(b, nc, v, oc, .012 + lama * .4 + po * .12 + ralou * .45, 1. - max(lama * .85, ralou * .7));
   return mix(r, fosco(vec3(.21, .15, .095), n, oc), min(lama, .92));
 }
-// tudo aqui gira junto com a roda sem piscar: friso, sulco e poeira são só função do raio e da largura
+// friso, sulco e poeira são só função do raio e da largura: giram sem piscar. letra e bloco da banda somem qdo a roda embala, no olho tb é assim
 vec3 borracha(vec3 n, vec3 v, float oc, float suj) {
-  float r = length(vL.yz), flanco = smoothstep(.5, .9, vCor.r), banda = 1. - flanco;
-  float friso = sin(r * 1050.) * flanco * smoothstep(.0035, .0012, fwidth(r)), q = abs(fract(vL.x * 24. + .5) - .5);
-  float sulco = banda * smoothstep(.16, .1, q) * smoothstep(.02, .006, fwidth(vL.x));
+  float r = length(vL.yz), px = fwidth(r), flanco = smoothstep(.5, .9, vCor.r), banda = 1. - flanco, para = 1. - vLz.y;
+  float friso = sin(r * 1050.) * flanco * smoothstep(.0035, .0012, px) * smoothstep(.36, .24, vCor.g), q = abs(fract(vL.x * 24. + .5) - .5);
+  float sulco = banda * smoothstep(.16, .1, q) * smoothstep(.02, .006, fwidth(vL.x)), volta = atan(vL.y, vL.z) / (2. * PI);
+  float bloco = banda * para * smoothstep(.012, .004, px + fwidth(vL.x)) * smoothstep(.17, .1, abs(fract(volta * 62. + abs(vL.x) * 9. + step(0., vL.x) * .5) - .5));
   float po = suj * (.16 + .34 * banda + .2 * smoothstep(.02, 0., abs(r - .285)) * flanco) * (.65 + .35 * ruidoV(vec2(r * 60., vL.x * 40.)));
-  vec3 a = mix(vec3(.026, .026, .027) * (1. + .22 * friso) + .012 * banda, vec3(.115, .102, .084), po) * (1. - .7 * sulco) * mix(1., .5, uMolhado);
-  return fosco(a, n, oc * (1. - .5 * sulco)) + reflexo(n, v, mix(.62, .3, uMolhado)) * (.03 + .02 * uMolhado) * oc;
+  vec3 a = vec3(.026, .026, .027) * (1. + .22 * friso) + .012 * banda;
+#ifndef DENTRO
+  vec3 pra_fora = dFdx(vP) * dFdx(r) + dFdy(vP) * dFdy(r);
+  float tipo = floor(vLz.z * 3. + .5), branca = step(1.5, tipo), alto = vCor.b * mix(.062, .125, branca), h = (r - mix(vCor.a, vCor.b, .5)) / alto + .5, linha = mix(14.22, 28.44, branca);
+  if (flanco * para > .01 && abs(h - .5) < .5 && px < .006) {
+    vec2 u = vec2(fract(volta * (3. - branca)) * .5, (938.67 + mix(56.89, -56.89, branca) + (tipo + 1. - h) * linha) / 1024.);
+    float lod = clamp(log2(px * linha / alto), 0., 3.), k = para * flanco * smoothstep(.006, .003, px);
+    float t = textureLod(tChapa, u, lod).r, s = textureLod(tChapa, u + vec2(0., 1.2 / 1024.), lod).r;
+    a = mix(a * (1. + .5 * t * k), vec3(.5, .49, .45), t * k * branca);
+    n = normalize(n - pra_fora / max(length(pra_fora), 1e-7) * (t - s) * .8 * k);
+  }
+#endif
+  a = mix(a, vec3(.115, .102, .084), po) * (1. - .7 * max(sulco, bloco * .8)) * mix(1., .5, uMolhado);
+  return fosco(a, n, oc * (1. - .5 * max(sulco, bloco))) + reflexo(n, v, mix(.62, .3, uMolhado)) * (.03 + .02 * uMolhado) * oc;
 }
 #ifdef DENTRO
 uniform sampler2D tRetro;
@@ -354,6 +379,13 @@ void main() {
   if (coberto(vL)) suj = 0.;
 #endif
 #ifdef VIDRO
+  if (vC == 24) { // roda embalada: cada anel com a cor média dos raios, e tão opaco quanto eles enchem a volta
+    vec3 b = mix(vec3(vCor.b * vCor.b), vT1.rgb * vT1.rgb, vCor.g);
+    float m = mix(.8, vT1.a, vCor.g), x = vCor.r * vLz.y;
+    c = metalico(b, n, v, .62, oc) * m + fosco(b, n, oc) * (1. - m) + suj * fosco(vec3(.09, .075, .055), n, oc);
+    cor = vec4(neblina(min(c, vec3(80.)), vP) * x, x);
+    return;
+  }
   // insulfilm: metade do Brasil roda assim, e ainda economiza motorista modelado
   float nv = max(dot(nl, v), .03), F = fresnel(nv, .045);
   c = reflexo(nl, v, .02) * F * ocReflexo(nv, oc, .05) + min(brilhoSol(nl, v, .07, vec3(.045)), vec3(60.)) + lampadas(nl, v, .1, vec3(.045)) + fosco(vec3(.012, .014, .015), n, oc);
