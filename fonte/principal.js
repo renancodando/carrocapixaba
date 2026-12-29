@@ -14,6 +14,20 @@ function falta() {
   return null;
 }
 
+/** iPhone ignora user-scalable=no e amplia a página no toque duplo. Barra o gesto e, se escapar, solta a pinça pra pessoa conseguir voltar. */
+function segurarZoom() {
+  const vv = window.visualViewport, ampliada = () => (vv?.scale ?? 1) > 1.02;
+  let antes = 0;
+  document.addEventListener('gesturestart', (e) => { if (!ampliada()) e.preventDefault(); });
+  document.addEventListener('dblclick', (e) => e.preventDefault());
+  document.addEventListener('touchend', (e) => {
+    if (e.timeStamp - antes < 340 && e.cancelable && !e.target.closest?.('button, input, label, a')) e.preventDefault();
+    antes = e.timeStamp;
+  }, { passive: false });
+  vv?.addEventListener('resize', () => document.documentElement.classList.toggle('ampliada', ampliada()));
+}
+
+segurarZoom();
 const nao = falta();
 if (nao) { const a = abertura(); document.getElementById('painel').append(a.raiz); a.erro(...nao); } else {
   const progresso = new Progresso(), comandos = new Comandos(progresso.ajustes), jogo = new Jogo(document.getElementById('tela'), progresso, comandos), ui = new Interface(jogo, new Som(jogo));

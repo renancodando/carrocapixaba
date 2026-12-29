@@ -26,7 +26,8 @@ export function criarContexto(tela) {
 }
 
 /* ---------- programas ---------- */
-const CABECALHO = '#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler2DShadow;\nprecision highp sampler2DArray;\nprecision highp sampler3D;\nprecision highp samplerCube;\n';
+// sampler2D sem isso é lowp por lei: altura e profundidade em meia precisão tremem no celular e ficam lindas no pc
+const CABECALHO = '#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler2D;\nprecision highp sampler2DShadow;\nprecision highp sampler2DArray;\nprecision highp sampler3D;\nprecision highp samplerCube;\n';
 
 function expandir(fonte, vistos = new Set()) {
   return fonte.replace(/^[ \t]*#incluir[ \t]+([\w-]+)[ \t]*$/gm, (_, nome) => {
