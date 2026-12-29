@@ -33,7 +33,7 @@ export function marcar(e, classe, sim) { const k = `c_${classe}`; if (e[k] !== s
 const N0 = new Intl.NumberFormat('pt-BR'), N1 = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 export const inteiro = (v) => N0.format(Math.round(v));
 export const decimal = (v) => N1.format(v);
-export const reais = (v) => `R$ ${N0.format(Math.round(v))}`;
+export const reais = (v) => `R$\u00a0${N0.format(Math.round(v))}`;
 export const relogio = (h) => { const m = Math.floor((((h % 24) + 24) % 24) * 60); return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
 export const cronometro = (s, casas = 1) => { const m = Math.floor(s / 60), r = s - m * 60; return `${m}:${r.toFixed(casas).padStart(casas ? 3 + casas : 2, '0').replace('.', ',')}`; };
 export const distancia = (m) => (m < 950 ? `${Math.round(m / 10) * 10} m` : `${decimal(m / 1000)} km`);

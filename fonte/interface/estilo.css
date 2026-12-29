@@ -290,6 +290,12 @@ input[type=range]::-moz-range-thumb { width: 1.7rem; height: 1.7rem; border: 0; 
   .chegada { max-height: 30vh; }
 }
 /* celular deitado: altura é ouro */
+/* celular pequeno deitado: seis números em duas filas, senão a tinta do carro ficava cortada no meio */
+@media (orientation: landscape) and (max-height: 400px) {
+  .garagem .dados { grid-template-columns: repeat(3, auto); }
+  .garagem .tintas { flex-wrap: nowrap; gap: .4rem; }
+  .garagem .tintas button { flex: 0 1 2.75rem; min-width: 0; height: auto; aspect-ratio: 1; }
+}
 @media (orientation: landscape) and (max-height: 460px) {
   .totem { translate: 0 -52%; width: min(23rem, 50vw); }
   .cabeca { padding-bottom: .5rem; }
