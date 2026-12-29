@@ -10,6 +10,42 @@ import { metaDe, pista } from './ajuda.js';
 const criar = (id) => { const k = id.replace(/T$/, ''), c = new Carro(fichaDe(k), metaDe(k)); c.por(0, 0, 0, [0, 0, 0, 1]); return c; };
 const rodar = (c, m, t, fn, ar) => { for (let i = 0, n = Math.round(t / PASSO); i < n; i++) { fn?.(c, i * PASSO); c.passo(PASSO, m, ar); } };
 const kmh = (c) => c.vlong * 3.6;
+
+test('a frente cede e estica a pancada: 56 no muro amassa uns 40 cm, 6 não marca', () => {
+  const m = pista({ segs: [[-20, 30, 20, 30, -1, 3]] }), bater = (v, mundo = m) => {
+    const c = criar('moreno');
+    c.por(0, 0, 25, [0, 0, 0, 1], v / 3.6);
+    let g = 0, tempo = 0, volta = 0;
+    for (let i = 0; i < 1.2 / PASSO; i++) { c.passo(PASSO, mundo); const v0 = c.v[2]; paredes(c, mundo); const a = (v0 - c.v[2]) / PASSO / 9.81; g = Math.max(g, a); if (a > 5) tempo += PASSO; volta = Math.min(volta, c.v[2]); }
+    return { c, g, tempo, volta, fundo: Math.max(0, ...c.mossas.map((a) => a.fundo)) };
+  };
+  const leve = bater(6), forte = bater(56), poste = bater(56, { ...pista(), paredes(x, z, r, fn, tronco) { tronco(0.1, 30, 0.16); } });
+  assert.equal(leve.c.mossas.length, 0, 'encostão de estacionamento marcou a lata');
+  assert.ok(forte.fundo > 0.3 && forte.fundo < 0.5, `amassou ${forte.fundo.toFixed(2)} m`);
+  assert.ok(forte.g < 110 && forte.tempo > 0.03, `pico de ${forte.g.toFixed(0)} g em ${(forte.tempo * 1000).toFixed(0)} ms`);
+  assert.ok(forte.volta > -2, `quicou a ${(-forte.volta).toFixed(1)} m/s`);
+  assert.ok(poste.fundo > forte.fundo + 0.08, 'poste entrou menos que muro');
+});
+
+test('ESP segura a manobra de desvio da norma em todo carro jogável', () => {
+  // seno com pausa a 80 km/h: um segundo depois do volante reto o giro tem que estar abaixo de 35% do pico, e abaixo de 20% aos 1,75 s
+  for (const id of Object.keys(CARROS)) {
+    const c = criar(id), m = pista(), T = 1 / 0.7, vai = (a) => { Object.assign(c.cmd, { acel: 0, angulo: a }); c.passo(PASSO, m); };
+    Object.assign(c.ajudas, { esc: true, abs: true, tcs: true, direcao: 0 });
+    c.por(0, 0, 0, [0, 0, 0, 1], 22.2);
+    let pico = 0, um = 0, desvio = 0;
+    for (let t = 0; t < T + 2.25; t += PASSO) {
+      const u = t < T * 0.75 ? t : Math.max(T * 0.75, t - 0.5);
+      vai(t < T + 0.5 ? 0.14 * Math.sin(2 * Math.PI * 0.7 * u) : 0);
+      if (t > T / 2) pico = Math.max(pico, Math.abs(c.wy));
+      if (t < T + 1.5) um = Math.abs(c.wy);
+      if (t < 1.07) desvio = Math.abs(c.p[0]);
+    }
+    assert.ok(um < pico * 0.35 && Math.abs(c.wy) < pico * 0.2, `${id} continuou rodando: ${(um / pico).toFixed(2)} e ${(Math.abs(c.wy) / pico).toFixed(2)}`);
+    assert.ok(desvio > 1.83, `${id} só desviou ${desvio.toFixed(2)} m`);
+    assert.ok(c.Y[1] > 0.95, `${id} tombou`);
+  }
+});
 // RNCWEB: valores de revista de carro, com folga. [0-100 min, máx], [final min, máx], frenagem 100-0 máx (m), g lateral mín
 const REVISTA = { besouro: [12, 24, 118, 156, 60, 0.7], mare: [9.5, 16, 145, 180, 56, 0.75], itaunas: [8, 13, 150, 195, 60, 0.7], firma: [5.8, 9.5, 165, 210, 52, 0.8], canela: [4.6, 7.6, 215, 265, 54, 0.8], moreno: [4.8, 7, 235, 285, 44, 0.95], agha: [2.4, 3.8, 300, 350, 38, 1], colibri: [2.3, 4, 360, 430, 36, 1.02] };
 

@@ -103,7 +103,8 @@ export class Painel {
       // caiu fora da rua e tá quase parado, ou furou o pneu? aí sim o botão de voltar aparece
       ver(this.btVolta, (!r && c.vel < 6) || c.Y[1] < 0.6 || c.rodas.some((w) => w.furado));
     }
-    if ((this.tOnde -= dt) <= 0) { this.tOnde = 2; const q = this.atlas.onde(o[0], o[2]); por(this.bairro, q.bairro && q.bairro !== q.cidade ? `${q.bairro}, ${q.cidade}` : q.cidade); }
+    const longe = Math.hypot(o[0] - (this.ondeX ?? 1e9), o[2] - (this.ondeZ ?? 1e9)) > 90; // mudou de cidade pelo mapa: a placa não pode ficar dois segundos no bairro velho
+    if ((this.tOnde -= dt) <= 0 || longe) { this.tOnde = 2; this.ondeX = o[0]; this.ondeZ = o[2]; const q = this.atlas.onde(o[0], o[2]); por(this.bairro, q.bairro && q.bairro !== q.cidade ? `${q.bairro}, ${q.cidade}` : q.cidade); }
     this.velocidade(c, kmh);
     if ((this.tMini -= dt) <= 0) { this.tMini = 0.045; this.mm.quadro(o[0], o[2], Math.atan2(c.Z[0], c.Z[2]), c.vel, this.gente()); }
     if ((this.tLento -= dt) <= 0) {

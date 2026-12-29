@@ -34,7 +34,7 @@ export default class Carros {
     this.feridos = [];
     this.leito = Array.from({ length: nivel.sombraLeve ? 2 : 4 }, () => ({}));
     this.amasso = new Float32Array(24);
-    this.amassoD = new Float32Array(18);
+    this.amassoD = new Float32Array(24);
     const g = (n, m) => { const v = [], i = []; for (let a = 0; a <= m; a++) for (let b = 0; b <= n; b++) v.push((b / n) * 2 - 1, a / m); for (let a = 0; a < m; a++) for (let b = 0; b < n; b++) { const q = a * (n + 1) + b; i.push(q, q + n + 1, q + 1, q + 1, q + n + 1, q + n + 2); } return [new Float32Array(v), new Uint16Array(i)]; };
     const cria = ([v, i], campos, passo) => { const inst = gl.createBuffer(), m = criarMalha([{ dados: v, passo: 8, campos: [[0, 2, gl.FLOAT, 0]] }, { buffer: inst, passo, campos }], i); return Object.assign(m, { inst, d: [] }); };
     this.sob = cria(g(1, 1), [[5, 4, gl.FLOAT, 0, false, 1], [6, 4, gl.FLOAT, 16, false, 1], [7, 2, gl.FLOAT, 32, false, 1]], 40);
@@ -122,7 +122,7 @@ export default class Carros {
     } else {
       const lod = g.c0 && D < 13 && this.k > 1 ? 0 : D < this.perto ? 1 : D < 85 ? 2 : 3;
       let m = [g.c0, g.c1, g.c2, g.c3][lod];
-      const cama = c.amassos?.length && lod < 2 ? this.leito[this.feridos.length] : null;
+      const cama = c.mossas?.length && lod < 2 ? this.leito[this.feridos.length] : null;
       if (cama) { // carro batido sai da fila das cópias: cada um tem o amassado dele
         if (cama.de !== m) { largar(cama.m); cama.m = dividir(m); cama.de = m; }
         m = cama.m;
@@ -203,13 +203,13 @@ export default class Carros {
   /** Leva os amassados pro sombreador. Roda passa sem nada: ela mora em outro eixo. */
   marcas(p, l = []) {
     this.amasso.fill(0);
-    l.forEach((a, i) => { this.amasso.set([...a.p, a.fundo], i * 4); this.amassoD.set(a.n, i * 3); });
-    return p.vs('uAmasso', this.amasso).vs('uAmassoD', this.amassoD, 3);
+    l.forEach(({ p: [x, y, z], n, fundo, larg, altu }, i) => { this.amasso.set([x, y, z, fundo], i * 4); this.amassoD.set([n[0] * (1 + altu), n[1] * (1 + altu), n[2] * (1 + altu), larg], i * 4); });
+    return p.vs('uAmasso', this.amasso).vs('uAmassoD', this.amassoD);
   }
 
   proHeroi(p, c = this.heroi) {
     const { meta: m } = this.garagem.pega(c.m);
-    return this.marcas(this.comum(p).v2('uPlanta', m.larg / 2, m.compr / 2).vs('uLampadas', this.arredores.lamp), c.amassos);
+    return this.marcas(this.comum(p).v2('uPlanta', m.larg / 2, m.compr / 2).vs('uLampadas', this.arredores.lamp), c.mossas);
   }
 
   /** Em que altura da tela caem o pé e o topo do para-brisa. */
@@ -315,7 +315,7 @@ export default class Carros {
       desenhar(this.hm.r, this.hm.r.opaco, this.hm.r.n - this.hm.r.opaco, this.hm.r.pilha.n);
     }
     if (this.heroi && this.hm.c.pilha.n) { this.proHeroi(this.p.vidroH.usar()).f('uEsc', this.hm.c.esc); desenhar(this.hm.c, this.hm.c.opaco, this.hm.c.n - this.hm.c.opaco, 1); }
-    if (this.banco) this.cabine.vidro(this.banco.m, this.banco.meta, 1, this.faixa(cam));
+    if (this.banco) this.cabine.vidro(this.banco.m, this.banco.meta, 1, this.faixa(cam), this.heroi?.mossas);
     if (this.lume.qtd) {
       this.p.lume.usar().v3('uBloco', 0, 0, 0).v4('uForca', 0, cam.altPx / (2 * Math.tan(cam.fov / 2)), 8, 2600);
       gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE);

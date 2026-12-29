@@ -235,6 +235,8 @@ export class Jogo {
     const quer = this.camera.vista === 'dentro' && !this.vitrine && !this.filmar, banco = (quer && this.carros.garagem.pega(c.boneco.m)?.dentro) || null;
     if (quer && !banco) this.carros.sentar(c.boneco.m).catch(() => { this.camera.vista = 'capo'; });
     c.boneco.dentro = banco;
+    // sentado no banco, faísca e caco que cairiam no colo do motorista somem
+    this.efeitos.cabine = banco ? (g) => { const [x, y, z] = c.boneco.pos, a = g.x - x, h = g.y - y, b = g.z - z; return h > 0 && h < c.meta.alt && Math.abs(a * c.X[0] + b * c.X[2]) < c.meta.larg / 2 && Math.abs(a * c.Z[0] + b * c.Z[2]) < c.meta.compr / 2; } : null;
     const pose = { pos: c.boneco.pos, q: c.boneco.q, compr: c.meta.compr, alt: c.meta.alt, banco: banco && { olho: banco.meta.olho, cabine: this.carros.cabine } };
     if (this.vitrine) this.camera.orbitar(pose, dt, this.vitrine); else if (this.filmar) this.filmar(dt, pose); else this.camera.seguir(pose, c, this.estado === 'pausa' ? 1e-3 : dt, { atras: comandos.atras, olhar: comandos.olhar });
     c.boneco.oculto = !this.vitrine && !this.filmar && (this.camera.vista === 'parachoque');
@@ -254,8 +256,8 @@ export class Jogo {
     rend.abrigo = banco ? 1.7 : 0;
     amb.chover(rend, this.ceu, mundo, this.estado === 'pausa' ? 0 : dt);
     rend.preto = this.apagado ?? 0;
-    const L = c.boneco, F = qGirar(L.q, [0, -0.028, 1]), n = qGirar(L.q, [0, c.meta.farol?.[1] ?? 0.65, c.meta.compr / 2 + 0.05]);
-    const farol = { p: [L.pos[0] + n[0], L.pos[1] + n[1], L.pos[2] + n[2]], d: F, forca: 1.9 * L.farol * saturar(0.15 + (amb.acesas ?? 0)), alto: L.alto ? 1 : 0, compr: c.meta.compr + 0.15 };
+    const L = c.boneco, F = qGirar(L.q, [0, -0.028, 1]), [me, md] = L.caolho, n = qGirar(L.q, [(md - me) * (c.meta.farol?.[0] ?? 0.6), c.meta.farol?.[1] ?? 0.65, c.meta.compr / 2 + 0.05]); // farol quebrado de um lado: a luz que sobra sai do outro
+    const farol = { p: [L.pos[0] + n[0], L.pos[1] + n[1], L.pos[2] + n[2]], d: F, forca: 1.9 * L.farol * (1 - (me + md) / 2) * saturar(0.15 + (amb.acesas ?? 0)), alto: L.alto ? 1 : 0, compr: c.meta.compr + 0.15 };
     e.lanterna = this.ceu.expo * 2.6e-3 * L.farol * saturar(0.15 + (amb.acesas ?? 0)) * (0.25 + (L.luz[1] ? 0.75 : 0));
     rend.desenhar(this.ceu, e, { sombra: (a, b, r) => mundo.sombra(cam, a, b, r), opaco: (x) => { mundo.prepararVista(x); mundo.opaco(x); }, transparente: (x) => mundo.transparente(x), refletir: (x) => mundo.refletir(x), refletirRetro: (x) => mundo.refletir(x, this.nivel?.sombraLeve ? 240 : 330, true), retro: banco && { p: L.pos, q: L.q, compr: c.meta.compr, alt: c.meta.alt }, centro: [L.pos[0], L.pos[1] + c.meta.alt * 0.55, L.pos[2]] }, (u, ceu) => amb.uniformes(u, ceu, cam, mundo, farol), dt);
     this.avisar('quadro', dt);
@@ -292,8 +294,8 @@ export class Jogo {
       lataria(c, mundo);
       this.meio ^= 1;
       if (this.meio) {
-        for (const o of outros) { if (o.dormindo) continue; o.boneco.guardar(); o.piloto?.(PASSO * 2, o); o.passo(PASSO * 2, mundo, ar); paredes(o, mundo); lataria(o, mundo); }
-        for (let i = 0; i < outros.length; i++) { if (outros[i].dormindo) continue; baterCarros(c, outros[i]); for (let j = i + 1; j < outros.length; j++) if (!outros[j].dormindo) baterCarros(outros[i], outros[j]); }
+        for (const o of outros) { if (o.dormindo) continue; o.boneco.guardar(); o.piloto?.(PASSO * 2, o); o.passo(PASSO * 2, mundo, ar); paredes(o, mundo, PASSO * 2); lataria(o, mundo); }
+        for (let i = 0; i < outros.length; i++) { if (outros[i].dormindo) continue; baterCarros(c, outros[i], PASSO * 2); for (let j = i + 1; j < outros.length; j++) if (!outros[j].dormindo) baterCarros(outros[i], outros[j], PASSO * 2); }
         this.transito.passo(PASSO * 2);
       }
     }
@@ -340,7 +342,7 @@ export class Jogo {
   /** Eventos que a física deixou no caminho: som, faísca, amassado, tremida. */
   colher(c, eu) {
     for (const e of c.eventos) {
-      if (e.t === 'batida') { c.boneco.amassar(e); c.danificar(e.p, e.n, e.f); this.efeitos.batida(e, c); if (eu) { this.camera.sacudir(e.f / 11); this.comandos.tremer(e.f / 9, e.f / 6, 120); } }
+      if (e.t === 'batida') { c.boneco.bater(e); c.danificar(e.p, e.n, e.f); this.efeitos.batida(e, c); if (eu && e.f) { this.camera.sacudir(e.f / 11); this.comandos.tremer(e.f / 9, e.f / 6, 120); } }
       if (eu && e.t === 'fundo') { this.camera.sacudir(e.f / 9); this.comandos.tremer(e.f / 5, e.f / 8, 90); }
       if (eu && e.t === 'furou') { this.camera.sacudir(0.5); this.comandos.tremer(1, 0.6, 260); }
       if (eu && e.t === 'seco') { this.camera.sacudir(0.12 + e.f / 16); this.comandos.tremer(e.f / 4, e.f / 5, 60); }

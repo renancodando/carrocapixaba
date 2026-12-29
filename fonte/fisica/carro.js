@@ -84,7 +84,7 @@ export class Carro {
   }
 
   zerar() {
-    Object.assign(this, { rpm: this.f.motor.lenta, wy: 0, marcha: 1, pedido: 1, trocando: 0, embreagem: 0, sopro: 0, gas: 0, freando: 0, dir: 0, cortado: 0, escAtivo: 0, tcsCorte: 1, vel: 0, vlong: 0, vlat: 0, gx: 0, gy: 0, gz: 0, tombado: 0, afogado: 0, km: 0, nitro: 1, soltando: 0, ligado: true, parado: 0, torce: 0, giraMotor: 0, giraRodas: 0, embalo: 0, eixoT: 0, sopros: null, vacuo: 1, arSujo: 1, volante: 0, tempo: this.tempo ?? 0, dano: { motor: 0, aero: 0 } });
+    Object.assign(this, { rpm: this.f.motor.lenta, wy: 0, marcha: 1, pedido: 1, trocando: 0, embreagem: 0, sopro: 0, gas: 0, freando: 0, dir: 0, cortado: 0, escAtivo: 0, tcsCorte: 1, vel: 0, vlong: 0, vlat: 0, gx: 0, gy: 0, gz: 0, tombado: 0, afogado: 0, km: 0, nitro: 1, soltando: 0, ligado: true, parado: 0, torce: 0, giraMotor: 0, giraRodas: 0, embalo: 0, eixoT: 0, sopros: null, vacuo: 1, arSujo: 1, volante: 0, tempo: this.tempo ?? 0, dano: { motor: 0, aero: 0 }, mossas: [], baque: [0, 0, 0], pancada: null, dobra: null });
     for (const w of this.rodas) { const i = w.i; Object.assign(w, new Roda(i)); w.comp = this.sag[i]; w.primeira = w.fria = true; }
   }
 
@@ -116,8 +116,9 @@ export class Carro {
   rpmEm(m, v) { return (Math.abs(this.razao(m)) * v * 9.5493) / this.r[this.motriz[2] ? 2 : 0]; }
 
   impulso(jx, jy, jz, rx, ry, rz) {
-    const { v, w, X, Y, Z, m } = this, tx = ry * jz - rz * jy, ty = rz * jx - rx * jz, tz = rx * jy - ry * jx;
+    const { v, w, X, Y, Z, m, baque } = this, tx = ry * jz - rz * jy, ty = rz * jx - rx * jz, tz = rx * jy - ry * jx;
     v[0] += jx / m; v[1] += jy / m; v[2] += jz / m;
+    baque[0] += jx / m; baque[1] += jy / m; baque[2] += jz / m;
     const a = (tx * X[0] + ty * X[1] + tz * X[2]) / this.ix, b = (tx * Y[0] + ty * Y[1] + tz * Y[2]) / this.iy, c = (tx * Z[0] + ty * Z[1] + tz * Z[2]) / this.iz;
     w[0] += X[0] * a + Y[0] * b + Z[0] * c; w[1] += X[1] * a + Y[1] * b + Z[1] * c; w[2] += X[2] * a + Y[2] * b + Z[2] * c;
   }
@@ -304,10 +305,12 @@ export class Carro {
     q[0] += (w[0] * qw + w[1] * qz - w[2] * qy) * e; q[1] += (w[1] * qw + w[2] * qx - w[0] * qz) * e; q[2] += (w[2] * qw + w[0] * qy - w[1] * qx) * e; q[3] -= (w[0] * qx + w[1] * qy + w[2] * qz) * e;
     const n = Math.hypot(q[0], q[1], q[2], q[3]);
     q[0] /= n; q[1] /= n; q[2] /= n; q[3] /= n;
-    const g = Math.min(1, dt * 9);
-    this.gx += ((Fx * X[0] + Fy * X[1] + Fz * X[2]) / m / G - this.gx) * g;
-    this.gy += (((Fy + m * G) * Y[1]) / m / G - this.gy) * g;
-    this.gz += ((Fx * Z[0] + Fy * Z[1] + Fz * Z[2]) / m / G - this.gz) * g;
+    // pancada tb conta: é ela que joga a cabeça de quem tá dentro pra frente
+    const g = Math.min(1, dt * 9), J = this.baque, sx = Fx / m + J[0] / dt, sy = Fy / m + J[1] / dt, sz = Fz / m + J[2] / dt;
+    this.gx += ((sx * X[0] + sy * X[1] + sz * X[2]) / G - this.gx) * g;
+    this.gy += (((sy + G) * Y[1]) / G - this.gy) * g;
+    this.gz += ((sx * Z[0] + sy * Z[1] + sz * Z[2]) / G - this.gz) * g;
+    J[0] = J[1] = J[2] = 0;
     this.km += (this.vel * dt) / 1000;
     this.tombado = Y[1] < 0.35 && this.vel < 4 ? this.tombado + dt : 0;
     // conta que virou NaN não volta nunca: guarda o último lugar bom e recomeça dali
@@ -481,7 +484,7 @@ export class Carro {
         let tb = eb * fbt * (i < 2 ? f.freio.divisao : 1 - f.freio.divisao) * 0.5;
         if (this.ajudas.abs && av4(o.vx) && s === 0) { if (o.k < -o.pk * 1.18) o.abs = Math.max(0.08, o.abs - DT * 32); else o.abs = Math.min(1, o.abs + DT * 13); }
         tb *= this.ajudas.abs && av4(o.vx) ? o.abs : 1;
-        if (this.escF && (this.escF > 0 ? i & 1 : !(i & 1))) tb += Math.abs(this.escF) * fbt * (i < 2 ? 0.17 : 0.09);
+        if (this.escF && (this.escF > 0 ? i & 1 : !(i & 1))) tb += Math.abs(this.escF) * fbt * (i < 2 ? 0.24 : 0.1);
         if (i > 1) tb += this.cmd.mao * f.freio.mao;
         o.tb = tb *= o.pega;
         const livre = o.om + ((td - fx * r) / iw) * dt, segura = ((tb + crr) / iw) * dt;

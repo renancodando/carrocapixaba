@@ -26,6 +26,8 @@ uniform vec3 uSobe;
 uniform vec4 uBraco[2];  // x e altura do eixo, raio de dentro e de fora
 uniform vec4 uCiclo;     // tempo na passada, quanto dura a passada, quanto dura o ciclo, giro
 uniform vec4 uAgua;      // quanto chove, há quanto tempo, sujeira, sol batendo
+uniform vec3 uTrinca;    // onde bateu, no plano do vidro, e quanto
+#incluir trinca
 in vec3 vP;
 in vec3 vN;
 in vec3 vL;
@@ -105,6 +107,11 @@ void main() {
   // o painel refletindo no vidro, de leve
   c += frente ? F * .05 * (harmonico(vec3(0, 1, 0)) + uSolCor.rgb * max(uSol.y, 0.) * sol / PI) : F * .1 * harmonico(vec3(0, 1, 0));
   float a = min(.018 + po * .02 + F * .18, .5);
+  if (frente && uTrinca.z > 0.) {
+    float tr = teia(vec2(vL.x, dot(vL.yz - uBase.xy, uSobe.yz)), uTrinca.xy, uTrinca.z);
+    c += tr * .3 * (harmonico(vec3(0, 1, 0)) * .5 + uSolCor.rgb * sol * (.05 + .5 * pow(olha, 3.))); // contra o sol cada trinca acende
+    a = max(a, tr * .62);
+  }
   cor = vec4(c, a);
 }
 #endif

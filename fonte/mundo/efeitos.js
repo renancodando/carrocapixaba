@@ -40,7 +40,7 @@ export default class Efeitos {
     if (e.f > 2.4 && c?.boneco) this.cacos(e, c);
     const [x, y, z] = e.p, [nx, , nz] = e.n, raspa = e.raspa ?? 0, n = Math.min(26, Math.round(e.f * 2.4 + (raspa > 4 ? raspa * 0.22 : 0)));
     if (e.com === 'tronco' && e.f > 3) for (let i = 0; i < 10; i++) this.soltar(0, x, y + 0.4, z, (Math.random() - 0.5) * 3, Math.random() * 2, (Math.random() - 0.5) * 3, 1.1, 0.2, 1.4, 0.3, [0.4, 0.34, 0.22]);
-    else for (let i = 0; i < n; i++) { const t = (Math.random() - 0.5) * 2, v = 1.5 + Math.random() * (3 + raspa * 0.35); this.soltar(1, x, y, z, nx * v * 0.5 - nz * t * v, 0.6 + Math.random() * 3.4, nz * v * 0.5 + nx * t * v, 0.25 + Math.random() * 0.5, 0.012, 0, 1, [1, 0.55 + Math.random() * 0.25, 0.2]); }
+    else for (let i = 0; i < n; i++) { const t = (Math.random() - 0.5) * 2, v = 1.5 + Math.random() * (3 + raspa * 0.35); this.soltar(1, x, y, z, nx * v * 0.5 - nz * t * v, 0.6 + Math.random() * 3.4, nz * v * 0.5 + nx * t * v, 0.25 + Math.random() * 0.5, 0.012, 0, 1, [1, 0.55 + Math.random() * 0.25, 0.2]).piso = (c?.origem()[1] ?? -1e9) + 0.01; }
     if (e.f > 5) for (let i = 0; i < 5; i++) this.soltar(0, x, y + 0.2, z, nx + (Math.random() - 0.5) * 2, 0.8, nz + (Math.random() - 0.5) * 2, 1.2, 0.3, 1.2, 0.22, [0.55, 0.54, 0.52]);
   }
 
@@ -63,7 +63,7 @@ export default class Efeitos {
     while (b.sopro > 1) {
       b.sopro--;
       const o = c.origem(), k = c.meta.compr * 0.4, l = (Math.random() - 0.5) * 0.7, h = c.meta.alt * 0.5;
-      this.soltar(0, o[0] + c.Z[0] * k + c.X[0] * l + c.Y[0] * h, o[1] + c.Z[1] * k + c.Y[1] * h, o[2] + c.Z[2] * k + c.X[2] * l + c.Y[2] * h, c.v[0] * 0.8 + (Math.random() - 0.5) * 0.5, 1.1 + Math.random() * 0.8, c.v[2] * 0.8 + (Math.random() - 0.5) * 0.5, 1.1 + Math.random() * 0.9, 0.09, 1.1, 0.24, [0.86, 0.87, 0.88]);
+      this.soltar(0, o[0] + c.Z[0] * k + c.X[0] * l + c.Y[0] * h, o[1] + c.Z[1] * k + c.Y[1] * h, o[2] + c.Z[2] * k + c.X[2] * l + c.Y[2] * h, c.v[0] * 0.8 + (Math.random() - 0.5) * 0.5, 1.1 + Math.random() * 0.8, c.v[2] * 0.8 + (Math.random() - 0.5) * 0.5, 1.1 + Math.random() * 0.9, 0.09, 1.1, 0.15, [0.86, 0.87, 0.88]);
     }
   }
 
@@ -129,6 +129,8 @@ export default class Efeitos {
       const k = Math.exp(-dt * (g.tipo ? 0.5 : 2.1));
       if (g.tipo) g.vy -= 9.8 * dt; else { g.vx = misturar(wx, g.vx, k); g.vz = misturar(wz, g.vz, k); g.vy *= Math.exp(-dt * 1.3); }
       g.x += g.vx * dt; g.y += g.vy * dt; g.z += g.vz * dt;
+      if (g.tipo && this.cabine && this.cabine(g)) { g.vida = 0; continue; }
+      if (g.tipo === 1 && g.y < g.piso) { g.y = g.piso; g.vy *= -0.42; g.vx *= 0.8; g.vz *= 0.8; } // faísca é bolinha de aço quente, sai pulando no asfalto
       if (g.tipo === 3 && g.y < g.piso) { // caiu, quicou, sossegou
         g.y = g.piso; g.vx *= 0.5; g.vz *= 0.5; g.rod *= 0.4;
         g.vy = g.vy < -0.7 ? g.vy * -0.36 : 0;

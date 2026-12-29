@@ -38,8 +38,11 @@ void main() {
     return;
   }
   // fumaça: bola fofa com ruído rodando, clareia do lado do sol
-  float n = ruidoV(vU * 1.9 + vT.y * 37.) * .65 + ruidoV(vU * 4.7 - vT.y * 21.) * .35, a = smoothstep(1., .1, r + (n - .5) * .9) * vC.a * smoothstep(.35, 1.1, length(vP)) * smoothstep(0., .25 + vT.z * .5, folga(vP));
-  vec3 nn = normalize(vec3(vU.x, .6 + vU.y * .6, vU.y)), v = normalize(vP);
+  vec2 q = vU * 1.6 + vT.y * 37.;
+  float n1 = ruidoV(q), n2 = ruidoV(q * 2.4 + n1 * 1.7 + uTempo * .22), n3 = ruidoV(q * 5.3 - n2 * 1.4), n = n1 * .46 + n2 * .34 + n3 * .2;
+  // colada no vidro ela era uma parede branca. fumaça de perto é farrapo
+  float a = smoothstep(.02, .85, 1. - r + (n - .52) * 1.5) * smoothstep(1., .42, r) * (.34 + 1.4 * n * n2) * vC.a * smoothstep(.4, 1.3 + vT.z * 1.6, length(vP)) * smoothstep(0., .25 + vT.z * .5, folga(vP));
+  vec3 nn = normalize(vec3(vU.x + (n2 - .5) * .8, .6 + vU.y * .6 + (n3 - .5) * .9, vU.y)), v = normalize(vP);
   float frente = pow(max(dot(v, uSol.xyz), 0.), 6.);
   vec3 l = harmonico(nn) * 1.05 + uSolCor.rgb / PI * (.42 + 1.5 * frente) * sombraNuvem(vP) * step(.01, uSol.y) + uPoste.rgb * 1.7 * texture(tLuz, atlas(vP.xz)).r + farol(vP, -v, vec3(.5));
   cor = vec4(neblina(vC.rgb * l, vP) * a, a);

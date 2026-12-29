@@ -40,8 +40,8 @@ void main() {
   vec3 p = aPos * (uEsc / 3200.) * iPos.w, n = aNor.xyz;
   int peca = int(aCl.x + .5);
 #ifdef HEROI
-  vec3 torto;
-  p += amassado(p, n, torto);
+  vec3 torto, foi = amassado(p, n, torto);
+  p += foi;
   vGiro = iQ;
 #endif
 #ifdef DENTRO
@@ -57,6 +57,9 @@ void main() {
   }
 #endif
   vL = p;
+#ifdef HEROI
+  vL -= foi; // tinta, risco e vinco moram na chapa de antes da pancada. no lugar novo o pixel dobrava onde o vértice não dobrou
+#endif
   vN = gira(iQ, n);
   vP = curvar(gira(iQ, p) + iPos.xyz);
   vC = peca; vAo = aCl.y / 255.;
@@ -84,6 +87,9 @@ uniform vec2 uHorizonte[16]; // tangente da altura do que tem em volta, quanto d
 #ifdef HEROI
 uniform vec4 uLampadas[8];
 #incluir amassado
+#ifdef VIDRO
+#incluir trinca
+#endif
 flat in vec4 vGiro;
 vec3 gira(vec4 q, vec3 v) { return v + 2. * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
 uniform vec2 uPlanta; // meia largura e meio comprimento da lata. zero na roda, que mora em outro eixo
@@ -286,6 +292,21 @@ vec3 farolDe(vec3 n, vec3 v, float oc, out float brilha) {
   brilha = mix(.9, .06 + 2.4 * bola + .3 * aro, p.perto) + 1.1 * filete;
   return c * dentro * mix(.45, 1., oc);
 }
+#ifdef HEROI
+/** Lente que levou pancada: teia de trinca primeiro, dps falta pedaço e aparece o buraco com a carcaça cinza. */
+vec3 estourar(vec3 c, vec3 n, vec3 v, float oc, float fundo) {
+  vec2 p = (abs(n.x) > .75 ? vL.zy : vL.xy) * 26., i = floor(p), f = p - i;
+  float a = 9., b2 = 9., quem = 0.;
+  for (int y = -1; y < 2; y++) for (int x = -1; x < 2; x++) {
+    vec2 q = vec2(x, y), r = q + acaso3(vec3(i + q, 3.)).xy - f;
+    float d = dot(r, r);
+    if (d < a) { b2 = a; a = d; quem = acaso3(vec3(i + q, 7.)).z; } else if (d < b2) b2 = d;
+  }
+  float trinca = smoothstep(.09, .02, sqrt(b2) - sqrt(a)), falta = step(quem, smoothstep(.1, .32, fundo) * 1.15 - .1);
+  c = mix(c, vec3(.55) * (.25 + gSol) * oc, trinca * .5);
+  return mix(c, fosco(vec3(.03, .031, .033) * (.5 + quem), n, oc * .55) + reflexo(n, v, .4) * .05 * oc, falta);
+}
+#endif
 vec3 pintura(vec4 tinta, vec3 n, vec3 v, float oc, float suj) {
   vec3 c = tinta.rgb * tinta.rgb, nf = n;
   float met = tinta.a, d = length(vP), nv = max(dot(n, v), .03), ralou = 0.;
@@ -293,9 +314,9 @@ vec3 pintura(vec4 tinta, vec3 n, vec3 v, float oc, float suj) {
   // bateu, ralou: risco fino e comprido no sentido do raspão, com o fundo claro aparecendo e a lata no miolo
   vec3 rumo = vec3(0, 0, 1);
   for (int i = 0; i < 6; i++) if (uAmasso[i].w > .001) {
-    vec3 q = vL - uAmasso[i].xyz;
-    float k = min(uAmasso[i].w * 8., 1.) * exp(-dot(q, q) * 7.) * smoothstep(.85, .45, abs(n.y)); // risco é de lado, capô só entorta
-    if (k > ralou) { ralou = k; rumo = vec3(-uAmassoD[i].z, 0, uAmassoD[i].x); }
+    vec3 m, q;
+    float k = mossa(i, vL, m, q) * min(uAmasso[i].w * 8., 1.) * smoothstep(.85, .45, abs(n.y)) * mix(1., .55, abs(m.z)); // risco é de lado, capô só entorta e pancada de frente não arrasta
+    if (k > ralou) { ralou = k; rumo = vec3(-m.z, 0, m.x); }
   }
   if (ralou > .02) {
     float x = dot(vL, rumo), y = vL.y + x * .05 + ruidoV(vec2(x * 1.7, 3.)) * .03, fino = smoothstep(.004, .0012, fwidth(y));
@@ -435,7 +456,7 @@ void main() {
 #if defined(HEROI) && !defined(VIDRO)
   // o reflexo dobra junto com a lata: é o vinco que o olho vê, não o buraco
   vec3 torto;
-  amassado(vL, gira(vec4(-vGiro.xyz, vGiro.w), n), torto);
+  float fundo = length(amassado(vL, gira(vec4(-vGiro.xyz, vGiro.w), n), torto));
   n = normalize(n - gira(vGiro, torto));
   nv0 = dot(n, v);
 #endif
@@ -461,10 +482,21 @@ void main() {
     cor = vec4(neblina(min(c, vec3(80.)), vP) * x, x);
     return;
   }
+#ifdef HEROI
+  // vidro de lado e de trás é temperado: entortou, já era. o da frente segura e fica todo trincado
+  vec3 nl0 = gira(vec4(-vGiro.xyz, vGiro.w), n), solta;
+  float tr = 0.;
+  if (nl0.z < .22) { if (length(amassado(vL, nl0, solta)) > .07) discard; }
+  else for (int i = 0; i < 6; i++) if (uAmasso[i].w > .24 && uAmassoD[i].z < -.5) tr = max(tr, teia(vec2(vL.x, vL.y * 1.6), vec2(uAmasso[i].x * .55, uAmasso[i].y * 1.6 + .12), smoothstep(.24, .5, uAmasso[i].w)));
+#endif
   // insulfilm: metade do Brasil roda assim, e ainda economiza motorista modelado
   float nv = max(dot(nl, v), .03), F = fresnel(nv, .045);
   c = reflexo(nl, v, .02) * F * ocReflexo(nv, oc, .05) + min(brilhoSol(nl, v, .07, vec3(.045)), vec3(60.)) + lampadas(nl, v, .1, vec3(.045)) + fosco(vec3(.012, .014, .015), n, oc);
   float a = 1. - (1. - F) * .42;
+#ifdef HEROI
+  c = mix(c, vec3(.5) * (.2 * harmonico(vec3(0, 1, 0)) + uSolCor.rgb * gSol * .3), tr * .75);
+  a = mix(a, .95, tr * .8);
+#endif
   cor = vec4(neblina(c / a, vP) * a, a);
 #else
   if (vC < 2 && nv0 < -.3) c = fosco(vec3(.012, .012, .013), n, oc * .5); // avesso da lata: por dentro é forro, não é cor de fábrica
@@ -478,12 +510,18 @@ void main() {
   else if (vC == 5) {
     float brilha, fr = max(dot(v, vFre), 0.);
     c = envernizar(farolDe(n, v, oc, brilha), nl, v, oc, .02, 1.);
+#ifdef HEROI
+    if (fundo > .1) { c = estourar(c, n, v, oc, fundo); brilha *= smoothstep(.13, .1, fundo); }
+#endif
     luz = vec3(1., .95, .86) * uEmissao * vLz.x * (2600. + 3.2e5 * vLz.x * pow(fr, 34.) + 2.2e4 * fr * fr * fr) * brilha;
   } else if (vC >= 6 && vC <= 8) { // lanterna, seta e ré são a msm peça com tinta diferente
     float brilha, gato, tr = .3 + .7 * abs(dot(v, vFre));
     vec3 tinta = vC == 6 ? vec3(.86, .045, .035) : vC == 7 ? vec3(.95, .42, .04) : vec3(.88);
     c = envernizar(lanterna(tinta, n, v, oc, brilha, gato), nl, v, oc, .03, 1.);
     luz = tinta * farol(vP, v, vec3(7.)) * gato;
+#ifdef HEROI
+    if (fundo > .1) { c = estourar(c, n, v, oc, fundo); brilha *= smoothstep(.13, .1, fundo); luz *= brilha; }
+#endif
     if (vC == 6) luz += acender(vec3(1., .026, .012), vec3(1., .1, .03), brilha, uEmissao * tr * min(vLz.x, .5) * 900., uEmissao * tr * vLz.y * 7000.);
     else if (vC == 7) luz += acender(vec3(1., .3, .015), vec3(1., .42, .05), brilha, 0., uEmissao * 8000. * (vL.x > 0. ? vLz.z : vLz.w));
     else luz += vec3(1., .97, .9) * uEmissao * 6000. * vMs.x * brilha;

@@ -57,9 +57,10 @@ export class Cabine {
     desenhar(m, 0, m.opaco, 1);
   }
 
-  vidro(m, meta, sol, faixa) {
+  vidro(m, meta, sol, faixa, mossas = []) {
     if (m.n === m.opaco) return;
-    const L = meta.limpa, o = meta.vidro.o, passa = (p) => {
+    const L = meta.limpa, o = meta.vidro.o, forte = mossas.reduce((a, b) => (b.n[2] < -0.5 && b.fundo > (a?.fundo ?? 0.24) ? b : a), null), passa = (p) => {
+      p.v3('uTrinca', (forte?.p[0] ?? 0) * 0.55, 0.12, forte ? 0.15 + 0.85 * saturar((forte.fundo - 0.24) / 0.26) : 0);
       p.v4('uBase', o[1], o[2], meta.vidro.alt, this.vento).v3('uSobe', ...meta.vidro.y).v4('uAgua', this.molho, this.faz, this.sujo, sol).v4('uCiclo', this.t, this.passada, this.ciclo, L.giro);
       p.vs('uBraco', L.p.flatMap(([x, k]) => [x, k, L.r0, L.r1]).concat(9, 9, 1, 0).slice(0, 8)).f('uEsc', m.esc);
       desenhar(m, m.opaco, m.n - m.opaco, 1);
