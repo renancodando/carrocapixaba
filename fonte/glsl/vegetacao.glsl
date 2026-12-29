@@ -8,7 +8,7 @@ layout(location = 5) in vec2 iGira;  // giro, tom
 layout(location = 6) in vec2 aAbre;  // quanto a carta abre a partir do centro, /8000 = metros
 layout(location = 7) in vec4 aBanho; // de que lado a luz entra, folha nova
 uniform vec3 uBase;
-uniform vec4 uAssar;  // meia largura, altura, giro da vista
+uniform vec4 uAssar;  // meia largura, altura, giro da vista, quanto a folha é fiapo
 uniform vec4 uMiolo;  // centro da copa
 uniform vec2 uCopa;   // raio, meia altura
 out vec3 vP;
@@ -88,13 +88,17 @@ void main() { if (vQ.x > .5 && texture(tFolha, vec3(vUV, vQ.x - 1.)).a < .4) dis
 uniform sampler2DArray tFolhaN;
 uniform vec3 uCasca;
 uniform float uFibra; // 0 = estipe de palmeira, .6 = mangue, .7 = tronco liso, 1 = casca rachada
+uniform vec4 uMiolo;
 uniform vec4 uTinta;  // cor média da folha da espécie, flor da época
 uniform vec4 uFlor;   // cor da flor, folha velha espalhada na copa
 #ifdef ASSAR
+#define BORRA uBorra
+uniform float uBorra; // na foto a folha rala sai com o borrão que ela tem a 70 m, senão de longe a copa fecha
 uniform vec4 uAssar;
 layout(location = 0) out vec4 cor;
 layout(location = 1) out vec4 nor;
 #else
+#define BORRA -1.
 out vec4 cor;
 #endif
 void main() {
@@ -105,14 +109,15 @@ void main() {
   // base da carta tirada da derivada: vale pra carta girada, espelhada e pra folha de coqueiro
   vec3 dx = dFdx(vP), dy = dFdy(vP), geo = cross(dx, dy);
   if (folha) {
-    vec4 t = texture(tFolha, vec3(vUV, vQ.x - 1.), -1.);
+    vec4 t = texture(tFolha, vec3(vUV, vQ.x - 1.), BORRA);
     a = t.a;
-    c = vQ.x > 2.5 ? t.rgb / max(a, .1) : t.rgb; // folha pintada tem preto em volta, que vaza no mip
+    c = vQ.x > 2.5 && vQ.x < 3.5 ? t.rgb / max(a, .1) : t.rgb; // folha pintada tem preto em volta, que vaza no mip
     c *= c;
 #ifndef ASSAR
     // recorte com grão: com o TAA junto, a folha fina não some de longe
     float g = grao(gl_FragCoord.xy + 5.588 * mod(uQuadroN, 8.));
-    if (a < mix(.42, .15 + .7 * g, .7)) discard;
+    // fiapo de casuarina nunca enche um pixel: vale a cobertura, sorteada. com corte seco sobrava só o talo e ela virava bordo canadense
+    if (uMiolo.w < .6 ? a < .03 + .62 * g : a < mix(.42, .15 + .7 * g, .7)) discard;
     if (length(vP) < 1.2 * g + .3) discard; // passou raspando na câmera
 #endif
     j = texture(tFolhaN, vec3(vUV, vQ.x - 1.), -.7);
@@ -155,8 +160,9 @@ void main() {
 #endif
   }
 #ifdef ASSAR
-  if (a < mix(.42, .15 + .7 * acaso(gl_FragCoord.xy), .7)) discard;
-  cor = vec4(c * uFlor.r, 1.);
+  float g = acaso(gl_FragCoord.xy);
+  if (a < mix(mix(.42, .15 + .7 * g, .7), .03 + .62 * g, uAssar.w)) discard;
+  cor = vec4(c * (folha ? uFlor.rgb : vec3(min(uFlor.r, 1.12))), 1.);
   // de .5 pra cima é folha, pra baixo é casca. antes o cartaz adivinhava pelo verde e casuarina, que é cinza, virava pau
   nor = vec4(vBanho.xyz * .5 + .5, folha ? .5 + .5 * vAO * mix(.55, 1., j.z) : .5 - .5 * vAO);
 #else
