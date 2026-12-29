@@ -10,12 +10,12 @@ export default class Mar {
   constructor(mundo, nivel) {
     this.mundo = mundo;
     const leve = nivel.luzCor < 2048, L = leve ? 128 : 256, RAIOS = (this.raios = leve ? 92 : 160), FATIAS = leve ? 144 : 252;
-    this.onda = criarTextura({ formato: 'RGBA16F', tipo: 'lista', larg: L, alt: L, prof: 2, niveis: 'todos', borda: 'repete', aniso: Math.min(nivel.aniso, 4) });
-    this.alvos = [0, 1].map((c) => criarAlvo({ cor: [this.onda], camada: c }));
+    this.onda = criarTextura({ formato: 'RGBA16F', tipo: 'lista', larg: L, alt: L, prof: 3, niveis: 'todos', borda: 'repete', aniso: Math.min(nivel.aniso, 4) });
+    this.alvos = [0, 1, 2].map((c) => criarAlvo({ cor: [this.onda], camada: c }));
     this.espuma = assar('espuma_assar', { aniso: Math.min(nivel.aniso, 8) });
     this.p = { onda: programa('mar_onda'), mar: programa('mar', { SSR: nivel.ssr, SOMBRA_LEVE: true }) };
-    this.dados = [new Float32Array(ONDAS * 4), new Float32Array(ONDAS * 4)];
-    this.lados = [128, 11];
+    this.lados = [128, 11, 2.7];
+    this.dados = this.lados.map(() => new Float32Array(ONDAS * 4));
     this.fase = 0;
     this.t = 0;
     this.abrigo = null;
@@ -46,23 +46,23 @@ export default class Mar {
     const rnd = sorteador(280), rumo = [dir, sopra].map((g) => ((g + 180) * Math.PI) / 180), wp = 6.2831853 / limitar(tp, 3, 16);
     this.hs = hs;
     this.tp = limitar(tp, 4, 14);
-    [[0.42, 2.6], [2.3, 11]].forEach(([w0, w1], c) => {
+    [[0.42, 2.6], [2.3, 9], [8, 25]].forEach(([w0, w1], c) => {
       const L = this.lados[c], d = this.dados[c];
       let e = 0;
       for (let i = 0; i < ONDAS; i++) {
         const a = Math.log(w0), b = Math.log(w1), wa = Math.exp(a + ((b - a) * i) / ONDAS), wb = Math.exp(a + ((b - a) * (i + 1)) / ONDAS), w = Math.exp(a + ((b - a) * (i + rnd())) / ONDAS);
         const S = c ? 0 : 0.0081 * G * G * w ** -5 * Math.exp(-1.25 * (wp / w) ** 4) * 3.3 ** Math.exp(-((w - wp) ** 2) / (2 * (w > wp ? 0.09 : 0.07) ** 2 * wp * wp));
-        const abre = c ? 1.5 : 0.35 + 0.35 * Math.min(w / wp, 3), ang = rumo[c] + (rnd() + rnd() + rnd() - 1.5) * abre, num = (w * w) / G;
+        const abre = c ? 1.5 : 0.35 + 0.35 * Math.min(w / wp, 3), ang = rumo[c ? 1 : 0] + (rnd() + rnd() + rnd() - 1.5) * abre, num = (w * w) / G;
         let kx = Math.round((num * Math.sin(ang) * L) / 6.2831853), kz = Math.round((-num * Math.cos(ang) * L) / 6.2831853);
         if (!kx && !kz) kx = 1;
         const kr = (6.2831853 * Math.hypot(kx, kz)) / L;
-        // a escala miúda é marola de vento: declividade constante, não altura
-        const amp = c ? Math.sqrt((2 * (0.0015 + 0.0034 * vento)) / ONDAS) / kr : Math.sqrt(2 * S * (wb - wa));
+        // da marola pra baixo quem manda é a declividade (Cox e Munk): 40% dela mora na onda de braço, 60% no arrepio de palmo
+        const amp = c ? Math.sqrt((2 * (c > 1 ? 0.6 : 0.4) * (0.003 + 0.00512 * vento)) / ONDAS) / kr : Math.sqrt(2 * S * (wb - wa));
         d.set([kx, kz, amp, rnd() * 6.2831853], i * 4);
         e += amp * amp * 0.5;
       }
       if (!c) { const f = hs / 4 / Math.sqrt(Math.max(e, 1e-6)); for (let i = 0; i < ONDAS; i++) d[i * 4 + 2] *= f; }
-      this[`w${c}`] = Float32Array.from({ length: ONDAS }, (_, i) => Math.sqrt(G * (6.2831853 * Math.hypot(d[i * 4], d[i * 4 + 1])) / L));
+      this[`w${c}`] = Float32Array.from({ length: ONDAS }, (_, i) => { const k = (6.2831853 * Math.hypot(d[i * 4], d[i * 4 + 1])) / L; return Math.sqrt(G * k + 7.4e-5 * k ** 3); });
       this[`f${c}`] = Float32Array.from({ length: ONDAS }, (_, i) => d[i * 4 + 3]);
     });
   }
@@ -77,11 +77,11 @@ export default class Mar {
     gl.disable(gl.DEPTH_TEST);
     gl.disable(gl.BLEND);
     gl.disable(gl.CULL_FACE);
-    for (let q = 0; q < 2; q++) {
+    for (let q = 0; q < 3; q++) {
       const d = this.dados[q], w = this[`w${q}`], f = this[`f${q}`];
       for (let i = 0; i < ONDAS; i++) d[i * 4 + 3] = (f[i] + w[i] * this.t) % 6.2831853;
       usarAlvo(this.alvos[q]);
-      p.vs('uOnda', d).f('uLado', this.lados[q]);
+      p.vs('uOnda', d).v2('uLado', this.lados[q], q ? 1 : 0);
       telaCheia();
     }
     gerarMips(this.onda);
@@ -95,7 +95,7 @@ export default class Mar {
     gl.disable(gl.CULL_FACE);
     gl.enable(gl.BLEND);
     // alpha quebrado de novo: avisa o TAA que água não para quieta, senão ele alisa a marola toda
-    gl.blendColor(0, 0, 0, 0.29);
+    gl.blendColor(0, 0, 0, 0.35);
     gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.CONSTANT_ALPHA, gl.ZERO);
     const f = Math.atan2(cam.frente[2], cam.frente[0]), abre = Math.atan(Math.tan(cam.fov / 2) * (cam.aspecto ?? 2)) + Math.PI / SETORES + 0.15, inclina = Math.abs(cam.frente[1]) > 0.75;
     for (let s = 0; s < SETORES; s++) {
