@@ -29,23 +29,36 @@ in float vCopa;
 out vec4 cor;
 // camada, repetição por metro, força da normal, contraste
 const vec4 MAT[11] = vec4[11](vec4(5, .25, .4, .5), vec4(5, .8, .16, .2), vec4(6, .5, .9, 1.), vec4(6, .25, 1., 1.1), vec4(7, .25, 1., 1.), vec4(4, .25, .7, .8), vec4(8, .125, 1.3, 1.1), vec4(4, .25, .5, .7), vec4(6, .25, .9, 1.), vec4(6, .25, .8, 1.), vec4(13, .25, .4, .6));
-// areia pisada: três peneiras de covinha (pé, chinelo, bola) com a inclinação na conta exata. xy = inclinação, z = fundura
-vec3 pisada(vec2 p, float px) {
-  vec3 s = vec3(0);
-  for (int k = 0; k < 3; k++) {
-    float e = k == 0 ? 1.7 : k == 1 ? 2.9 : 5.1, gira = float(k) * 1.9 + .4;
-    mat2 R = mat2(cos(gira), -sin(gira), sin(gira), cos(gira));
-    vec2 q = R * p * e, c = floor(q);
-    vec3 h = acaso3(c + float(k) * 41.);
-    float a = h.z * 6.2831853, cabe = smoothstep(.42, .16, px * e) * step(fract(h.x * 7.7), .82);
-    if (cabe <= 0.) continue;
-    vec2 u = vec2(cos(a), sin(a)), v = vec2(-u.y, u.x), d = q - c - .5 - (h.xy - .5) * .4, w = vec2(dot(d, u) * 2.9, dot(d, v) * 4.6);
-    float r = dot(w, w), g = exp(-r) * cabe * (k == 0 ? .036 : k == 1 ? .02 : .009);
-    w *= 2. * g * (1.6 - .6 * r); // beirinha levantada em volta do buraco
-    s.xy += ((w.x * 2.9 * u + w.y * 4.6 * v) * R) * e;
-    s.z += g * (1. - .6 * r);
+uniform sampler2D tPisada;
+// areia pisada vem pronta do areia_assar. dois azulejos girados se revezam em mancha, senão a praia inteira tinha a mesma pegada de 5 em 5 m.
+// xy = inclinação, z = altura (m), w = quanto do sol entra na cova
+vec4 pisada(vec2 xz, float px) {
+  const mat2 G = mat2(.54, .8417, -.8417, .54);
+  vec2 a = xz / 4.8, b = G * xz / 4.2 + .31;
+  float m = smoothstep(.42, .58, ruidoV(xz * .17 + 3.)), luz = 1.;
+  vec4 p = texture(tPisada, a), q = texture(tPisada, b);
+  p = vec4(mix(p.xy * 2. - 1., (q.xy * 2. - 1.) * G, m) * .9, mix(p.z, q.z, m) * .16 - .11, 1.);
+#ifndef SOMBRA_LEVE
+  // sol baixo: a beirada da cova faz sombra no fundo dela. é isso que separa buraco de pedrinha
+  if (px < .03 && uSol.y > .02) {
+    float deita = max(length(uSol.xz), 1e-3), mip = log2(max(px * 107., 1.));
+    for (int k = 0; k < 2; k++) {
+      float L = k == 0 ? .05 : .13;
+      vec2 s = uSol.xz / deita * L;
+      luz = min(luz, 1. - smoothstep(0., .014, mix(textureLod(tPisada, a + s / 4.8, mip).z, textureLod(tPisada, b + G * s / 4.2, mip).z, m) * .16 - .11 - p.z - L * uSol.y / deita));
+    }
+    luz = mix(luz, 1., smoothstep(.012, .03, px));
   }
-  return s;
+#endif
+  return vec4(p.xyz, luz);
+}
+// ruga que o vento penteia na duna. a crista é torta e abre forquilha, e do lado de sotavento a parede é mais em pé
+vec2 ruga(vec2 p, float px) {
+  const vec2 V = vec2(-.62, .785);
+  float cabe = smoothstep(.05, .016, px);
+  if (cabe <= 0.) return vec2(0);
+  float f = dot(p, V) * 46. + ruidoV(p * .8) * 9. + ruidoV(p * vec2(2.9, 2.3) + 7.) * 3.4, c = cos(f + .6 * sin(f));
+  return V * c * (c > 0. ? .2 : .32) * cabe * (.45 + .55 * ruidoV(p * .35 + 30.));
 }
 // marola de lagoa: três tamanhos de ruído andando com o vento. não precisa da soma de ondas do mar pra isso
 vec2 marola(vec2 p, float px) {
@@ -125,7 +138,7 @@ void main() {
   float agarra = 0.;
   if (k == 6) m.cor = pedra(macro.rgb, xz, alt, px, n, agarra);
   // pátio: a foto aérea conta se é cimento ou asfalto cansado
-  float claro = 0., fofa = 0., solta = 0.;
+  float claro = 0., fofa = 0., solta = 0., cava = 1.;
   if (k == 10) {
     // carro parado e sombra de árvore da foto viravam borrão preto no pátio: vale a cor média do pedaço e só um resto do detalhe
     vec3 calma = semLona(textureLod(tCor, uv, 3.5).rgb, 10);
@@ -138,12 +151,14 @@ void main() {
   }
   // fundo de praia: o vento cobre tudo de areia e a restinga rasteira segura o que dá
   if (k == 1 || (k != 0 && k != 6 && pele.g > .03)) {
-    vec2 r = restinga(xz, pele.g, k == 1 ? -.1 + .5 * smoothstep(.26, .1, lum) : gosta(k));
+    // de perto a moita se desfia em folha. borda lisa parecia tinta escorrida
+    float desfia = perto > 0. ? smoothstep(45., 12., dist) * ((ruidoV(xz * 7.3) - .5) * .13 + (ruidoV(xz * 21.) - .5) * .13) : 0.;
+    vec2 r = restinga(xz, pele.g, seguraAreia(k, lum) + desfia);
     float cobre = k == 1 ? 1. : r.x, tem = r.y * smoothstep(1.6, 2.6, alt - uAtlas.w) * cobre;
     vec3 seca = vec3(1.13, .98, .76) * (k == 1 ? clamp(lum * 1.4, .38, .54) : .44) * (.88 + .24 * ruidoV(xz * .09));
     m.cor = mix(m.cor, seca, cobre * (k == 1 ? .85 : 1.));
     if (cobre > .5) { solta = 1.; mt = MAT[1]; fofa = smoothstep(.55, 1.5, alt - uAtlas.w) * (.45 + .55 * smoothstep(.3, .6, ruidoV(xz * .045 + 60.))); }
-    m.cor = mix(m.cor, mix(vec3(.075, .115, .03), vec3(.17, .165, .07), ruidoV(xz * .7 + 3.)) * (.7 + .6 * ruidoV(xz * 7.)), tem * .88);
+    m.cor = mix(m.cor, rasteira(xz), tem * .88);
     if (tem > .5) { mt = MAT[2]; fofa = solta = 0.; }
   }
   // vão entre duas pistas é poeira com asfalto esfarelado. grama ali virava lasca verde no meio da rua
@@ -173,10 +188,19 @@ void main() {
         float b = racha(xz * (k == 10 ? .36 : 1.7) + .06 * vec2(ruidoV(xz * 1.9), ruidoV(xz * 1.9 + 7.))), aa = max(fwidth(b), .002);
         m.cor *= 1. - (k == 10 ? .55 : .3 * smoothstep(.965, .99, n.y) * smoothstep(9., 4., pele.b * 16. - 4.)) * smoothstep(60., 30., dist) * smoothstep(.016 + aa, .004, b) * smoothstep(.4, .62, ruidoV(xz * .11 + 13.));
       }
-      m.cor = mix(m.cor, relva(macro.rgb, xz, 8) * (.6 + d.x * .5), perto * smoothstep(.5, .72, ruidoV(xz * .27 + 40.) * .7 + ruidoV(xz * 3.1) * .3 + (k == 7 ? .02 : .2 * smoothstep(.16, .0, junta) * claro - .1)) * .85);
+      m.cor = mix(m.cor, relva(macro.rgb, xz, 8) * (.6 + d.x * .5), perto * smoothstep(.5, .72, baldio(xz) + (dist < 30. ? (ruidoV(xz * 17.) - .5) * .16 : 0.) + (k == 7 ? .02 : .2 * smoothstep(.16, .0, junta) * claro - .1)) * .85);
     }
     vec2 inclina = d.zw * mt.z;
-    if (fofa > 0. && px < .25) { vec3 pe = pisada(xz, px) * fofa * 1.4; inclina -= pe.xy; m.cor *= 1. - clamp(pe.z * 9., -.1, .42); }
+    if (fofa > 0. && px < .25) {
+      // longe do calçadão quase ninguém pisa, aí quem desenha é o vento
+      float duna = smoothstep(3.5, 7., alt - uAtlas.w) * smoothstep(.05, .0, pele.r) * .85;
+      vec4 pe = pisada(xz, px);
+      float forca = fofa * (1. - duna);
+      inclina -= pe.xy * forca + ruga(xz, px) * (.2 + .8 * duna) * fofa;
+      m.cor *= 1. + clamp(pe.z * 2.2, -.12, .04) * forca;
+      m.oc *= 1. + clamp(pe.z * 5., -.32, 0.) * forca;
+      cava = 1. - (1. - pe.w) * forca;
+    }
     // grão: areia daqui tem pinta preta de monazita e caco de concha. sem isso, de perto, virava massa corrida
     float miudo = solta * smoothstep(.022, .006, px);
     if (miudo > 0.) {
@@ -191,8 +215,8 @@ void main() {
   } else m.n = n;
 #ifdef CAPIM
   // embaixo do capim é escuro. chão claro ali deixava cada touceira parecendo recorte de cartolina
-  if (k > 1 && k < 10 && dist < CAPIM) {
-    float h = capim(pele, k, xz) * smoothstep(1., .5, dist / (CAPIM * (k == 2 ? .3 : 1.))), junto = smoothstep(.45, .1, dist / CAPIM);
+  if (k > 0 && k < 10 && dist < CAPIM) {
+    float h = capim(pele, k, xz, lum, alt - uAtlas.w).x * smoothstep(1., .5, dist / (CAPIM * (k == 2 ? .3 : 1.))), junto = smoothstep(.45, .1, dist / CAPIM);
     m.cor = mix(m.cor, m.cor * vec3(.62, .5, .42) + vec3(.012, .009, .004), smoothstep(.0, .26, h) * mix(.35, .8, junto));
     m.oc *= 1. - .3 * smoothstep(.0, .3, h) * junto;
   }
@@ -234,7 +258,7 @@ void main() {
   }
   // morro de raspão no sol fazia listra de sombra nele mesmo: afasta mais quanto maior o quadradinho da cascata
   float raspa = 1. - clamp(dot(n, uSol.xyz), 0., 1.);
-  float sol = sombraMapa(vP + n * raspa * (dist > uSombraLim.y ? 2.2 : dist > uSombraLim.x ? .5 : 0.), n) * sombraNuvem(vP);
+  float sol = sombraMapa(vP + n * raspa * (dist > uSombraLim.y ? 2.2 : dist > uSombraLim.x ? .5 : 0.), n) * sombraNuvem(vP) * cava;
   vec3 c = acender(m, vP, sol, pele.r * 1.7);
   cor = vec4(neblina(c, vP), 0.);
 }

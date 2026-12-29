@@ -22,7 +22,9 @@ void main() {
   float d = max(fundo, 0.), n = sin(dot(xz + uAtlas.xy, vec2(.0061359, .0138058))) * .5 + sin(dot(xz + uAtlas.xy, vec2(-.0099709, .0053689)) + 1.7) * .5;
   float fase = 3.4 * sqrt(d + .02) + uPraia.z + n * .55, f = fract(fase), serie = .55 + .45 * sin(floor(fase) * 2.4 + n * 2.);
   float H = min(uPraia.x * 1.25 * serie, .72 * d + .1) * ab * smoothstep(7., 2.2, d);
-  float perfil = pow(1. - f, 3.2) * smoothstep(0., mix(.09, .3, smoothstep(30., 260., r)), f) * 1.35;
+  // a frente da onda nunca é mais estreita que dois anéis da malha. era, e a crista virava serrote a 60 m
+  float frente = clamp(esp * .096 / sqrt(d + .05), .09, .36);
+  float perfil = pow(1. - f, 3.2) * smoothstep(0., frente, f) * mix(1.35, 2.2, smoothstep(.09, .36, frente));
   h = mix(h, h * .35, smoothstep(3., .8, d) * ab) + H * (perfil - .28) * smoothstep(-.2, .5, fundo);
   h += uPraia.x * .16 * ab * sin((uPraia.z + n * .55) * 6.2831853 + 1.2) * smoothstep(1.4, 0., d);
   vP = curvar(vec3(xz.x + lado.x, y + h, xz.y + lado.y) - vec3(0, uAltCam, 0));
@@ -36,6 +38,7 @@ void main() {
 #incluir mundo
 uniform sampler2DArray tOnda;
 uniform sampler2D tAbrigo;
+uniform sampler2D tEspuma;
 uniform vec4 uAbrigoL;
 uniform vec4 uPraia;
 in vec3 vP;
@@ -97,23 +100,22 @@ void main() {
   float grude = exp2(floor(log2(max(dist * .0036, .03)))), pisca = acaso(floor(xz / grude) + floor(uTempo * 8. + acaso(floor(xz / grude)) * 8.) * 1.7);
   float cisco = mix(1., smoothstep(.72, 1., pisca) * 7.1, smoothstep(12., 70., dist) * .85);
   vec3 col = agua * (1. - F) + refl * F + uSolCor.rgb * sol * cisco * min(ggx(nh, al * al), 220.) * visib(max(dot(nor, uSol.xyz), 0.), nv, al) * (.02 + .98 * pow(1. - max(dot(v, h), 0.), 5.)) * max(dot(nor, uSol.xyz), 0.);
-  // espuma: rolo na quebra, renda que vai abrindo buraco conforme envelhece e a beiradinha que chia na areia
-  vec2 anda = xz + pra * (f * 1.6 - .8);
-  float miudo = smoothstep(170., 40., dist), bolha = ruidoV(anda * 13.) * .6 + ruidoV(anda * 31.) * .4, renda = .5;
-  if (miudo > 0.) {
-    vec2 mole = .9 * vec2(ruidoV(xz * .8 + uTempo * .11), ruidoV(xz * .8 - uTempo * .09 + 9.)) + .16 * vec2(ruidoV(anda * 4.1), ruidoV(anda * 4.1 + 7.));
-    float gordo = 1.05 + .8 * ruidoV(anda * .5 + 3.), t1 = 1. - racha(anda * .75 + mole) * gordo * 1.25, t2 = 1. - racha(anda * 2.3 + mole * 2.) * gordo * 1.15;
-    renda = clamp(max(t1, t2 * .84) * .76 + bolha * .3, 0., 1.);
-  }
-  renda = mix(.35 + .4 * ruidoV(xz * .9 + n), renda, miudo);
+  // espuma: rolo na quebra, renda que vai abrindo buraco conforme envelhece e a beiradinha que chia na areia.
+  // duas rendas de tamanho diferente se revezando, senão o azulejo de 3 m aparece
+  vec2 anda = xz + pra * (f * 1.6 - .8) + .22 * vec2(ruidoV(xz * .8 + uTempo * .11), ruidoV(xz * .8 - uTempo * .09 + 9.));
+  vec4 e1 = texture(tEspuma, anda / 3.1), e2 = texture(tEspuma, G1 * anda / 7.7 + .37);
+  float troca = smoothstep(.36, .62, ruidoV(xz * .21 + 5.)), mole = smoothstep(.02, .3, pe);
+  vec3 tufo = mix(vec3(e1.g, (e1.ba * 2. - 1.)), vec3(e2.g, (e2.ba * 2. - 1.) * G1), troca);
+  // de longe a renda derrete no mip e sobra o cinza médio: aí o que varia é a mancha inteira
+  float renda = mix(mix(e1.r, e2.r, troca), .2 + .6 * ruidoV(xz * .9 + n), smoothstep(60., 200., dist));
   float viva = quebra * smoothstep(.0, .025, f) * mix(1.12, .05, pow(f, .62)), carneiro = smoothstep(.62, .95, vM.z * 1.15 + renda * .45 + uVento.z * .018 - .22) * smoothstep(5.5, 11., uVento.z) * ab * (1. - longe * .7);
   float beira = ab * (smoothstep(.34, .03, d) * .55 + smoothstep(.07, .0, abs(d - .045)) * .45);
-  float quanto = clamp(max(viva, beira), 0., 1.), esp = clamp(smoothstep(1. - quanto, 1.32 - quanto, renda) * smoothstep(0., .08, quanto) + carneiro * .8, 0., 1.);
-  // espuma é fofa: o lado que olha pro sol acende, o buraco entre um tufo e outro fica escuro
-  vec2 pux = normalize(uSol.xz + 1e-4) * .16;
-  float tufo = ruidoV(anda * 1.9) * .6 + ruidoV(anda * 5.7) * .4, tufo2 = ruidoV((anda + pux) * 1.9) * .6 + ruidoV((anda + pux) * 5.7) * .4;
-  float fofo = mix(.8, clamp(.5 + .5 * tufo + (tufo - tufo2) * 1.5 + (bolha - .5) * .35, .3, 1.12), smoothstep(260., 60., dist));
-  vec3 branco = vec3(.8, .82, .82) * fofo * (amb + uSolCor.rgb / PI * max(uSol.y, 0.) * sol * .95 + uPoste.rgb * textureLod(tLuz, uv, 0.).r);
+  float quanto = clamp(max(viva, beira), 0., 1.), meio = mix(.05, .36, mole), esp = clamp(smoothstep(1. - quanto - meio, 1. - quanto + meio, renda) * smoothstep(0., .08, quanto) + carneiro * .8, 0., 1.);
+  // espuma é fofa e translúcida: o lado que olha pro sol acende, o vão entre um tufo e outro escurece, e a luz vaza um pouco pro lado de lá
+  vec3 ne = normalize(vec3(-tufo.y * .85 - sl.x * .5, 1., -tufo.z * .85 - sl.y * .5));
+  vec3 branco = vec3(.8, .82, .82) * (amb * mix(.62, 1.06, tufo.x) + uSolCor.rgb / PI * clamp((dot(ne, uSol.xyz) + .22) / 1.22, 0., 1.) * mix(.82, 1.08, tufo.x) * sol + uPoste.rgb * textureLod(tLuz, uv, 0.).r);
+  // onde acabou de quebrar a água fica leitosa de tanta bolha presa
+  col = mix(col, branco * vec3(.62, .74, .72), .34 * viva * smoothstep(.05, .5, d) * (1. - longe));
   col = mix(col, branco, esp);
   float cobre = max(smoothstep(.0, .16, d), esp * smoothstep(0., .04, d));
   vec3 nb = neblina(col, vP);

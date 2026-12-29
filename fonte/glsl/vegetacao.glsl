@@ -137,12 +137,19 @@ void main() {
     n = normalize(mix(redonda, n, min(rude, 1.)));
     c = uCasca * mix(1., d.x, rude) * (.7 + .5 * ruidoV(tv * 3.));
     if (rude < .9) c *= mix(vec3(1), vec3(.62, .5, .4), smoothstep(.55, .75, ruidoV(tv * vec2(3., 1.7) + 5.)) * .8); // eucalipto solta a casca em tira
-    // líquen: pinta clara que todo tronco de beira-mar tem
-    float l = ruidoV(tv * vec2(9., 31.)) * .5 + ruidoV(tv * vec2(27., 90.)) * .3 + ruidoV(tv * vec2(70., 230.)) * .2;
-    c = mix(c, vec3(.27, .285, .225) * (.7 + .5 * d.x), smoothstep(.54, .68, l) * .5 * uFibra);
+    // líquen: roda clara de borda roída que todo tronco de beira-mar tem. de ruído puro ele saía quadriculado
+    vec2 lp = tv * vec2(6., 24.) + vec2(ruidoV(tv * vec2(34., 130.)), ruidoV(tv.yx * vec2(130., 34.) + 7.)) * .55, lc = floor(lp);
+    float l = 0.;
+    for (int k = 0; k < 9; k++) {
+      vec2 g = lc + vec2(k % 3, k / 3) - 1.;
+      vec3 h = acaso3(vec2(mod(g.x, 6.), g.y) + 3.);
+      float r = .7 * h.z * h.z;
+      l = max(l, smoothstep(r, r * .6, length(g + h.xy - lp)) * (.5 + .5 * h.x));
+    }
+    c = mix(c, vec3(.3, .31, .25) * (.7 + .5 * d.x), l * .62 * uFibra);
 #ifndef ASSAR
     // e tem prefeitura que caia o tronco até a altura do peito. não me pergunta pra quê
-    if (fract(vQ.y * 5.1) > .7 && textureLod(tLuz, atlas(vP.xz), 0.).r > .03) c = mix(c, vec3(.62, .61, .57) * (.55 + .45 * d.x), smoothstep(1.16, 1.1, vSol.x + .12 * ruidoV(vec2(tv.x * 14., 2.))) * (.55 + .45 * smoothstep(.2, .5, l + .1)));
+    if (fract(vQ.y * 5.1) > .7 && textureLod(tLuz, atlas(vP.xz), 0.).r > .03) c = mix(c, vec3(.62, .61, .57) * (.55 + .45 * d.x), smoothstep(1.16, 1.1, vSol.x + .12 * ruidoV(vec2(tv.x * 14., 2.))) * (.55 + .45 * smoothstep(.25, .6, ruidoV(tv * vec2(9., 31.)) + .1)));
 #endif
   }
 #ifdef ASSAR

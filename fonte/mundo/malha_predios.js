@@ -1,6 +1,6 @@
 // Casas, prédios, galpões, igrejas, muros e caixas d'água. O desenho da fachada fica por conta do shader.
 import { Montador, triangular, porQuadra } from './montador.js';
-import { sorteador, semente2 } from '../base/matematica.js';
+import { limitar, sorteador, semente2 } from '../base/matematica.js';
 import { emVia } from './malha_vias.js';
 
 export const P = { casa: 0, alto: 1, medio: 2, galpao: 3, igreja: 4, muro: 5, grade: 6, telha: 7, laje: 8, tanque: 9, metal: 10, reboco: 11, palha: 12 };
@@ -17,7 +17,7 @@ const TORRES = [[240, 239, 234], [240, 239, 234], [232, 227, 216], [232, 227, 21
 export const olheiro = { predio: null };
 
 export function malhaPredios(b, pr, gs, H, rua, vs = [], solo = (x, z) => H.em(x, z)) {
-  const m = new Montador(24, 9000), paredes = [], grupos = [[], [], []], tanques = [], mastros = [], miudos = [];
+  const m = new Montador(24, 9000), paredes = [], grupos = [[], [], []], tanques = [], mastros = [], miudos = [], lumes = [];
   const poe = (tipo, x, y, z, nx, nz, larg, prof, c, sem) => miudos.push(x, y, z, Math.atan2(nx, nz), larg, prof, tipo, c[0] * 65536 + c[1] * 256 + c[2], sem);
   const ocup = new Uint8Array(512 * 512), topo = new Float32Array(256 * 256), balcao = new Uint8Array(512 * 512);
   const vert = (x, y, z, sem, nx, ny, nz, t, u, v, cor, and, larg, alt, ex) => {
@@ -94,7 +94,8 @@ export function malhaPredios(b, pr, gs, H, rua, vs = [], solo = (x, z) => H.em(x
       continue;
     }
     const quiosque = t !== 1 && t !== 4 && ((area < 280 && chao(cx, cz) === 1) || (area < 900 && praia(cx, cz)));
-    if (quiosque) { h = Math.min(h, 3.1); t = 0; } // cadastrado como prédio médio, nascia um cubo branco cego no meio da areia
+    // a luz do balcão morre antes da divisa do bloco: o vizinho não sabe dela e ficava um corte reto na areia
+    if (quiosque) { h = Math.min(h, 3.1); t = 0; lumes.push({ lx: cx, lz: cz, alt: 9, luz: limitar(Math.min(cx, cz, 1024 - cx, 1024 - cz) / 36, 0, 1) * 0.75 }); } // cadastrado como prédio médio, nascia um cubo branco cego no meio da areia
     else if (t === 0 && area < 45) h = Math.min(h, 3.3); // 28 m² com dois andares era um cubo branco no meio do gramado
     const zero = Math.min(med + 0.15, hi + 0.1), base = lo - 0.7, alto = zero + h, bruto = rnd();
     const tijolo = t === 0 && bruto > 0.95 && !quiosque, cor = (quiosque ? CASAS[2] : t === 1 || (t === 2 && h > 9) ? TORRES[(rnd() * TORRES.length) | 0] : tijolo ? [164, 96, 66] : CASAS[(rnd() * (t === 4 ? 10 : CASAS.length)) | 0]).map((c, _, l) => { const tom = (l.tom ??= 0.9 + rnd() * 0.12); return Math.min(255, Math.round(c * (tom + rnd() * 0.02))); });
@@ -215,7 +216,7 @@ export function malhaPredios(b, pr, gs, H, rua, vs = [], solo = (x, z) => H.em(x
   grupos.forEach((g, c) => { for (const [x, y] of g) qual.fill(c, x / 3, y / 3); });
   const malha = m.fechar(), h16 = new Int16Array(malha.v);
   Object.assign(malha, porQuadra(malha.i, (k, p) => { p[0] = h16[k * 12] / 16; p[1] = h16[k * 12 + 2] / 16; }, (t) => qual[t], 3));
-  return { malha, paredes: Float32Array.from(paredes), topo, ocup, patios, miudos: Float32Array.from(miudos) };
+  return { malha, paredes: Float32Array.from(paredes), topo, ocup, patios, lumes, miudos: Float32Array.from(miudos) };
 }
 
 /** Contorno convexo da planta, sem os cantinhos que cadastro de prefeitura adora. */

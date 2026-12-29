@@ -6,6 +6,7 @@ layout(location = 0) in vec3 aCanto;  // lado, altura, giro da carta
 uniform sampler2D tAltura;
 uniform sampler2D tPiso;
 uniform sampler2D tLuz;
+uniform sampler2D tCor;
 uniform vec4 uGrade;  // lado da grade, passo, alcance, lado do pedaço
 uniform vec2 uAnel;   // onde o anel começa, quanto a touceira engorda
 uniform vec2 uPedacos[PEDACOS];
@@ -23,7 +24,9 @@ void main() {
   int piso = int(textureLod(tPiso, uv, 0.).r * 255. + .5);
   float some = smoothstep(1., .55, d / (uGrade.z * mix(.62, 1., smoothstep(.1, .25, pe))));
   if (uAnel.x > 0.) some *= smoothstep(uAnel.x * .5, uAnel.x * .85, d) * step(.16, pe);
-  float mato = some > 0. ? capim(pele, piso, xz + uAtlas.xy) * (.5 + .9 * az.x) * some : 0.;
+  vec3 foto = piso == 1 && some > 0. ? textureLod(tCor, uv, 0.).rgb : vec3(0);
+  vec2 nasce = some > 0. ? capim(pele, piso, xz + uAtlas.xy, dot(foto * foto * .25 + foto * .62, vec3(.3, .55, .15)), alt - uAtlas.w) : vec2(0);
+  float mato = nasce.x * (.5 + .9 * az.x) * some;
   // de vez em quando nasce uma touceira de colonião que passa do capô
   mato *= 1. + 1.1 * step(.93, sobra) * smoothstep(.2, .4, pe);
   float g = az.y * 6.2831853 + aCanto.z, c = cos(g), s = sin(g), larga = (.13 + mato * .75) * (.8 + .5 * az.x) * uAnel.y;
@@ -37,7 +40,7 @@ void main() {
   // tufo baixo mostra só a ponta da touceira. espremer a foto inteira em 8 cm virava escama de peixe
   float corte = min(mato * uAnel.y / larga, 1.);
   vUV = vec4((f + .5 + aCanto.x * .485 * (az.y > .5 ? 1. : -1.)) / 4., (1. - aCanto.y) * corte * .99 + .01, az.y, aCanto.y);
-  vPiso = piso > 1 && piso < 10 && piso != 5 && piso != 6 && piso != 7 ? piso : 8;
+  vPiso = nasce.y > .5 ? 1 : piso > 1 && piso < 10 && piso != 5 && piso != 6 && piso != 7 ? piso : 8;
   gl_Position = mato < .025 || alt < uAtlas.w + .3 ? vec4(2, 2, 2, 1) : uVP * vec4(vP, 1.);
 }
 //@fragmento
@@ -55,7 +58,7 @@ void main() {
   if (t.a < mix(.4, .12 + .7 * grao(gl_FragCoord.xy + 5.588 * mod(uQuadroN, 8.)), .7) * mix(1., .55, smoothstep(12., 45., length(vP)))) discard;
   float longe = smoothstep(9., 34., length(vP)), h = mix(vUV.w, max(vUV.w, .72), longe), folha = mix(dot(t.rgb * t.rgb, vec3(.3, .55, .15)) * 4.2, .8, longe * .85);
   vec2 uv = atlas(vP.xz);
-  vec3 c = relva(semLona(textureLod(tCor, uv, 0.).rgb, vPiso), vP.xz + uAtlas.xy, vPiso) * .92;
+  vec3 c = vPiso == 1 ? rasteira(vP.xz + uAtlas.xy) : relva(semLona(textureLod(tCor, uv, 0.).rgb, vPiso), vP.xz + uAtlas.xy, vPiso) * .92;
   c = mix(c * vec3(.94, 1.08, .86), dot(c, vec3(.4, .5, .1)) * vec3(1.6, 1.36, .74), smoothstep(-.02, .16, t.r - t.g)) * mix(.5, 1.12, folha) * mix(.7, 1.1, h) * (.86 + .28 * vUV.z);
   float sol = sombraMapa(vP, vec3(0, 1, 0)) * sombraNuvem(vP), atras = pow(max(dot(normalize(vP), uSol.xyz), 0.), 3.);
   vec3 r = iluminar(c, normalize(vN), vP, .72, .03, Luzes(sol * (.35 + .65 * smoothstep(0., .5, h)), .4 + .6 * h, textureLod(tLuz, uv, 0.).r * 1.7)) + c * vec3(1.2, 1.2, .5) / PI * uSolCor.rgb * sol * (.18 + .7 * atras) * h;

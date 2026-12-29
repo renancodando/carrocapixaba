@@ -249,6 +249,24 @@ export function telaCheia() {
   gl.drawArrays(gl.TRIANGLES, 0, 3);
 }
 
+/** Textura que a própria placa pinta, uma vez só. O programa compila junto com os outros e quem é dono chama `pintar()` no primeiro quadro. */
+export function assar(nome, opcoes) {
+  const t = criarTextura({ larg: 512, alt: 512, niveis: 'todos', borda: 'repete', ...opcoes });
+  let p = programa(nome);
+  t.pintar = () => {
+    if (!p) return;
+    const alvo = criarAlvo({ cor: [t] });
+    for (const q of [gl.DEPTH_TEST, gl.BLEND, gl.CULL_FACE]) gl.disable(q);
+    usarAlvo(alvo);
+    p.usar();
+    p = null;
+    telaCheia();
+    gerarMips(t);
+    apagarAlvo(alvo);
+  };
+  return t;
+}
+
 /* ---------- malhas ---------- */
 const TIPO_GL = new Map([[Float32Array, 5126], [Uint8Array, 5121], [Int8Array, 5120], [Uint16Array, 5123], [Int16Array, 5122], [Uint32Array, 5125], [Int32Array, 5124]]);
 

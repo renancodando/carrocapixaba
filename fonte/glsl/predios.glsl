@@ -205,10 +205,19 @@ void main() {
     if ((k == 7 || k == 8) && dist < uJanela.w * (.86 + .14 * grao(gl_FragCoord.xy + 5.588 * mod(uQuadroN, 8.)))) k = 17;
     vec4 a = vec4(1), b = vec4(.5, .5, .5, 0.);
     // o letreiro cobre dois módulos, então a loja também
-    float dupla = floor(g.x / 2.), letreiro = floor(acaso(vec2(dupla, s)) * 31.99), vaos = min(nc - dupla * 2., 2.);
+    float miolo = 1., dupla = floor(g.x / 2.), letreiro = floor(acaso(vec2(dupla, s)) * 31.99), vaos = min(nc - dupla * 2., 2.);
     if (k > 0) {
-      if (perto > 0.) { // profundidade falsa mas honesta: o vidro fica pra dentro da parede
-        float fundo = k == 12 || k == 14 ? .16 : k == 16 ? 1.3 : k == 7 || k == 8 ? .9 : .5;
+      if (k == 16 && perto > 0.) {
+        // balcão é caixa: acha onde a vista bate lá dentro e pronto. no passinho da janela a quina saía repetida
+        vec2 m0 = vec2(.045, .35), m1 = vec2(.955, .78), r = vec2(dot(v, tan), v.y) / max(dot(v, -n), .05) / vec2(lc, pe);
+        if (all(greaterThan(f, m0)) && all(lessThan(f, m1))) {
+          vec2 t2 = abs(mix(m0, m1, step(0., r)) - f) / max(abs(r), 1e-4);
+          float ate = min(min(t2.x, t2.y), .8);
+          f = clamp(f + r * ate * perto, m0, m1);
+          miolo = mix(1., (.35 + .65 * ate / .8) * (ate < .799 ? t2.y < t2.x ? .5 : .75 : 1.), perto);
+        }
+      } else if (perto > 0.) { // profundidade falsa mas honesta: o vidro fica pra dentro da parede
+        float fundo = k == 12 || k == 14 ? .16 : k == 7 || k == 8 ? .9 : .5;
         vec3 vt = vec3(dot(v, tan), v.y, dot(v, -n));
         vec2 passo = vt.xy / max(vt.z, .2) * fundo / vec2(lc, pe), q = f, lim = vec2(.004, .996);
         float h0 = .5;
@@ -222,7 +231,7 @@ void main() {
           vao = 1. - perto * max(smoothstep(.0, .06, h1 - h0 - Dh + .04), smoothstep(.0, .06, h2 - h0 - Dh * .45));
         }
       }
-      a = textureGrad(tFachada, vec3(f, k), dx, dy);
+      a = textureGrad(tFachada, vec3(k == 16 && acaso(cel + s) > .5 ? 1. - f.x : f.x, f.y, k), dx, dy); // balcão sorteia o lado da geladeira
       b = textureGrad(tFachadaN, vec3(f, k), dx, dy);
       a.rgb *= a.rgb;
       if (k == 12 && f.y < .85) { // porta de enrolar: metade é zinco cru, a outra o dono pintou com a tinta que sobrou da fachada
@@ -331,6 +340,11 @@ void main() {
           parede = mix(parede, mix(vec3(.3, .3, .29), vec3(.03), smoothstep(.45, .75, ripa)) * step(d, -.05) + vec3(.34, .335, .32) * step(-.05, d), smoothstep(aa.x, -aa.x, d) * perto);
         }
       }
+    }
+    if (k == 16 && f.y > .35 && f.y < .785 && b.b < .3) {
+      a.rgb *= miolo;
+      emite = a.rgb * vec3(1., .8, .56) * uEmissao * 90. * step(acaso1(s * .083), uJanela.y); // quiosque aberto de noite, com aquela fluorescente que atrai mosquito
+      vao *= .15 + .85 * smoothstep(1., .5, miolo);
     }
     vec3 e = mix(a.rgb, a.rgb * parede, a.a);
     // faixa de cor na sacada dos prédios altos, moda que nunca passa

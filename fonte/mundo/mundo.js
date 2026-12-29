@@ -1,5 +1,5 @@
 // O pedaço do Espírito Santo que tá em volta da câmera: carrega, guarda, desenha e responde "o que tem embaixo da roda?".
-import { gl, programa, criarTextura, recortar, amarrar, UNIDADES, malhaAosPoucos, criarMalha, desenhar, apagarMalha } from '../motor/gl.js';
+import { gl, programa, criarTextura, assar, recortar, amarrar, UNIDADES, malhaAosPoucos, criarMalha, desenhar, apagarMalha } from '../motor/gl.js';
 import { caixaVisivel, limitar } from '../base/matematica.js';
 import { gradeFixa, alturaNoTriangulo } from './malha_terreno.js';
 import { pisoVia, vizinhas } from './colisao.js';
@@ -23,6 +23,7 @@ export class Mundo {
     this.tAltura = criarTextura({ formato: 'R16F', larg: 1024, alt: 1024, borda: 'repete' });
     this.tPiso = criarTextura({ formato: 'R8', larg: 1024, alt: 1024, borda: 'repete', filtro: 'ponto' });
     recortar(this.tAltura, 0, 0, 0, 1024, 1024, new Float32Array(1024 * 1024).fill(FUNDO), gl.FLOAT);
+    this.tPisada = assar('areia_assar', { aniso: Math.min(nivel.aniso, 8) });
     this.mat = new Materiais(nivel);
     const defs = { SSR: nivel.ssr, SOMBRA_LEVE: nivel.sombraLeve, ALCANCE: nivel.alcanceArv.toFixed(1), CAPIM: alcanceCapim(nivel) ? alcanceCapim(nivel).toFixed(1) : false };
     this.luzesPista = new LuzesPista(nivel.luzesPista);
@@ -145,6 +146,7 @@ export class Mundo {
 
   /** Roda um pedacinho da obra por quadro. verba em ms. */
   quadro(cam, dt, verba = 2) {
+    this.tPisada.pintar();
     this.tique = (this.tique ?? 0) + 1;
     if (this.tique % 12 === 1) this.planejar(cam.pos[0], cam.pos[2], this.vel?.[0], this.vel?.[2]);
     this.despachar();
@@ -265,7 +267,7 @@ export class Mundo {
       const m = b.casa && this.quadras(b, b.cc, p, cam.planos, 1e9, 1700 * k * b.cabe[1], 300 * k);
       if (m) { c.v3('uBloco', b.ox - p[0], -p[1], b.oz - p[2]); this.pedacos(b.casa, b.fc, m); }
     }
-    const t = this.p.terreno.usar();
+    const t = this.p.terreno.usar().tex('tPisada', this.tPisada);
     gl.enable(gl.POLYGON_OFFSET_FILL);
     for (const { b, d } of this.vis) {
       const l = d < 220 ? 0 : d < 1300 ? 1 : 2, [o, n] = b.nivelT[l], e = d < 1700 * k ? l : 0;
@@ -287,7 +289,7 @@ export class Mundo {
     for (const b of vis) { const m = b.via && this.quadras(b, b.cv, p, cam.planos, L, 90, 0, 0, L); if (m) { v.v3('uBloco', b.ox - p[0], -p[1], b.oz - p[2]); this.pedacos(b.via, b.fv, m); } }
     const c = this.p.predios.usar().tex('tFachada', this.mat.fachada).tex('tFachadaN', this.mat.fachadaN).tex('tPlacas', this.mat.placas).tex('tDentro', this.mat.dentro).v4('uJanela', this.janela[0], this.janela[1], this.janela[2], this.detalhe);
     for (const b of vis) { const m = b.casa && this.quadras(b, b.cc, p, cam.planos, L, 90); if (m) { c.v3('uBloco', b.ox - p[0], -p[1], b.oz - p[2]); this.pedacos(b.casa, b.fc, m); } }
-    const t = this.p.terreno.usar();
+    const t = this.p.terreno.usar().tex('tPisada', this.tPisada);
     gl.enable(gl.POLYGON_OFFSET_FILL);
     gl.polygonOffset(3, 60);
     for (const b of vis) { if (!this.noQuadro(b, p, cam.planos)) continue; t.v3('uBloco', b.ox - p[0], -p[1] - 0.3, b.oz - p[2]); const [o, n] = b.nivelT[1]; desenhar(b.terreno, o, n); }

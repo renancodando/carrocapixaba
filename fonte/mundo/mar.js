@@ -1,5 +1,5 @@
 // Mar do dia: altura, período e direção vêm do boletim; maré vem da tábua. A conta das ondas é a de verdade (dispersão e tudo).
-import { gl, programa, criarTextura, criarAlvo, usarAlvo, telaCheia, criarMalha, desenhar, gerarMips } from '../motor/gl.js';
+import { gl, programa, criarTextura, criarAlvo, usarAlvo, telaCheia, assar, criarMalha, desenhar, gerarMips } from '../motor/gl.js';
 import { sorteador, limitar } from '../base/matematica.js';
 
 const G = 9.81, SETORES = 12, ONDAS = 30;
@@ -11,6 +11,7 @@ export default class Mar {
     const leve = nivel.luzCor < 2048, L = leve ? 128 : 256, RAIOS = (this.raios = leve ? 92 : 160), FATIAS = leve ? 144 : 252;
     this.onda = criarTextura({ formato: 'RGBA16F', tipo: 'lista', larg: L, alt: L, prof: 2, niveis: 'todos', borda: 'repete', aniso: Math.min(nivel.aniso, 4) });
     this.alvos = [0, 1].map((c) => criarAlvo({ cor: [this.onda], camada: c }));
+    this.espuma = assar('espuma_assar', { aniso: Math.min(nivel.aniso, 8) });
     this.p = { onda: programa('mar_onda'), mar: programa('mar', { SSR: nivel.ssr, SOMBRA_LEVE: true }) };
     this.dados = [new Float32Array(ONDAS * 4), new Float32Array(ONDAS * 4)];
     this.lados = [128, 11];
@@ -70,6 +71,7 @@ export default class Mar {
     this.espectro(c.onda ?? 0.8, c.ondaT ?? 7, c.ondaDir ?? 100, c.vento ?? 4, c.direcao ?? 60);
     this.t += dt;
     this.fase = (this.fase + dt / this.tp) % 4096;
+    this.espuma.pintar();
     const p = this.p.onda.usar();
     gl.disable(gl.DEPTH_TEST);
     gl.disable(gl.BLEND);
@@ -87,7 +89,7 @@ export default class Mar {
   /** Desenhado depois do chão, com transparência só na beiradinha. */
   opaco(cam) {
     const pos = cam.pos, a = this.abrigo, p = this.p.mar.usar();
-    p.tex('tOnda', this.onda).tex('tAbrigo', this.tAbrigo ?? (this.nada ??= criarTextura({ formato: 'R8', larg: 1, alt: 1, dados: new Uint8Array([255]) }))).v4('uPraia', this.hs, this.tp, this.fase, this.raios);
+    p.tex('tOnda', this.onda).tex('tEspuma', this.espuma).tex('tAbrigo', this.tAbrigo ?? (this.nada ??= criarTextura({ formato: 'R8', larg: 1, alt: 1, dados: new Uint8Array([255]) }))).v4('uPraia', this.hs, this.tp, this.fase, this.raios);
     if (a) p.v4('uAbrigoL', pos[0] - a.x0, pos[2] - a.z0, 1 / (a.l * a.passo), 1 / (a.a * a.passo)); else p.v4('uAbrigoL', 0, 0, 0, 0);
     gl.disable(gl.CULL_FACE);
     gl.enable(gl.BLEND);

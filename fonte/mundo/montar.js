@@ -191,7 +191,7 @@ export async function montar(bx, by, pegar, pintar) {
     alturaVizinha(topo, L, FOLGA, lazer(n, 'pr', (q) => predios(q.s)), dx * 1024, -dy * 1024);
     lampadas = lampadas.concat(lazer(n, 'luzes', (q) => postes(q, lazer(q, 'vias', vias), null).l).map((p) => ({ ...p, lx: p.lx + dx * 1024, lz: p.lz - dy * 1024 })).filter((p) => p.lx > -40 && p.lx < 1064 && p.lz > -40 && p.lz < 1064));
   }
-  const po = postes(b, vs, R), luz = mapaLuz(topo, L, FOLGA, po.l.concat(lampadas));
+  const po = postes(b, vs, R), luz = mapaLuz(topo, L, FOLGA, po.l.concat(lampadas, casa.lumes));
   const areia = mapaAreia(em), pele = new Uint8Array(262144), vizinhos = [];
   for (let k = 0; k < 65536; k++) { pele[k * 4] = luz.poste[k]; pele[k * 4 + 1] = areia[k]; }
   for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {

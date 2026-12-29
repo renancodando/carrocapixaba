@@ -121,6 +121,10 @@ void main() {
 #endif
     float base = mix(.066, .118, velho) * (.92 + .16 * ruidoV(xz * .09)), liso = 0., piche = 0.;
     vec3 a = mix(vec3(.97, 1., 1.03), vec3(1.04, 1., .93), velho) * base;
+    // no cruzamento o pneu passa pra todo lado: escurece por igual, com borrão de borracha onde se espera o sinal.
+    // a rua vai pegando essa cara nos últimos metros. trocar de asfalto na régua denunciava a emenda da malha
+    float junto = t == 1 ? 1. : t == 0 ? smoothstep(6.5, .3, min(vD.x, vD.y) - 2.5 * ruidoV(xz * .8)) : 0.;
+    vec3 geral = junto > 0. ? a * (.8 + .16 * ruidoV(xz * .55 + 3.)) * (1. - .16 * smoothstep(.55, .8, ruidoV(xz * .19 + 31.))) : a;
     if (t != 1) {
       float nf = max(float(fl & 7), 1.), util = meia * 2. / nf, k = floor((u + meia) / util), q = (u + meia) / util - k - .5, larga = min(util * .25, .82);
       float trilha = exp(-pow((abs(q) * util - larga) / .3, 2.)), risco = ruidoV(vec2(v * .06, u * 3.1)) * .6 + ruidoV(vec2(v * .21, u * 8.)) * .4;
@@ -130,6 +134,8 @@ void main() {
       liso = trilha;
       float cruz = smoothstep(26., 5., min(vD.x, vD.y));
       a *= 1. - .34 * cruz * trilha * smoothstep(.25, .7, risco);
+      a = mix(a, geral, junto);
+      liso = mix(liso, .3, junto);
 #ifndef SOMBRA_LEVE
       if (perto > 0.) {
         // freada antiga: cada 37 m tem um susto guardado
@@ -165,15 +171,14 @@ void main() {
       } else a = mix(a, macro.rgb * .5, guia * smoothstep(meia - .5, meia, abs(u)) * ruidoV(xz * 1.9) * .6);
       areia = pele.g * mix(.16 * (1. - .7 * trilha), 1.1, guia * boca * smoothstep(meia - 1.5, meia - .05, abs(u)));
     } else {
-      // no cruzamento o pneu passa pra todo lado: escurece por igual, com borrão de borracha e pingo de óleo onde se espera o sinal
-      a *= (.8 + .16 * ruidoV(xz * .55 + 3.)) * (1. - .16 * smoothstep(.55, .8, ruidoV(xz * .19 + 31.)));
+      a = geral;
       liso = .3;
       areia = pele.g * .16;
     }
 #ifndef SOMBRA_LEVE
     // trinca de bloco: placa de 3 ou 4 metros, fina, que a prefeitura às vezes lembra de selar
     if (perto > 0.) {
-      float b = racha(xz * .27 + .05 * vec2(ruidoV(xz * 1.9), ruidoV(xz * 1.9 + 7.)) + .012 * vec2(ruidoV(xz * 11.), ruidoV(xz * 11. + 5.))), aa = max(fwidth(b), .001), onde = smoothstep(.5, .68, ruidoV(xz * .043 + 13.) + (t == 1 ? .1 : 0.)) * smoothstep(.3, .45, ruidoV(xz * .8 + 3.)), f = smoothstep(.0045 + aa, .0015, b) * min(.004 / aa + .25, 1.) * onde * perto;
+      float b = racha(xz * .27 + .05 * vec2(ruidoV(xz * 1.9), ruidoV(xz * 1.9 + 7.)) + .012 * vec2(ruidoV(xz * 11.), ruidoV(xz * 11. + 5.))), aa = max(fwidth(b), .001), onde = smoothstep(.5, .68, ruidoV(xz * .043 + 13.) + .1 * junto) * smoothstep(.3, .45, ruidoV(xz * .8 + 3.)), f = smoothstep(.0045 + aa, .0015, b) * min(.004 / aa + .25, 1.) * onde * perto;
       a *= 1. - .62 * f;
       d.zw *= 1. - f;
     }
@@ -187,7 +192,7 @@ void main() {
     }
 #endif
     // o mar de rolo e o remendo de fábrica: mancha larga, fraquinha, esticada no sentido da pista
-    a *= .93 + .14 * ruidoV(t == 1 ? xz * .23 : vec2(v * .11, u * .7));
+    a *= .93 + .14 * (junto >= 1. ? ruidoV(xz * .23) : mix(ruidoV(vec2(v * .11, u * .7)), ruidoV(xz * .23), junto));
     a *= mix(1., d.x, perto * .95);
     m.n = torce(n, d.zw * .85 * perto * (1. - piche));
     m.rug = clamp(mix(.84, .74, velho) - .15 * liso - (d.x - 1.) * .3, .42, .95);

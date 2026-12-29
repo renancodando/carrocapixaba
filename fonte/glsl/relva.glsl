@@ -16,15 +16,27 @@ vec2 restinga(vec2 xz, float areia, float soma) {
   float r = ruidoV(xz * .07 + 21.) * .55 + ruidoV(xz * .31) * .28 + ruidoV(xz * 1.9) * .17;
   return vec2(smoothstep(.0, .3, areia * 1.1 - .1 + (ruidoV(xz * .16) - .5) * .5 + (ruidoV(xz * 1.3) - .5) * .2), smoothstep(.5, .6, r + soma));
 }
-float gosta(int k) { return k == 2 ? .2 : k == 3 || k == 9 || k == 4 ? .1 : .04; }
+// salsa-da-praia, capim da areia e folha seca: a cor do que segura a duna
+vec3 rasteira(vec2 xz) { return mix(vec3(.075, .115, .03), vec3(.17, .165, .07), ruidoV(xz * .7 + 3.)) * (.7 + .6 * ruidoV(xz * 7.)); }
+// quanto de mato nasceu no chão batido da cidade
+float baldio(vec2 xz) { return ruidoV(xz * .27 + 40.) * .7 + ruidoV(xz * 3.1) * .3; }
+// areia escura na foto aérea é restinga vista de cima
+float seguraAreia(int k, float lum) { return k == 1 ? -.1 + .5 * smoothstep(.26, .1, lum) : k == 2 ? .2 : k == 3 || k == 9 || k == 4 ? .1 : .04; }
 // altura do capim em metros. o tufo nasce por ela e o chão escurece por ela, senão a carta aparece cortada no claro
 // pele: poste, areia, distância até a rua e altura do capim, do jeito que o beira.js empacota
 float beira(vec4 pele, vec2 xz) { return pele.b * 16. - 4. + (ruidoV(xz * 1.1) - .5) * 1.2; }
-float capim(vec4 pele, int k, vec2 xz) {
-  float m = pele.a * 1.2, b = beira(pele, xz);
-  if (m < .02 || b < 0.) return 0.;
-  if (pele.g > .03) { vec2 q = restinga(xz, pele.g, gosta(k)); m *= mix(1., q.y, q.x); }
+// acima: metros sobre o mar. lum: claridade do chão na foto. y da volta = é touceira de areia
+vec2 capim(vec4 pele, int k, vec2 xz, float lum, float acima) {
+  float m = pele.a * 1.2, b = beira(pele, xz), praia = 0.;
+  if (b < 0.) return vec2(0);
+  if (k == 1 || (pele.g > .03 && k != 6)) {
+    vec2 q = restinga(xz, pele.g, seguraAreia(k, lum));
+    praia = k == 1 ? 1. : q.x;
+    m = mix(m, max(m, .17) * q.y * smoothstep(1.6, 2.6, acima), praia);
+  }
+  if (k == 7) m = max(m, .15 * smoothstep(.5, .72, baldio(xz) + .02));
+  if (m < .02) return vec2(0);
   // na beira o pneu pisa e a roçadeira passa, dali pra dentro é por conta dele
-  return min(m, .1 + .15 * b) * smoothstep(0., .7, b) * smoothstep(.14, .42, ruidoV(xz * .35));
+  return vec2(min(m, .1 + .15 * b) * smoothstep(0., .7, b) * smoothstep(.14, .42, ruidoV(xz * .35)), praia);
 }
 // RNCWEB

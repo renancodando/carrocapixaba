@@ -48,7 +48,7 @@ class Copa {
 function esqueleto(c, ramos, grossura, mastro) {
   const topo = Math.max(...ramos.map((r) => r[1])), baixo = Math.min(...ramos.map((r) => r[1])), rnd = sorteador(91);
   const mx = ramos.reduce((t, r) => t + r[0], 0) / ramos.length, mz = ramos.reduce((t, r) => t + r[2], 0) / ramos.length, forq = Math.max(baixo * 0.85, topo * 0.2);
-  const nos = [{ p: [0, -0.15, 0], pai: -1, l: 0 }, { p: [mx * 0.12 + 0.05, forq * 0.5, mz * 0.12], pai: 0, l: forq * 0.5 + 0.15 }, { p: [mx * 0.3, forq, mz * 0.3], pai: 1, l: forq + 0.15 }];
+  const nos = [{ p: [0, -0.3, 0], pai: -1, l: 0 }, { p: [mx * 0.12 + 0.05, forq * 0.5, mz * 0.12], pai: 0, l: forq * 0.5 + 0.3 }, { p: [mx * 0.3, forq, mz * 0.3], pai: 1, l: forq + 0.3 }];
   // eucalipto e casuarina têm um tronco só até a ponta, galho sai dele. sem isso o caminho mais curto fazia o tronco em zigue-zague
   if (mastro) { nos.length = 1; mastro.forEach((p, i) => nos.push({ p, pai: i, l: p[1] })); }
   const falta = ramos.map((r) => [r[0], r[1] - 0.15, r[2]]).sort((a, b) => Math.hypot(a[0] - nos[2].p[0], a[1] - forq, a[2] - nos[2].p[2]) - Math.hypot(b[0] - nos[2].p[0], b[1] - forq, b[2] - nos[2].p[2]));
@@ -60,22 +60,43 @@ function esqueleto(c, ramos, grossura, mastro) {
   }
   const peso = nos.map(() => 0);
   for (let i = nos.length - 1; i > 0; i--) { peso[i] = Math.max(peso[i], 1); peso[nos[i].pai] += peso[i]; }
-  const raio = (i) => grossura * (peso[i] / peso[0]) ** 0.6;
-  nos.forEach((q, i) => {
-    if (q.pai < 0) return;
-    const o = nos[q.pai], vo = o.pai < 0 ? [0, 1, 0] : [0, 1, 2].map((e) => o.p[e] - nos[o.pai].p[e]), L = Math.hypot(...[0, 1, 2].map((e) => q.p[e] - o.p[e])), lv = Math.hypot(...vo), r1 = raio(i), r0 = Math.min(raio(q.pai), r1 * (q.pai < 2 ? 2 : 1.25)) * (q.pai ? 1 : 1.25), lados = r1 > 0.07 ? 7 : r1 > 0.035 ? 5 : 3, S = L > 1.2 ? 3 : 2;
-    const meio = [0, 1, 2].map((e) => o.p[e] + (vo[e] / lv) * L * 0.42 + (rnd() - 0.5) * L * 0.08);
-    const cd = [0, 1, 2].map((e) => Math.abs(q.p[e] - o.p[e])), ap = cd[1] > cd[0] ? [1, 0, 0] : [0, 1, 0];
-    let ant = null;
-    for (let s = 0; s <= S; s++) {
-      const t = s / S, p = [0, 1, 2].map((e) => (1 - t) ** 2 * o.p[e] + 2 * t * (1 - t) * meio[e] + t * t * q.p[e]), d = [0, 1, 2].map((e) => 2 * (1 - t) * (meio[e] - o.p[e]) + 2 * t * (q.p[e] - meio[e])), ld = Math.hypot(...d) || 1, w = d.map((x) => x / ld);
-      const u = [w[1] * ap[2] - w[2] * ap[1], w[2] * ap[0] - w[0] * ap[2], w[0] * ap[1] - w[1] * ap[0]], lu = Math.hypot(...u), U = u.map((x) => x / lu), V = [w[1] * U[2] - w[2] * U[1], w[2] * U[0] - w[0] * U[2], w[0] * U[1] - w[1] * U[0]];
-      const r = r0 + (r1 - r0) * t, l = [], h = Math.max(p[1], 0) / topo;
-      for (let k = 0; k <= lados; k++) { const a = (k / lados) * 6.28318, n = [0, 1, 2].map((e) => U[e] * Math.cos(a) + V[e] * Math.sin(a)); l.push(c.por([0, 1, 2].map((e) => p[e] + n[e] * r * (q.pai ? 1 : 1 + 0.5 * (1 - t) ** 3)), n, [k / lados, (o.l + t * L) / CASCA], h * h * 0.3, 0, 0.85 - 0.5 * h)); }
-      if (ant) for (let k = 0; k < lados; k++) c.quad(ant[k], ant[k + 1], l[k + 1], l[k]);
-      ant = l;
+  const raio = (i) => grossura * (peso[i] / peso[0]) ** 0.6, filhos = nos.map(() => []), nota = (a, b) => peso[b] - peso[a];
+  for (let i = 1; i < nos.length; i++) filhos[nos[i].pai].push(i);
+  const fila = [[0]], V = (a, b, k = 1) => a.map((x, e) => x + b[e] * k), tam = (v) => Math.hypot(...v) || 1, un = (v) => v.map((x) => x / tam(v)), pt = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  // cada pernada é um tubo só, do pé até a ponta. era um tubo por pedaço e aparecia fresta de céu no meio do tronco
+  while (fila.length) {
+    const l = fila.pop();
+    for (let i = l.at(-1); filhos[i].length; l.push(i)) {
+      const [vai, ...sai] = filhos[i].sort(nota);
+      for (const f of sai) fila.push([i, f]);
+      i = vai;
     }
-  });
+    if (l.length < 2) continue;
+    const P = l.map((i) => nos[i].p), pe = l[0] === 0, r = l.map(raio), de = nos[l[0]].pai;
+    r[0] = pe ? r[0] * 1.08 : Math.min(r[0], r[1] * 1.25);
+    // galho sai no embalo de quem carrega ele e só depois toma o rumo dele
+    const tg = P.map((q, k) => (k === 0 ? (pe ? [0, tam(V(P[1], q, -1)), 0] : V(V(P[1], q, -1), un(V(q, nos[Math.max(de, 0)].p, -1)), tam(V(P[1], q, -1)) * 0.7).map((x) => x * 0.6)) : k === P.length - 1 ? V(q, P[k - 1], -1) : V(P[k + 1], P[k - 1], -1).map((x) => x * 0.5)));
+    let U = null, ant = null;
+    for (let k = 0; k < P.length - 1; k++) {
+      const L = tam(V(P[k + 1], P[k], -1)), S = L > 1.2 ? 3 : 2, passos = pe && k === 0 ? [0, 0.3, 0.42, 0.62, 0.95, 1.5].map((h) => h / L).filter((x) => x < 0.85).concat(1) : Array.from({ length: S + (k ? 0 : 1) }, (_, s) => (s + (k ? 1 : 0)) / S);
+      for (const s of passos) {
+        const s2 = s * s, s3 = s2 * s, h1 = 2 * s3 - 3 * s2 + 1, h2 = s3 - 2 * s2 + s, h3 = 3 * s2 - 2 * s3, h4 = s3 - s2;
+        const c0 = [0, 1, 2].map((e) => h1 * P[k][e] + h2 * tg[k][e] + h3 * P[k + 1][e] + h4 * tg[k + 1][e]), w = un([0, 1, 2].map((e) => (6 * s2 - 6 * s) * (P[k][e] - P[k + 1][e]) + (3 * s2 - 4 * s + 1) * tg[k][e] + (3 * s2 - 2 * s) * tg[k + 1][e]));
+        U ??= Math.abs(w[1]) > 0.7 ? [1, 0, 0] : [0, 1, 0];
+        U = un(V(U, w, -pt(U, w)));
+        const T = [w[1] * U[2] - w[2] * U[1], w[2] * U[0] - w[0] * U[2], w[0] * U[1] - w[1] * U[0]], R = r[k] + (r[k + 1] - r[k]) * s, alto = Math.max(c0[1], 0) / topo, abre = pe ? Math.exp(-Math.max(c0[1], 0) / 0.26) : 0;
+        const lados = abre > 0.2 ? 13 : R > 0.11 ? 9 : R > 0.06 ? 7 : R > 0.03 ? 5 : 3, anel = [];
+        for (let q = 0; q <= lados; q++) {
+          const g = ((q % lados) / lados) * 6.28318, n = [0, 1, 2].map((e) => U[e] * Math.cos(g) + T[e] * Math.sin(g)), raiz = Math.max(Math.cos(g * 4 + 0.9 * Math.sin(g * 2 + 1)), 0) ** 1.4;
+          const f = 1 + abre * (0.22 + 0.62 * raiz) + (R > 0.07 ? 0.06 * Math.sin(c0[1] * 2.7 + g * 2) + 0.04 * Math.sin(c0[1] * 5.3 - g * 3) : 0);
+          anel.push(c.por(V(c0, n, R * f), [n[0], n[1] + abre * 0.7, n[2]], [q / lados, (nos[l[k]].l + s * L) / CASCA], alto * alto * 0.3, 0, (0.85 - 0.5 * alto) * (1 - 0.4 * abre)));
+        }
+        // anel de cima pode ter menos lado que o de baixo: costura andando nos dois ao msm tempo
+        if (ant) for (let i = 0, j = 0, A = ant.length - 1, B = lados; i < A || j < B;) if (j >= B || (i < A && (i + 1) * B <= (j + 1) * A)) c.i.push(ant[i], ant[++i], anel[j]); else c.i.push(ant[i], anel[j + 1], anel[j++]);
+        ant = anel;
+      }
+    }
+  }
 }
 
 /** Copa: um punhado de cartas com foto das folhas, todas encarando quem olha. O shader que vira elas. */
@@ -182,7 +203,7 @@ export function deCopaSolta({ semente, alt, larg, raio, pernadas, cheio }) {
 
 /** Coqueiro (ou palmeira): estipe curvo com anel de folha caída e copa em espiral áurea. */
 export function palmeira({ alt, inclina, raio, folhas, compr, larg, semente, camada, cocos = 0, liso = false, arco = 1 }) {
-  const c = new Copa(), rnd = sorteador(semente), N = 7, S = 10;
+  const c = new Copa(), rnd = sorteador(semente), N = 9, S = 10;
   const eixo = (t) => [inclina * t ** 1.7, alt * t, inclina * 0.25 * Math.sin(t * 3)];
   let ant = null;
   for (let j = 0; j <= S; j++) {
