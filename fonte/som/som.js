@@ -107,6 +107,7 @@ export class Som {
   evento(e) {
     if (!this.ctx || this.mudo) return;
     const p = e.p ?? e.carro?.p, meu = e.carro === this.jogo.jogador, q = p ? this.onde(...p) : { vol: 1, pan: 0 }, v = meu ? 1 : q.vol, op = { pan: meu ? q.pan * 0.6 : q.pan, corte: meu ? 0 : 9000 / (1 + q.d / 30) };
+    if (e.com === 'boi') { this.bate('madeira', (0.3 + saturar(e.f / 9)) * v, { ...op, tom: 0.42, corte: 1400 }); this.muge = Math.min(this.muge ?? 1, 0.35); return; }
     if (e.t === 'batida') {
       const f = saturar(e.f / 13);
       if (e.f > 0.9 && (this.ultima ?? 0) < this.t - 0.07) { this.ultima = this.t; this.bate('batida', (0.16 + f) * v, { ...op, tom: misturar(1.5, 0.78, f) * (0.92 + Math.random() * 0.16), n: Math.floor(Math.random() * 3) }); if (e.f > 6.5) this.bate('caco', f * 0.8 * v, op); }

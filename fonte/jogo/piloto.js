@@ -92,6 +92,8 @@ export class Piloto {
       const D = Math.max(5, v * 0.45), vt = Math.min(P.veloc(this.perfil, this.s + D) * this.embalo(), alvoV + 3), a = (vt * vt - v * v) / (2 * D);
       if (a < -0.8) freia = limitar(-a / (mu * 9), 0, 1);
     }
+    // volante no talo e a frente escapando: tira o pé. acelerar só abre mais a curva, e na chuva o muro tá logo ali
+    if (Math.abs(ang) > lim * 0.8 && v > 3.4 && Math.max(c.rodas[0].esc, c.rodas[1].esc) > 1.15) alvoV = Math.min(alvoV, 3.4);
     if (this.vezes > 2 || this.fora > 26 || c.tombado > 2.5 || c.afogado > 1.5) this.guincho();
     // entalou: ré virando pro outro lado, igual todo mundo faz
     if (Math.abs(v) < 0.8 && alvoV > 3) this.preso += 1 / 40; else this.preso = Math.max(0, this.preso - 0.05);

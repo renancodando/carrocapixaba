@@ -1,6 +1,7 @@
 // O rebanho. Passa o dia comendo, deita pra ruminar quando o sol aperta e levanta a cabeça pra ver quem é o doido fazendo barulho.
 import { gl, programa, criarMalha, desenhar } from '../motor/gl.js';
 import { abrirPacote } from './materiais.js';
+import { bicho } from '../fisica/batida.js';
 import { limitar, saturar, suavizar, aproximar, aproximarAngulo, anguloCurto } from '../base/matematica.js';
 
 const PASSO = 64, TIPOS = ['boi', 'vaca'], S = {};
@@ -53,12 +54,8 @@ class Boi {
       if (pode) { this.x = nx; this.z = nz; } else this.rumo = Math.atan2(this.casa[0] - this.x, this.casa[1] - this.z) + sorte(-0.4, 0.4);
     }
     /* último recurso, com o carro já encostando */
-    for (const c of corpos) {
-      const dx = this.x - c.p[0], dz = this.z - c.p[2];
-      if (Math.abs(dx) > 5 || Math.abs(dz) > 5 || Math.abs(c.p[1] - this.y) > 3) continue;
-      const l = Math.hypot(c.Z[0], c.Z[2]) || 1, fx = c.Z[0] / l, fz = c.Z[2] / l, ao = dx * fx + dz * fz, la = dz * fx - dx * fz, e = c.meta.larg / 2 + 0.75 * this.esc - Math.abs(la);
-      if (e > 0 && Math.abs(ao) < c.meta.compr / 2 + 0.9) { const k = e * (Math.sign(la) || 1); this.x -= fz * k; this.z += fx * k; this.medo = 6; }
-    }
+    for (const c of corpos) { const n = bicho(c, this); if (n) { this.faz = 'foge'; this.falta = 4; this.medo = 8; this.rumo = Math.atan2(n[0], n[1]) + sorte(-0.5, 0.5); } }
+    if (this.leva) { const v = Math.hypot(...this.leva), k = Math.max(0, 1 - (8 * dt) / (v || 1)); this.x += this.leva[0] * dt; this.z += this.leva[1] * dt; this.leva = k ? this.leva.map((q) => q * k) : null; }
     if (this.y === null || this.vel > 0.03 || this.medo > 5.5) {
       if (mundo.chao(this.x, this.z, (this.y ?? 1e4) + 3, S)) { this.y = this.y === null ? S.y : aproximar(this.y, S.y, 12, dt); this.ladeira = aproximar(this.ladeira, limitar(-Math.atan((S.nx * Math.sin(this.g) + S.nz * Math.cos(this.g)) / (S.ny || 1)), -0.4, 0.4), 5, dt); }
     }

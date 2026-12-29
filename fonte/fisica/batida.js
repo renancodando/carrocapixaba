@@ -96,6 +96,24 @@ export function lataria(c, mundo) {
   if (onde) anotar(c, ...onde);
 }
 
+/** Boi no caminho: meia tonelada que cede. O carro para como em barranco mole, o bicho dá uns passos pro lado e vai embora inteiro. b = { x, y, z, esc, leva }; devolve pra que lado ele saiu. */
+export function bicho(c, b) {
+  const dx = b.x - c.p[0], dz = b.z - c.p[2];
+  if (Math.abs(dx) > 5 || Math.abs(dz) > 5 || Math.abs(c.p[1] - b.y) > 3) return null;
+  const P = planta(c), gordo = 0.6 * b.esc, ao = (b.x - P.x) * P.fx + (b.z - P.z) * P.fz, la = (b.x - P.x) * P.sx + (b.z - P.z) * P.sz, pf = P.l + gordo - Math.abs(ao), pl = P.w + gordo - Math.abs(la);
+  if (pf <= 0 || pl <= 0) return null;
+  const s = pf < pl ? Math.sign(ao) || 1 : Math.sign(la) || 1, nx = (pf < pl ? P.fx : P.sx) * s, nz = (pf < pl ? P.fz : P.sz) * s, fundo = Math.min(pf, pl), py = b.y + 0.75, px = b.x - nx * gordo, pz = b.z - nz * gordo;
+  const m = 480 * b.esc ** 3, rx = px - c.p[0], ry = py - c.p[1], rz = pz - c.p[2], v = b.leva ?? [0, 0], vn = (c.v[0] + c.w[1] * rz - v[0]) * nx + (c.v[2] - c.w[1] * rx - v[1]) * nz;
+  b.x += nx * fundo; b.z += nz * fundo;
+  if (vn > 0.25) {
+    const J = vn / (c.cede(rx, ry, rz, nx, 0, nz) + 1 / m), l = Math.sign(la) || 1, q = l * Math.max(0, 2.2 - l * (v[0] * P.sx + v[1] * P.sz)), lx = v[0] + (nx * J) / m + P.sx * q, lz = v[1] + (nz * J) / m + P.sz * q, k = Math.min(1, 13 / Math.hypot(lx, lz)); // escorre pela lateral, senão vai de carona no capô
+    c.impulso(-nx * J, 0, -nz * J, rx, ry, rz);
+    b.leva = [lx * k, lz * k];
+    anotar(c, vn * 0.55, 0, px, py, pz, -nx, 0, -nz, 'boi');
+  }
+  return [nx, nz];
+}
+
 /** Dois carros. Eixo separador nos 4 lados, contato na média das quinas que entraram. */
 export function carros(a, b) {
   const dx = a.p[0] - b.p[0], dz = a.p[2] - b.p[2], R = (a.meta.compr + b.meta.compr) / 2 + 0.6;

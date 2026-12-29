@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Carro, PASSO } from '../fonte/fisica/carro.js';
-import { paredes, lataria, carros } from '../fonte/fisica/batida.js';
+import { paredes, lataria, carros, bicho } from '../fonte/fisica/batida.js';
 import { Solto, derrubar, MOLDES } from '../fonte/fisica/solto.js';
 import { CARROS, fichaDe } from '../fonte/carros/catalogo.js';
 import { fundura } from '../fonte/mundo/buraco.js';
@@ -223,5 +223,18 @@ test('placa, cone e guarda-sol voam, caem no chão e sossegam', () => {
     assert.ok(o.z > 9 && o.z < 95, `${tipo} foi parar em ${o.z}`);
     // esticador de cerca é tora enterrada meio metro: segura mais que placa, mas não é parede
     assert.ok(perdeu < 1.2 + MOLDES[tipo].prende / 800, `${tipo} segurou o carro: ${perdeu} m/s`);
+  }
+});
+
+test('boi na estrada segura o carro e sai andando', () => {
+  for (const id of ['besouro', 'itaunas']) {
+    const m = pista(), c = criar(id), b = { x: 0.2, y: 0, z: 9, esc: 1 };
+    c.por(0, 0, 0, [0, 0, 0, 1], 15);
+    let bateu = 0;
+    rodar(c, m, 1.2, (k) => { if (bicho(k, b)) bateu++; if (b.leva) { const v = Math.hypot(...b.leva), q = Math.max(0, 1 - (8 * PASSO) / v); b.x += b.leva[0] * PASSO; b.z += b.leva[1] * PASSO; b.leva = b.leva.map((e) => e * q); } });
+    assert.ok(bateu > 0 && c.vlong < 12 && c.vlong > 2, `sobrou ${c.vlong.toFixed(1)} m/s em ${bateu} contatos`);
+    rodar(c, m, 2, (k) => { k.cmd.freio = 1; k.cmd.re = false; bicho(k, b); if (b.leva) { const v = Math.hypot(...b.leva), q = Math.max(0, 1 - (8 * PASSO) / (v || 1)); b.x += b.leva[0] * PASSO; b.z += b.leva[1] * PASSO; b.leva = b.leva.map((e) => e * q); } });
+    assert.ok(Math.hypot(...b.leva) < 1 && b.z < 30, `boi não é bola de golfe: foi parar a ${b.z.toFixed(1)} m`);
+    assert.ok(c.eventos.some((e) => e.com === 'boi'), 'ninguém ouviu a trombada');
   }
 });
