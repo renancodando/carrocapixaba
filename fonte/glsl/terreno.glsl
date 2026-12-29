@@ -35,7 +35,7 @@ in float vCopa;
 in float vAberto;
 out vec4 cor;
 // camada, repetição por metro, força da normal, contraste
-const vec4 MAT[11] = vec4[11](vec4(5, .25, .4, .5), vec4(5, .8, .16, .2), vec4(6, .5, .9, 1.), vec4(6, .25, 1., 1.1), vec4(7, .25, 1., 1.), vec4(4, .25, .7, .8), vec4(8, .125, 1.3, 1.1), vec4(4, .25, .5, .7), vec4(6, .25, .9, 1.), vec4(6, .25, .8, 1.), vec4(13, .25, .4, .6));
+const vec4 MAT[11] = vec4[11](vec4(5, .25, .4, .5), vec4(5, .8, .3, .34), vec4(6, .5, .9, 1.), vec4(6, .25, 1., 1.1), vec4(7, .25, 1., 1.), vec4(4, .25, .7, .8), vec4(8, .125, 1.3, 1.1), vec4(4, .25, .5, .7), vec4(6, .25, .9, 1.), vec4(6, .25, .8, 1.), vec4(13, .25, .4, .6));
 uniform sampler2D tPisada;
 // areia pisada vem pronta do areia_assar. dois azulejos girados se revezam em mancha, senão a praia inteira tinha a mesma pegada de 5 em 5 m.
 // xy = inclinação, z = altura (m), w = quanto do sol entra na cova
@@ -174,7 +174,7 @@ void main() {
     float desfia = perto > 0. ? smoothstep(45., 12., dist) * ((ruidoV(xz * 7.3) - .5) * .13 + (ruidoV(xz * 21.) - .5) * .13) : 0.;
     vec2 r = restinga(xz, pele.g, seguraAreia(k, lum) + desfia);
     float cobre = k == 1 ? 1. : r.x, tem = r.y * smoothstep(1.6, 2.6, alt - uAtlas.w) * cobre;
-    vec3 seca = vec3(1.13, .98, .76) * (k == 1 ? clamp(lum * 1.4, .38, .54) : .44) * (.88 + .24 * ruidoV(xz * .09));
+    vec3 seca = vec3(1.17, .98, .73) * (k == 1 ? clamp(lum * 1.4, .38, .54) : .44) * (.88 + .24 * ruidoV(xz * .09));
     m.cor = mix(m.cor, seca, cobre * (k == 1 ? .85 : 1.));
     if (cobre > .5) { solta = 1.; mt = MAT[1]; fofa = smoothstep(.55, 1.5, alt - uAtlas.w) * (.45 + .55 * smoothstep(.3, .6, ruidoV(xz * .045 + 60.))); }
     m.cor = mix(m.cor, rasteira(xz), tem * .88);
@@ -223,9 +223,15 @@ void main() {
     // grão: areia daqui tem pinta preta de monazita e caco de concha. sem isso, de perto, virava massa corrida
     float miudo = solta * smoothstep(.022, .006, px);
     if (miudo > 0.) {
-      vec2 q = fract(xz / 8.) * 8.;
-      float gr = acaso(floor(q * 210.)), caco = acaso(floor(q * 46.) + 7.);
-      m.cor *= 1. + miudo * (.22 * (ruidoV(q * 90.) - .5) + (gr > .965 ? -.42 : gr < .02 ? .3 : 0.) + (caco > .9965 ? .75 : caco < .003 ? -.55 : 0.));
+      vec2 q = fract(xz / 8.) * 8., w = q * 17., c = floor(w), s = acaso2(c + 3.), o = w - c - .5 - (s - .5) * .5;
+      float gr = acaso(floor(q * 210.)), bolo = ruidoV(q * 31.), t = ruidoV(q * 90.);
+      m.cor *= 1. + miudo * (.24 * (t - .5) + .16 * (bolo - .5) + (gr > .965 ? -.42 : gr < .02 ? .3 : 0.));
+      inclina += (vec2(ruidoV(q * 31. + vec2(.35, 0)), ruidoV(q * 31. + vec2(0, .35))) - bolo) * .55 * miudo * (.35 + .65 * fofa);
+      // caco oval, torto e raro. quadradinho entregava a grade na hora
+      float a = s.x * 6.28, sorte = acaso(c + 7.), tam = mix(.05, .17, s.y * s.y);
+      o = mat2(cos(a), -sin(a), sin(a), cos(a)) * o;
+      float casca = smoothstep(tam + px * 17., tam - px * 9., length(o * vec2(1., 1.5 + s.x))) * step(sorte, .045) * miudo;
+      m.cor = mix(m.cor, sorte > .03 ? vec3(.11, .085, .065) : sorte > .012 ? vec3(.6, .54, .45) : vec3(.5, .36, .27), casca * .85);
     }
     m.n = torce(n, inclina * perto);
     m.rug = clamp(.95 - d.y * .12, .4, 1.);

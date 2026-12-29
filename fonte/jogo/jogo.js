@@ -58,7 +58,7 @@ export class Jogo {
 
   async iniciar(andar) {
     const [x, z] = deUtm(...INICIO.utm), base = '', carro = this.progresso.carro, t0 = performance.now();
-    adiantar('ceu/estrelas.bin', 'ceu/lua.webp', 'mapa/indice.json', ...pacotesDe(this.nivel), `modelos/carros/${carro}_rua.bin`, `modelos/carros/${carro}.bin`, 'mapa/distante.bin', 'mapa/silhueta.bin', 'mapa/longe/regioes.json', 'mapa/abrigo.bin', 'mapa/marcos.json', 'modelos/gente.bin', 'modelos/gado.bin');
+    adiantar('ceu/estrelas.bin', 'ceu/lua.webp', 'mapa/indice.json', ...pacotesDe(this.nivel), `modelos/carros/${carro}_rua.bin`, `modelos/carros/${carro}.bin`, 'mapa/distante.bin', 'mapa/silhueta.bin', 'mapa/longe/regioes.json', 'mapa/abrigo.bin', 'mapa/marcos.json', 'modelos/gado.bin');
     this.ceu = new Ceu(this.nivel);
     this.mundo = new Mundo(this.nivel);
     this.rede = new Rede(this.mundo);
@@ -91,7 +91,9 @@ export class Jogo {
     await this.ceu.aquecer(this.rend.quadro, this.amb.quadro(0.016, this.rend.cam.pos, this.mundo, this.rend.cam.frente));
     andar(1, 'Pronto');
     this.estado = 'menu';
+    this.pronto = true;
     this.carros.trazerRua().catch((e) => console.warn('carros da rua', e.message));
+    this.gente.trazer().catch((e) => console.warn('gente', e.message));
     requestAnimationFrame((t) => this.laco(t));
   }
 
@@ -137,6 +139,7 @@ export class Jogo {
     cam.pos = [x, 60, z];
     this.mundo.vel = null;
     this.outros.length = 0;
+    if (this.pronto) this.gente.trazer().catch(() => {}); // a rede deixou o povo pra trás na abertura? cada viagem é uma carona nova
     this.transito.limpar();
     this.gente.limpar();
     if (this.estado !== 'abrindo') await this.carros.trazerRua();

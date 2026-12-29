@@ -1,10 +1,12 @@
 // O povo: quem anda na calçada, quem corre na orla, quem torra na praia. Ninguém é atropelado, todo mundo aqui tem reflexo bom.
-import { gl, programa, criarMalha, desenhar } from '../motor/gl.js';
-import { abrirPacote } from './materiais.js';
+import { gl, programa, criarMalha, desenhar, criarTextura, preencher, criarAlvo, usarAlvo, apagarAlvo, apagarTextura, telaCheia, gerarMips } from '../motor/gl.js';
+import { abrirPacote, metade } from './materiais.js';
 import { RAD, limitar, misturar, saturar, suavizar, anguloCurto, aproximar, aproximarAngulo } from '../base/matematica.js';
 import { CADEIRAS } from './objetos.js';
 
-const N = {}, HOMEM = { 0: 1, 1: 1, 2: 1, 6: 1 }, PASSO = 64, TIPOS = ['rapaz', 'senhor', 'banhista', 'moca', 'jeans', 'verao', 'gordo'];
+const N = {}, PASSO = 64, PASSO_V = 20, TIPOS = ['rapaz', 'senhor', 'banhista', 'moca', 'jeans', 'verao', 'gordo'];
+/** O que o sombreador precisa saber de cada um: calça comprida, homem, grisalho, relevo do pano (1 em cima, 2 embaixo) e a faixa de tom de pele que combina com o rosto. */
+const JEITO = [[0, 1, 0, 0.7, 2.4], [1, 1, 1, 0, 1.7], [0, 1, 0, 0.5, 2.5], [0, 0, 0, 1.7, 3], [1, 0, 0, 0, 1.5], [0, 0, 0, 0.1, 1.9], [0, 1, 0, 0.2, 2.1]];
 const [CE, CD, JE, JD, TE, TD, INC, GIR, OE, OD, VE, VD, AE, AD, NOD, OLHA] = Array(16).keys();
 /** Ângulo das juntas ao longo da passada, em graus: medida de laboratório de marcha, 10 amostras por ciclo. */
 const ANDA = { coxa: [28, 24, 14, 4, -5, -10, -4, 14, 28, 31], joelho: [4, 16, 16, 9, 5, 12, 36, 60, 40, 10], pe: [0, -5, 3, 7, 10, 2, -16, -6, 1, 2] };
@@ -27,17 +29,39 @@ function sola(coxa, joelho, pe) {
 const passada = (m) => { const z = (f) => sola(ciclo(m.coxa, f) * RAD, ciclo(m.joelho, f) * RAD, ciclo(m.pe, f) * RAD)[1]; return 2 * (z(0) - z(0.5)); };
 const PASSADA = passada(ANDA), PASSADA_CORRE = passada(CORRE) * 1.35;
 
+/** O pacote guarda diferença entre vizinhos, campo por campo: metade do peso no 4G. Aqui volta a ser vértice. */
+const CAMPOS = [2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2];
+function lerVertices(s) {
+  const n = s.length / PASSO_V, b = new Uint8Array(s.length);
+  let o = 0, d = 0;
+  for (const t of CAMPOS) {
+    let a = 0;
+    for (let k = 0, j = d; k < n; k++, j += PASSO_V) {
+      a += s[o + k];
+      if (t === 2) { a += s[o + n + k] << 8; b[j + 1] = a >> 8; }
+      b[j] = a;
+    }
+    o += n * t; d += t;
+  }
+  return b;
+}
+function lerIndices(s) {
+  const n = s.length / 2, i = new Uint16Array(n);
+  for (let k = 0, novo = 0; k < n; k++) { const d = s[k] + (s[n + k] << 8); i[k] = novo - d; if (!d) novo++; }
+  return i;
+}
+
 class Pessoa {
-  constructor(tipo, esc, faz) {
-    Object.assign(this, { tipo, esc: esc * (0.94 + Math.random() * 0.11), faz, x: 0, y: 0, z: 0, g: 0, vel: 0, fase: Math.random(), sem: Math.random(), jeito: Math.random(), t: Math.random() * 60, medo: 0, ang: new Float32Array(16), quer: new Float32Array(16), tombo: 0, fecha: 0, alt: 0.925, novo: true });
+  constructor(tipo, { esc, abre }, faz) {
+    Object.assign(this, { tipo, esc: esc * (0.94 + Math.random() * 0.11), abre: Math.max(abre, 8), faz, x: 0, y: 0, z: 0, g: 0, vel: 0, fase: Math.random(), sem: Math.random(), jeito: Math.random(), t: Math.random() * 60, medo: 0, ang: new Float32Array(16), quer: new Float32Array(16), tombo: 0, fecha: 0, alt: 0.925, novo: true });
   }
 
   /** Escolhe os ângulos do que a pessoa tá fazendo e persegue eles sem dar tranco. */
   mexer(dt) {
-    const q = this.quer, a = this.ang, t = (this.t += dt), j = this.jeito, corre = this.vel > 2.1, saia = this.tipo === 3 ? 5 : 0;
+    const q = this.quer, a = this.ang, t = (this.t += dt), j = this.jeito, corre = this.vel > 2.1;
     let fecha = 0.12, tombo = 0, apoio = null, pulo = 0;
     q.fill(0);
-    q[AE] = q[AD] = 8 + saia;
+    q[AE] = q[AD] = this.abre;
     q[VE] = q[VD] = 14;
     if (this.vel > 0.15) {
       const m = corre ? CORRE : ANDA, k = corre ? 1 : limitar(this.vel / 1.35, 0.55, 1.15), f = this.fase;
@@ -49,10 +73,10 @@ class Pessoa {
       q[INC] = corre ? 9 : 2.5;
       q[GIR] = Math.sin(f * 6.2832) * (corre ? 9 : 5);
       q[OLHA] = -q[GIR];
-      if (!corre && this.faz === 'anda' && j > 0.86 && !this.medo) { q[OE] = 32; q[VE] = 98; q[NOD] = 24; fecha = 0.4; } // andando e olhando o zap, clássico
     } else if (this.faz === 'senta') {
       q[CE] = 84 + j * 8; q[CD] = 88 - j * 10; q[JE] = 66 + j * 14; q[JD] = 74 - j * 26; q[INC] = -11; q[NOD] = 6;
-      q[OE] = q[OD] = 26; q[VE] = 48; q[VD] = j > 0.6 ? 100 : 44; fecha = 0.35;
+      // braço no braço da cadeira ou mão na barriga. antes ficava segurando uma cerveja invisível
+      if (j > 0.6) { q[OE] = q[OD] = 6; q[VE] = 80; q[VD] = 74; fecha = 1.12; } else { q[OE] = q[OD] = 4; q[VE] = q[VD] = 73; q[AE] = q[AD] = 17; fecha = 0.04; }
       apoio = 0.4;
     } else if (this.faz === 'deita') {
       const barriga = j > 0.62;
@@ -73,10 +97,10 @@ class Pessoa {
       q[CE] = 2 + s * 1.5; q[JE] = 4 + s * 2; q[CD] = -1; q[JD] = 1; q[GIR] = s * 4; q[INC] = 1; q[NOD] = 3;
       if (this.medo > 0) { q[OE] = q[OD] = 74; q[VE] = q[VD] = 96; q[INC] = -7; fecha = 0.25; }
       else if (this.papo) { const w = Math.sin(t * (1.6 + j)) * saturar(Math.sin(t * 0.31 + j * 20) * 3); q[OD] = 22 + w * 16; q[VD] = 72 + w * 22; q[AD] = 14; q[NOD] = 2 + Math.sin(t * 2.1) * 3; }
-      else if (j < 0.4) { q[OE] = 30; q[VE] = 104; q[NOD] = 26; fecha = 0.45; }
+      else if (j < 0.4) { q[OE] = -6; q[AE] = 36; q[VE] = 84; q[NOD] = 4; fecha = 1.35; } // mão na cintura, esperando alguém que tá sempre chegando
       else if (j < 0.6) { q[OE] = q[OD] = 24; q[VE] = 96; q[VD] = 90; fecha = 1.05; } // braço cruzado
     }
-    if (this.guarda && this.vel < 2.1) { q[OD] = 30; q[VD] = 104; q[AD] = 4; }
+    if (this.guarda && this.vel < 2.1) { q[OD] = -16; q[VD] = 130; q[AD] = 5; if (this.vel < 0.15) { q[OE] = 2; q[VE] = 16; q[AE] = this.abre; } fecha = 0.14; }
     if (this.mira !== undefined && this.faz !== 'deita') q[OLHA] += limitar(this.mira / RAD, -72, 72);
     const k = this.novo ? 1 : 1 - Math.exp(-dt * (this.vel > 0.15 ? 16 : 7));
     for (let i = 0; i < 16; i++) a[i] += (q[i] * RAD - a[i]) * k;
@@ -98,7 +122,8 @@ export default class Gente {
     this.meta = Math.round(34 * f + 6);
     this.teto = Math.round(46 * f + 8); // da praia
     this.sombras = nivel.transito < 10 ? 1 : 2;
-    this.p = { corpo: programa('gente', nivel.sombraLeve ? { SOMBRA_LEVE: true } : {}), sombra: programa('gente', { PASSE_SOMBRA: true }) };
+    this.meio = metade(nivel);
+    this.p = { corpo: programa('gente', nivel.sombraLeve ? { SOMBRA_LEVE: true } : {}), sombra: programa('gente', { PASSE_SOMBRA: true }), assa: programa('gente_assar') };
     this.l = [];
     this.praia = new Map();
     this.vaga = 0;
@@ -108,14 +133,39 @@ export default class Gente {
     this.s = new Int16Array(this.buf);
   }
 
-  async carregar(base = '') {
-    const pac = await abrirPacote(`${base}modelos/gente.bin`), campos = (v) => [{ dados: v, passo: 16, campos: [[0, 3, gl.SHORT, 0], [1, 2, gl.UNSIGNED_BYTE, 6], [2, 4, gl.BYTE, 8, true], [3, 4, gl.UNSIGNED_BYTE, 12, true]] }];
+  /** Chega dps do menu: calçada vazia por um segundo é melhor que barra de carregar parada. */
+  trazer(base = '') { return (this.vindo ??= this.buscar(base).catch((e) => { this.vindo = null; throw e; })); }
+  async buscar(base) {
+    const [pac, tex] = await Promise.all([abrirPacote(`${base}modelos/gente.bin`), abrirPacote(`${base}tex/gente${this.meio}.bin`)]);
+    const campos = (v) => [{ dados: v, passo: PASSO_V, campos: [[0, 3, gl.SHORT, 0], [1, 2, gl.UNSIGNED_BYTE, 6], [2, 4, gl.BYTE, 8, true], [3, 4, gl.UNSIGNED_BYTE, 12, true], [10, 2, gl.UNSIGNED_SHORT, 16, true]] }];
     const malha = (v, i) => {
       const inst = gl.createBuffer(), m = criarMalha([...campos(v), { buffer: inst, passo: PASSO, campos: [[4, 4, gl.FLOAT, 0, false, 1], [5, 4, gl.FLOAT, 16, false, 1], ...[6, 7, 8, 9].map((l, k) => [l, 4, gl.SHORT, 32 + k * 8, true, 1])] }], i);
       return Object.assign(m, { inst, qtd: 0 });
     };
-    this.modelos = TIPOS.map((n) => ({ ...pac[`${n}0v`].extra, nivel: [0, 1, 2].map((k) => { const v = pac[`${n}${k}v`].bytes, i = pac[`${n}${k}i`].bytes; return malha(v, new Uint16Array(i.slice().buffer)); }) }));
-    this.acessorios = [canga(), guardaChuva()].map((g) => ({ eixos: { ombro: [0, 0, 0], cotovelo: [0, 0, 0] }, nivel: [malha(g.v, g.i)] }));
+    const L = this.meio ? 256 : 512, cru = criarTextura({ larg: L * 2, alt: L * 2 }), modelos = [];
+    this.atlas = criarTextura({ tipo: 'lista', larg: L, alt: L, prof: TIPOS.length, niveis: 'todos', aniso: 2 });
+    for (const [k, n] of TIPOS.entries()) {
+      const im = await createImageBitmap(new Blob([tex[n].bytes], { type: 'image/webp' }), { colorSpaceConversion: 'none' });
+      // um por quadro: os sete de uma vez davam um soluço bem na hora de arrancar
+      await new Promise(requestAnimationFrame);
+      this.assar(cru, im, k);
+      modelos.push({ ...pac[`${n}0v`].extra, nivel: [0, 1, 2].map((q) => malha(lerVertices(pac[`${n}${q}v`].bytes), lerIndices(pac[`${n}${q}i`].bytes))) });
+    }
+    apagarTextura(cru);
+    gerarMips(this.atlas);
+    this.acessorios = [canga(), guardaChuva()].map((g) => ({ eixos: { ombro: [0, 0, 0], cotovelo: [0, 0, 0], nuca: [0, 1.5, 0] }, relevo: 0, nivel: [malha(g.v, g.i)] }));
+    this.modelos = modelos;
+  }
+  /** Os quatro canais vêm em azulejos cinza, pq webp respeita cinza e borra cor. */
+  assar(cru, im, k) {
+    preencher(cru, im);
+    im.close();
+    for (const q of [gl.DEPTH_TEST, gl.BLEND, gl.CULL_FACE]) gl.disable(q);
+    const a = criarAlvo({ cor: [this.atlas], camada: k });
+    usarAlvo(a);
+    this.p.assa.usar().tex('tCru', cru);
+    telaCheia();
+    apagarAlvo(a);
   }
 
   saiu(b) { for (const [k, g] of this.praia) if (g.bloco === b.k) this.praia.delete(k); this.l = this.l.filter((p) => !p.via || p.via.oz !== b.oz || p.via.ox !== b.ox); }
@@ -124,7 +174,7 @@ export default class Gente {
   /* ---------- de onde sai essa gente ---------- */
   lotacao(hora) { for (let i = 1; i < HORAS.length; i++) if (hora <= HORAS[i][0]) return misturar(HORAS[i - 1][1], HORAS[i][1], (hora - HORAS[i - 1][0]) / (HORAS[i][0] - HORAS[i - 1][0])); return 0.1; }
 
-  nova(tipo, faz) { const p = new Pessoa(tipo, this.modelos[tipo].esc, faz); return p; }
+  nova(tipo, faz) { const p = new Pessoa(tipo, this.modelos[tipo], faz); return p; }
 
   calcada(cam, primeira) {
     const { mundo, rede } = this, a = Math.random() * 6.2832, d = primeira ? 8 + Math.random() * this.alcance : misturar(0.6, 1, Math.random()) * this.alcance, x = cam.pos[0] + Math.sin(a) * d, z = cam.pos[2] + Math.cos(a) * d, F = cam.frente;
@@ -361,21 +411,25 @@ export default class Gente {
   }
 
   pintar(p, desde = 0) {
-    for (const t of [...this.modelos, ...this.acessorios]) {
-      const e = t.eixos;
-      p.v4('uJunta', e.ombro[0], e.ombro[1], e.cotovelo[1], e.cotovelo[2]).v3('uVeste', t === this.modelos[1] || t === this.modelos[4] ? 1 : 0, this.modelos.indexOf(t) in HOMEM ? 1 : 0, t === this.modelos[1] ? 1 : 0);
+    // saia e mecha de cabelo são folha solta, sem costas: tem que aparecer dos dois lados
+    gl.disable(gl.CULL_FACE);
+    [...this.modelos, ...this.acessorios].forEach((t, k) => {
+      const { ombro, cotovelo, nuca } = t.eixos, j = JEITO[k] ?? [0, 0, 0, 0, 0];
+      p.v4('uJunta', ombro[0], ombro[1], cotovelo[1], cotovelo[2]).v4('uEixo', ombro[2], nuca[1], nuca[2], k);
+      if (!desde) p.v4('uVeste', j[0], j[1], j[2], t.relevo).v2('uTom', j[3], j[4]);
       // na sombra o nível de perto usa a malha do meio: ninguém confere dedo em sombra
       t.nivel.forEach((m, n) => { if (m.qtd && n <= 2 - (desde > 1 ? 1 : 0)) desenhar(m, 0, m.n, m.qtd); });
-    }
+    });
+    gl.enable(gl.CULL_FACE);
   }
   sombra(cam, c) { if (this.modelos && c < this.sombras) this.pintar(this.p.sombra.usar(), c + 1); }
-  opaco() { if (this.modelos) this.pintar(this.p.corpo.usar()); }
+  opaco() { if (this.modelos) this.pintar(this.p.corpo.usar().tex('tGente', this.atlas)); }
 }
 
 /* ---------- canga e guarda-chuva, que não precisam de osso ---------- */
 function juntar(v, i) {
-  const b = new ArrayBuffer(v.length * 16), s = new Int16Array(b), u = new Uint8Array(b), n = new Int8Array(b);
-  v.forEach(([x, y, z, nx, ny, nz, mat], k) => { s.set([x * 1e4, y * 1e4, z * 1e4], k * 8); u[k * 16 + 6] = mat; u[k * 16 + 7] = 255; n.set([nx * 127, ny * 127, nz * 127], k * 16 + 8); });
+  const b = new ArrayBuffer(v.length * PASSO_V), s = new Int16Array(b), u = new Uint8Array(b), n = new Int8Array(b);
+  v.forEach(([x, y, z, nx, ny, nz, mat], k) => { const o = k * PASSO_V; s.set([x * 1e4, y * 1e4, z * 1e4], o / 2); u[o + 6] = mat; u[o + 7] = 255; n.set([nx * 127, ny * 127, nz * 127], o + 8); });
   return { v: new Uint8Array(b), i: Uint16Array.from(i) };
 }
 function canga() {
@@ -385,7 +439,7 @@ function canga() {
   return juntar(v, i);
 }
 function guardaChuva() {
-  const v = [], i = [], c = [-0.14, 0.2], anel = (r, y, vira) => { for (let k = 0; k < 8; k++) { const a = (k / 8) * 6.2832; v.push([c[0] + Math.cos(a) * r, y, c[1] + Math.sin(a) * r, Math.cos(a) * 0.5 * vira, 0.86 * vira, Math.sin(a) * 0.5 * vira, 7]); } };
+  const v = [], i = [], c = [-0.165, 0.265], anel = (r, y, vira) => { for (let k = 0; k < 8; k++) { const a = (k / 8) * 6.2832; v.push([c[0] + Math.cos(a) * r, y, c[1] + Math.sin(a) * r, Math.cos(a) * 0.5 * vira, 0.86 * vira, Math.sin(a) * 0.5 * vira, 7]); } };
   for (const vira of [1, -1]) {
     const o = v.length;
     v.push([c[0], 2.13, c[1], 0, vira, 0, 7]);

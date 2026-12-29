@@ -74,10 +74,18 @@ void main() {
     else { if (p.a < .5) discard; m.cor = vec3(.2); m.f0 = .3; m.rug = .4; }
   }
 #endif
-  else if (t == 4) { // lona: o sol passa por dentro
+  else if (t == 4) { // lona: o sol passa por dentro, e um verão na praia come metade da cor
     vec3 c = uLona[int(vM.y * 7.99)], c2 = uLona[int(fract(vM.y * 13.7) * 7.99)];
-    m.cor = vCor.r > .5 ? c : c2;
-    luz = m.cor * uSolCor.rgb / PI * max(dot(-n, uSol.xyz), 0.) * .35;
+    float u = vUV.x * 5., w = fwidth(u), borda = min(vUV.x, 1. - vUV.x), gasto = ruidoV(vUV * vec2(2.3, 3.1) + vM.y * 40.);
+    if (vCor.g > .5) m.cor = mix(c, vec3(.62, .61, .57), mix(smoothstep(-w, w, abs(fract(u) - .5) - .25), .5, clamp(w * 1.6 - .3, 0., 1.)));
+    else {
+      m.cor = vCor.r > .5 ? c : c2;
+      // costura no gomo e, por baixo, a vareta
+      float vinco = smoothstep(.012 + w * .1, .004, borda) * smoothstep(.5, .1, w);
+      m.cor = mix(m.cor, gl_FrontFacing ? m.cor * .55 : vec3(.5), vinco); m.cor *= 1. - .3 * smoothstep(.02, .0, abs(vUV.y - 1.)) * smoothstep(.5, .1, w);
+    }
+    m.cor = mix(m.cor, vec3(dot(m.cor, vec3(.3, .6, .1)) + .045), .16 + .3 * gasto); m.rug = .92; m.f0 = .025;
+    luz = m.cor * uSolCor.rgb / PI * max(dot(-n, uSol.xyz), 0.) * .32;
   } else if (t == 5) { m.rug = .08; m.cor = vec3(.02); m.oc = 1.; }
   else if (t >= 6 && t <= 8) {
     float f = fase(vM.z), eu = t == 6 ? 0. : t == 7 ? 1. : 2., r = length(vUV - .5) * 2.;

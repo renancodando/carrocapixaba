@@ -39,15 +39,25 @@ function modelos() {
   onibus.tubo([[-0.05, -0.1, 1.9], [-0.05, 2.7, 1.9]], [0.03], 5, 1, ZINCO).chapa([-0.05, 2.4, 1.94], 0.55, 0.55, 3, BRANCO);
   const radar = new Peca().tubo([[0, -0.2, 0], [0, 4.6, 0]], [0.09, 0.075], 7, 1, ZINCO).caixa([0, 4.4, 0.05], [0.5, 0.42, 0.55], 0, [0.62, 0.62, 0.6]).chapa([-0.1, 4.42, 0.335], 0.2, 0.2, 5, PRETO).caixa([0, 3.4, 0], [0.34, 0.5, 0.25], 0, [0.5, 0.5, 0.48]).tubo([[0.6, -0.1, 4], [0.6, 2.9, 4]], [0.03], 5, 1, ZINCO).chapa([0.6, 2.6, 4.04], 0.75, 0.75, 3, BRANCO);
   const placa = new Peca().tubo([[0, -0.1, 0], [0, 2.75, 0]], [0.03], 5, 1, ZINCO).chapa([0, 2.45, 0.035], 0.72, 0.72, 3, BRANCO, 0.1);
-  const sol = new Peca().tubo([[0, -0.1, 0], [0.06, 2.25, 0]], [0.022], 5, 0, BRANCO), topo = [0.066, 2.4, 0];
+  // guarda-sol: oito gomos com barriga entre as varetas. em cone liso parecia pião de plástico
+  const ALUMINIO = [0.58, 0.59, 0.6], sol = new Peca().tubo([[0, -0.1, 0], [0.06, 2.36, 0], [0.063, 2.47, 0]], [0.019, 0.017, 0.007], 6, 1, ALUMINIO), copa = [[0.02, 2.41, 0.12, 0], [0.42, 2.31, 0.3, 0.02], [0.8, 2.15, 0.5, 0.06], [1.12, 1.94, 0.72, 0.1], [1.135, 1.8, 6, 0.3]];
   for (let k = 0; k < 8; k++) {
-    const a = (k / 8) * 6.28318, b = ((k + 1) / 8) * 6.28318, c = k % 2 ? [1, 1, 1] : [0, 0, 0], p = (t) => [0.06 + Math.cos(t) * 1.12, 1.95, Math.sin(t) * 1.12], n = (t) => [Math.cos(t) * 0.4, 1, Math.sin(t) * 0.4], q = (t) => [0.06 + Math.cos(t) * 1.13, 1.8, Math.sin(t) * 1.13];
-    const i = [sol.por(topo, [0, 1, 0], 4, c), sol.por(p(b), n(b), 4, c, [0, 0], 0.1), sol.por(p(a), n(a), 4, c, [0, 0], 0.1), sol.por(q(b), n(b), 4, c, [0, 0], 0.3), sol.por(q(a), n(a), 4, c, [0, 0], 0.3)];
-    sol.i.push(i[0], i[1], i[2]);
-    sol.quad(i[2], i[1], i[3], i[4]);
+    const l = copa.map(([r, y, s, peso], n) => [0, 0.5, 1].map((u) => { const t = ((k + u) / 8) * 6.28318, m = u === 0.5, q = r * (m ? 0.935 : 1); return sol.por([0.06 + Math.cos(t) * q, y - (m ? 0.035 * r + (n === 4 ? 0.025 : 0) : 0), Math.sin(t) * q], [Math.cos(t) * s, 1, Math.sin(t) * s], 4, [k % 2, 0, 0], [u, n / 3], peso); }));
+    for (let n = 0; n < 4; n++) for (let u = 0; u < 2; u++) sol.quad(l[n][u], l[n][u + 1], l[n + 1][u + 1], l[n + 1][u]);
   }
-  const cadeira = new Peca().caixa([0, 0.3, 0], [0.52, 0.03, 0.5], 4, [1, 1, 1]).caixa([0, 0.62, -0.34], [0.52, 0.62, 0.03], 4, [0, 0, 0]);
-  for (const [i, k] of [[-0.25, -0.25], [0.25, -0.25], [-0.25, 0.25], [0.25, 0.25]]) cadeira.caixa([i, 0.15, k], [0.025, 0.32, 0.025], 1, BRANCO);
+  // cadeira de praia de verdade: lona esticada em cano de alumínio, encosto caído pra trás e braço de plástico
+  const cadeira = new Peca(), lona = [[0.29, 0.31], [0.1, 0.295], [-0.12, 0.285], [-0.24, 0.305], [-0.285, 0.44], [-0.335, 0.68], [-0.4, 0.94]], fila = lona.map(([z, y], n) => {
+    const [z0, y0] = lona[Math.max(n - 1, 0)], [z1, y1] = lona[Math.min(n + 1, lona.length - 1)], N = [0, z0 - z1, y1 - y0], L = Math.hypot(...N), funda = n && n < 6 ? 0.018 : 0;
+    return [-1, 0, 1].map((x) => cadeira.por([x * 0.25, y - (x ? 0 : (N[1] / L) * funda), z - (x ? 0 : (N[2] / L) * funda)], N, 4, [1, 1, 0], [x * 0.5 + 0.5, n * 0.2]));
+  });
+  for (let n = 0; n < 6; n++) for (let u = 0; u < 2; u++) cadeira.quad(fila[n][u], fila[n][u + 1], fila[n + 1][u + 1], fila[n + 1][u]);
+  const cano = (...pts) => cadeira.tubo(pts, [0.011], 4, 1, ALUMINIO);
+  for (const x of [-0.262, 0.262]) {
+    cano([x, 0.31, 0.29], [x, 0.3, -0.25], [x, 0.94, -0.4]);
+    cano([x, 0.53, 0.16], [x, 0, 0.27]); cano([x, 0.53, -0.2], [x, 0, -0.36]);
+    cadeira.caixa([x * 1.03, 0.545, -0.06], [0.05, 0.02, 0.46], 0, [0.6, 0.6, 0.58]);
+  }
+  cano([-0.262, 0.94, -0.4], [0.262, 0.94, -0.4]); cano([-0.262, 0.31, 0.29], [0.262, 0.31, 0.29]); cano([-0.262, 0.02, -0.35], [0.262, 0.02, -0.35]);
   /* roça: mourão de eucalipto, esticador com a mão francesa e cupinzeiro */
   const MADEIRA = [0.3, 0.26, 0.2], mourao = new Peca().tubo([[0, -0.4, 0], [0, 0.6, 0.01], [0, 1.36, 0], [0, 1.4, 0]], [0.072, 0.066, 0.058, 0.03], 6, 12, MADEIRA), esticador = new Peca().tubo([[0, -0.5, 0], [0, 1.48, 0], [0, 1.53, 0]], [0.115, 0.1, 0.06], 7, 12, MADEIRA).tubo([[0, 0.05, 1.05], [0, 1.05, 0.06]], [0.05, 0.045], 5, 12, MADEIRA);
   const cupim = new Peca(), TERRA = [0.19, 0.118, 0.07], anel = [[0, 0.52], [0.17, 0.49], [0.37, 0.43], [0.55, 0.34], [0.69, 0.21], [0.76, 0.03]];

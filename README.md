@@ -157,10 +157,26 @@ Mudou rua? Roda `node ferramentas/mapa/circuitos.mjs` da raiz, que ele traça as
 ## Refazer carro, planta, gente e boi
 
 ```bash
-node ferramentas/modelos/gente.mjs && node ferramentas/modelos/gado.mjs
+node ferramentas/modelos/gado.mjs
 ```
 
-Gente e gado são esculpidos por código, não precisam de arquivo nenhum. Carro e folhagem partem dos modelos dos créditos, que não vão no repositório:
+O gado é esculpido por código, não precisa de arquivo nenhum. Gente, carro e folhagem partem dos modelos dos créditos, que não vão no repositório.
+
+Gente sai em três passos: vestir, juntar as texturas e reduzir a malha em três níveis.
+
+```bash
+python ferramentas/modelos/povo.py pecas/ cru/
+```
+
+```bash
+python ferramentas/modelos/povo.py pecas/ cru/ pacote publico/tex/gente.bin
+```
+
+```bash
+node ferramentas/modelos/povo.mjs cru/ publico/modelos/gente.bin
+```
+
+Carro:
 
 ```bash
 node ferramentas/modelos/carros.mjs pasta-dos-glb besouro
@@ -184,6 +200,7 @@ Jogo, motor, física e arte: RNCWEB.
 | Tempo, onda e maré | Open-Meteo, MET Norway, Copernicus Marine | CC BY 4.0 |
 | Lua | NASA, Lunar Reconnaissance Orbiter | Domínio público |
 | Estrelas | Yale Bright Star Catalogue | Domínio público |
+| Corpo, roupa e cabelo das pessoas | MakeHuman e MPFB2 | CC0 |
 | Texturas e folhagem | Poly Haven, ambientCG | CC0 |
 | Letra | Overpass, Red Hat | OFL 1.1 |
 
