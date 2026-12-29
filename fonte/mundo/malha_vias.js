@@ -37,29 +37,68 @@ function concerta(H, x, z, lx, lz) {
   return Math.max(limitar(d, -0.015, 0.06), d - 0.12) - d;
 }
 
+/** Eixo da rua que sai da cabeceira, já em curva: a rampa reta ia pousar no quintal do vizinho. Para na próxima ponte. */
+function saida(vs, no, x, z, dx, dz, teto) {
+  const p = [x, z], s = [0], por = (a, b) => { const l = Math.hypot(a - p.at(-2), b - p.at(-1)); if (l > 0.05) { p.push(a, b); s.push(s.at(-1) + l); } };
+  let antes = null;
+  while (s.at(-1) < teto) {
+    let melhor = null, reto = 0.55;
+    for (const v of vs) for (const ida of [true, false]) {
+      if (v === antes || (ida ? v.a : v.b) !== no) continue;
+      const n = v.c.length, i = ida ? 0 : n - 1, r = emVia(v, ida ? Math.min(6, v.L) : Math.max(v.L - 6, 0)), a = r.x - v.p[i * 2], b = r.z - v.p[i * 2 + 1], q = (a * dx + b * dz) / (Math.hypot(a, b) || 1);
+      if (q > reto) { reto = q; melhor = [v, ida, n]; }
+    }
+    if (!melhor || melhor[0].ponte) { if (!melhor) por(p.at(-2) + dx * (teto - s.at(-1)), p.at(-1) + dz * (teto - s.at(-1))); break; }
+    const [v, ida, n] = melhor;
+    for (let k = 1; k < n && s.at(-1) < teto; k++) { const i = ida ? k : n - 1 - k; por(v.p[i * 2], v.p[i * 2 + 1]); }
+    const u = p.length, l = Math.hypot(p[u - 2] - p[u - 4], p[u - 1] - p[u - 3]) || 1;
+    dx = (p[u - 2] - p[u - 4]) / l; dz = (p[u - 1] - p[u - 3]) / l;
+    no = ida ? v.b : v.a; antes = v;
+  }
+  return { p, s };
+}
+
 /**
- * O relevo é de 8 em 8 m, a cabeceira da ponte não. Então quem manda nos últimos 20 m é uma rampa: sai do tabuleiro
- * com a cota e a inclinação dele e pousa no terreno com a inclinação do terreno. Já tentei puxar o chão pra cota da
- * cabeceira (dava um degrau de 12% lá na frente) e só somar a diferença (dava lombada). Curva de verdade resolveu os dois.
+ * O relevo é de 8 em 8 m, a cabeceira da ponte não. Então quem manda na chegada é uma rampa: sai do tabuleiro com a cota e
+ * a inclinação dele e pousa no terreno com a inclinação do terreno. Já tentei puxar o chão pra cota da cabeceira (degrau de
+ * 12% lá na frente), só somar a diferença (dava lombada) e rampa de tamanho fixo (17% na saída da Terceira). O tamanho sai do desnível.
  */
 export function comCabeceiras(H, vs) {
-  const cab = [], rua = new Set();
+  const cab = [], rua = new Set(), TETO = 76;
   for (const v of vs) if (!v.ponte) rua.add(v.a).add(v.b);
   for (const v of vs) if (v.ponte) for (const [k, q, no] of [[0, 1, v.a], [v.c.length - 1, v.c.length - 2, v.b]]) {
     const x = v.p[k * 2], z = v.p[k * 2 + 1], tx = v.p[q * 2] - x, tz = v.p[q * 2 + 1] - z, l = Math.hypot(tx, tz) || 1, c = { x, z, tx: tx / l, tz: tz / l, y: v.z[k], sobe: (v.z[k] - v.z[q]) / l, meia: v.meia };
     if (!rua.has(no) && Math.abs(c.y - H.em(x, z)) > 2.4) continue;
-    const la = (r) => H.em(x - c.tx * r, z - c.tz * r);
-    c.R = Math.abs(la(20) - c.y) > 2 ? 36 : 20;
+    Object.assign(c, saida(vs, no, x, z, -c.tx, -c.tz, TETO));
+    const la = (r) => { let i = 1; while (i < c.s.length - 1 && c.s[i] < r) i++; const f = (r - c.s[i - 1]) / (c.s[i] - c.s[i - 1] || 1); return H.em(c.p[i * 2 - 2] + (c.p[i * 2] - c.p[i * 2 - 2]) * f, c.p[i * 2 - 1] + (c.p[i * 2 + 1] - c.p[i * 2 - 1]) * f); }, fim = c.s.at(-1);
+    if (fim < 8) continue;
+    c.R = Math.min(20, fim);
+    while (c.R + 8 <= fim && Math.abs(la(c.R) - c.y) > c.R * 0.05) c.R += 8;
     c.y1 = la(c.R); c.sobe1 = la(c.R + 1) - la(c.R - 1);
-    if (Math.abs(c.y1 - c.y) < c.R * 0.3) cab.push(c);
+    if (Math.abs(c.y1 - c.y) >= c.R * 0.3) continue;
+    const f = c.meia + 7;
+    c.x0 = c.z0 = 1e9; c.x1 = c.z1 = -1e9;
+    for (let i = 0; i < c.p.length; i += 2) { c.x0 = Math.min(c.x0, c.p[i] - f); c.x1 = Math.max(c.x1, c.p[i] + f); c.z0 = Math.min(c.z0, c.p[i + 1] - f); c.z1 = Math.max(c.z1, c.p[i + 1] + f); }
+    cab.push(c);
   }
   if (!cab.length) return H;
   const em = (x, z) => {
     let soma = 0, peso = 0, y = 0;
     for (const c of cab) {
-      const dx = x - c.x, dz = z - c.z, a = -(dx * c.tx + dz * c.tz);
-      if (a >= c.R || a < -6) continue;
-      const w = (1 - suave((Math.abs(dx * c.tz - dz * c.tx) - c.meia - 1.2) / 5)) ** 3 * (1 - suave(a < 0 ? (-a - 1.2) / 4.8 : (a / c.R - 0.5) * 2));
+      if (x < c.x0 || x > c.x1 || z < c.z0 || z > c.z1) continue;
+      const dx = x - c.x, dz = z - c.z;
+      let a = -(dx * c.tx + dz * c.tz), lado = Math.abs(dx * c.tz - dz * c.tx);
+      if (a < -6) continue;
+      if (a > 0) {
+        const { p, s } = c;
+        lado = 1e9;
+        for (let i = 1; i < s.length && s[i - 1] < c.R; i++) {
+          const ax = p[i * 2 - 2], az = p[i * 2 - 1], bx = p[i * 2] - ax, bz = p[i * 2 + 1] - az, l = s[i] - s[i - 1], t = limitar(((x - ax) * bx + (z - az) * bz) / (l * l), 0, 1), d = Math.hypot(x - ax - bx * t, z - az - bz * t);
+          if (d < lado) { lado = d; a = s[i - 1] + l * t; }
+        }
+        if (a >= c.R) continue;
+      }
+      const w = (1 - suave((lado - c.meia - 2.4) / 4.6)) ** 2 * (1 - suave(a < 0 ? (-a - 1.2) / 4.8 : (a / c.R - 0.7) / 0.3));
       if (w <= 0) continue;
       if (!peso) y = H.em(x, z);
       const t = Math.max(a, 0) / c.R, t2 = t * t, t3 = t2 * t, r = a < 0 ? c.y + c.sobe * a : (2 * t3 - 3 * t2 + 1) * c.y + (t3 - 2 * t2 + t) * c.R * c.sobe + (3 * t2 - 2 * t3) * c.y1 + (t3 - t2) * c.R * c.sobe1 / 2;
@@ -67,8 +106,8 @@ export function comCabeceiras(H, vs) {
     }
     return peso ? y + soma / Math.max(peso, 1) : H.em(x, z);
   };
-  const perto = (x, z) => cab.some((c) => Math.abs(x - c.x) < c.meia + c.R + 4 && Math.abs(z - c.z) < c.meia + c.R + 4);
-  return { em, no: (i, j) => H.no(i, j), normal(x, z, e = 2) { if (!perto(x, z)) return H.normal(x, z, e); const dx = (em(x + e, z) - em(x - e, z)) / (2 * e), dz = (em(x, z + e) - em(x, z - e)) / (2 * e), l = Math.hypot(dx, 1, dz); return [-dx / l, 1 / l, -dz / l]; } };
+  const perto = (x, z) => cab.some((c) => x > c.x0 - 4 && x < c.x1 + 4 && z > c.z0 - 4 && z < c.z1 + 4);
+  return { em, cab, no: (i, j) => H.no(i, j), normal(x, z, e = 2) { if (!perto(x, z)) return H.normal(x, z, e); const dx = (em(x + e, z) - em(x - e, z)) / (2 * e), dz = (em(x, z + e) - em(x, z - e)) / (2 * e), l = Math.hypot(dx, 1, dz); return [-dx / l, 1 / l, -dz / l]; } };
 }
 
 /** Quebra-molas e faixa de pedestre do OSM grudados na via certa. */
@@ -364,7 +403,7 @@ export function malhaVias(vs, det, cz, gs, H, chaoBaixo, todas = vs, oz = 0) {
     const c = [[-a, -l], [a, -l], [a, l], [-a, l]].map(([p, q]) => [x + tx * p - tz * q, z + tz * p + tx * q]);
     for (let i = 0; i < 4; i++) {
       const p = c[i], q = c[(i + 1) % 4], nx = (q[1] - p[1]), nz = -(q[0] - p[0]), k = Math.hypot(nx, nz), L = k;
-      const w = [[p, y0, 0], [q, y0, L], [q, y1, L], [p, y1, 0]].map(([e, y, u]) => vert(e[0], y, e[1], y, u, 1, 0, 0, T.concreto, 1, 64, v.classe, nx / k, 0, nz / k));
+      const w = [[p, y0, 0], [q, y0, L], [q, y1, L], [p, y1, 0]].map(([e, y, u]) => vert(e[0], y, e[1], u + i * 3.7, 0, 1, 0, 0, T.concreto, 1, 64, v.classe, nx / k, 0, nz / k));
       m.quad(w[0], w[3], w[2], w[1]);
     }
   }
@@ -412,19 +451,38 @@ export function malhaVias(vs, det, cz, gs, H, chaoBaixo, todas = vs, oz = 0) {
         const hx = H.em(x1, z1), topo = Math.max(h + limitar(hx - h, -0.07 * l, 0.07 * l), hx - 0.2 - GUIA);
         q = [...guia, vert(x + nx * w, h + GUIA, z + nz * w, v, w, larg, 0, 0, T.calcada, 1, 16, 4, no[0], no[1], no[2]), vert(x1, topo + GUIA + 0.02, z1, v, larg, larg, 0, 0, T.calcada, 1, 16, 4, no[0], no[1], no[2]),
           vert(x1, Math.min(hx, topo) - 0.9, z1, v, larg + 1, larg, 0, 0, T.calcada, 1, 16, 4, nx, 0.2, nz)];
+        q.pe = pe(x1, z1, nx, nz, topo + GUIA + 0.02, v);
         if (ant) {
-          for (const j of [0, 1, 5]) liga(ant, q, j);
+          for (const j of [0, 1]) liga(ant, q, j);
+          if (!arrimo(ant.pe, q.pe)) liga(ant, q, 5);
           anda(() => { liga(ant, q, 2); liga(ant, q, 4); });
         }
       } else {
         const cai = Math.min(1.5, larg * 1.3) * m1, x2 = x + nx * (l + cai), z2 = z + nz * (l + cai);
         q = [vert(x - nx * 0.12, h - 0.012, z - nz * 0.12, v, -0.12, larg, 0, 0, T.acostamento, 4, mato, 4, no[0], no[1], no[2]), vert(x1, H.em(x1, z1) - 0.05, z1, v, larg, larg, 0, 0, T.acostamento, 4, mato, 4, no[0], no[1], no[2]),
           vert(x2, chaoBaixo(x2, z2) - 0.07, z2, v, larg + 1.5, larg, 0, 0, T.acostamento, 4, mato, 4, no[0], no[1], no[2])];
-        if (ant) anda(() => { liga(ant, q, 0); liga(ant, q, 1); });
+        q.pe = pe(x1, z1, nx, nz, H.em(x1, z1) - 0.05, v);
+        if (ant) { const muro = arrimo(ant.pe, q.pe); anda(() => { liga(ant, q, 0); if (!muro) liga(ant, q, 1); }); if (muro !== ant.muro) bochecha(ant, muro); q.muro = muro; }
       }
       ant = q;
     }
     if (linha.length > 9) defensa(linha, jeito);
+  }
+
+  function pe(x, z, nx, nz, y, v) { return { x, z, nx, nz, y, v, chao: Math.min(chaoBaixo(x + nx * 0.4, z + nz * 0.4), chaoBaixo(x, z)) - 0.3 }; }
+  /** Aterro alto encostado na cidade não vira barranco, vira muro de arrimo. Antes era uma parede de grama em pé, coisa de labirinto. */
+  function arrimo(a, b) {
+    if (Math.max(a.y - a.chao, b.y - b.chao) < 1.5) return false;
+    const ponto = (p, y, u) => vert(p.x + p.nx * u, y, p.z + p.nz * u, p.v, Math.min(y - p.chao, 30), 1, 0, 0, T.concreto, 2, 64, 1, p.nx, 0.03, p.nz), capa = (p, u) => vert(p.x + p.nx * u, p.y + 0.02, p.z + p.nz * u, p.v, u, 1, 0, 0, T.concreto, 1, 64, 1, 0, 1, 0);
+    m.quad(ponto(a, a.y + 0.02, 0.16), ponto(a, a.chao, 0.16), ponto(b, b.chao, 0.16), ponto(b, b.y + 0.02, 0.16));
+    m.quad(capa(a, -0.12), capa(a, 0.16), capa(b, 0.16), capa(b, -0.12));
+    muros.push(a.x, a.z, b.x, b.z, Math.min(a.chao, b.chao), Math.min(a.y, b.y) - 0.5);
+    return true;
+  }
+  /** Fecha o triângulo que sobra onde o barranco de grama encosta no muro. */
+  function bochecha(q, muro) {
+    const o = q[1] * 8, f = q[2] * 8, g = [m.f[o], m.f[o + 1], m.f[o + 2]], h = [m.f[f], m.f[f + 1], m.f[f + 2]], b = q.pe, l = [g, h, [b.x, b.chao, b.z]].map((e) => vert(e[0], e[1], e[2], b.v + Math.hypot(e[0] - b.x, e[2] - b.z), Math.min(e[1] - b.chao, 30), 1, 0, 0, T.concreto, 2, 64, 1, -b.nz, 0, b.nx));
+    if (muro) m.tri(l[0], l[1], l[2]); else m.tri(l[0], l[2], l[1]);
   }
 
   /**

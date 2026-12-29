@@ -29,6 +29,20 @@ function empacotarRede(nomes, vs) {
   return { nomes, pts, vias: lista };
 }
 
+/** Toda via a menos de 90 m daqui. A rampa da ponte do vizinho pode vir pousar deste lado, e os dois têm que fazer a msm conta. */
+function cercania(em) {
+  const l = [];
+  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+    const n = em(dx, dy), ox = dx * 1024, oz = -dy * 1024;
+    if (n) for (const v of lazer(n, 'vias', vias)) {
+      let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+      for (let k = 0; k < v.p.length; k += 2) { const x = v.p[k] + ox, z = v.p[k + 1] + oz; if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; }
+      if (x1 > -90 && z1 > -90 && x0 < 1114 && z0 < 1114) l.push(dx || dy ? { ...v, p: v.p.map((q, k) => q + (k & 1 ? oz : ox)) } : v);
+    }
+  }
+  return l.some((v) => v.ponte) ? l : [];
+}
+
 /** Rua da quadra do lado que passa da divisa: quem desenha é o vizinho, mas a roda, o muro e a árvore precisam saber dela aqui. */
 function invasoras(em, verDet) {
   const sobra = [], detS = [];
@@ -155,11 +169,12 @@ export async function montar(bx, by, pegar, pintar) {
     }
   }
   for (let k = 0; k < NOS; k++) if (perto[k]) { z[k] -= REBAIXO; peso[k] = 3; }
-  escavar(z, H, em);
+  const R = comCabeceiras(H, cercania(em));
+  escavar(z, R, em);
 
   const vs = lazer(b, 'vias', vias), verDet = (n) => lazer(n, 'det', (q) => detalhes(q, lazer(q, 'vias', vias))), gs = lazer(b, 'gs', (q) => guias(q.s)), pr = lazer(b, 'pr', (q) => predios(q.s));
   const baixo = (x, zz) => { const u = Math.min(Math.max(x / 8, 0), 127.999), v = Math.min(Math.max(zz / 8, 0), 127.999), i = u | 0, j = v | 0, f = u - i, h = v - j, o = j * 129 + i; return (z[o] * (1 - f) + z[o + 1] * f) * (1 - h) + (z[o + 129] * (1 - f) + z[o + 130] * f) * h; };
-  const { sobra, detS } = invasoras(em, verDet), todas = vs.concat(sobra), R = comCabeceiras(H, todas);
+  const { sobra, detS } = invasoras(em, verDet), todas = vs.concat(sobra);
   todas.forEach(jeitoDaRua);
   const via = malhaVias(vs, verDet(b), lazer(b, 'cruz', (q) => cruzamentos(q.s)), gs, R, baixo, todas, 7750000 - (b.by + 1) * 1024), extra = sobra.length ? malhaVias(sobra, detS, NADA, NADA, R, baixo, todas) : null;
   const rua = mascaraRua(todas), casa = malhaPredios(b, pr, gs, R, rua, todas, baixo);

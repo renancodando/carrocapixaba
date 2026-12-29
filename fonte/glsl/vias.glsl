@@ -380,6 +380,11 @@ void main() {
     m.n = normalize(n + vec3(d.z, 0, d.w) * .35 * perto);
     m.rug = .85;
     plano = n.y > .5 ? 1. : .3;
+    if (lateral) { // água de chuva desce pelo concreto e deixa risco preto. viaduto limpo só existe em maquete
+      float y = vP.y + uAltCam, risco = ruidoV(vec2(v * 2.1, y * .1)) * .62 + ruidoV(vec2(v * 7.3, y * .24 + 9.)) * .38, velho = ruidoV(vec2(v * .11, 4.));
+      m.cor *= 1. - (.2 + .4 * velho) * smoothstep(.46, .8, risco);
+      if (piso == 2) m.cor = mix(m.cor, mix(vec3(.105, .1, .075), vec3(.075, .1, .04), velho), .6 * smoothstep(1.1, .1, u - .9 * ruidoV(vec2(v * .9, y * .8))));
+    }
     if (t == 7 && n.y < -.3) m.oc *= .4;
   }
   // o barro que o pneu trouxe da rua de chão: fechado na emenda, ralo pra dentro do asfalto

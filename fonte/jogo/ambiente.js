@@ -2,6 +2,7 @@
 import { astros, nascerPor } from '../ceu/astros.js';
 import { Clima, CLIMAS } from '../ceu/clima.js';
 import { paraGeo } from '../base/geo.js';
+import { soloDe } from '../fisica/pneu.js';
 import { RAD, aproximar, limitar, misturar, saturar, suavizar } from '../base/matematica.js';
 
 const CASA = [[0, 0.2], [2, 0.09], [4.5, 0.07], [6, 0.24], [7.5, 0.2], [17, 0.2], [18.5, 0.42], [20, 0.56], [22, 0.46], [24, 0.2]], LOJA = [[0, 0.22], [7, 0.3], [8.5, 0.92], [18.5, 0.95], [20, 0.62], [23, 0.34], [24, 0.22]];
@@ -9,6 +10,12 @@ const em = (t, h) => { for (let i = 1; i < t.length; i++) if (h <= t[i][0]) retu
 const CHAO = {};
 /** Espírito Santo é UTC-3 o ano todo desde que acabou o horário de verão */
 export const horaLocal = (ms) => ((ms / 3600000 - 3) % 24 + 24) % 24;
+
+// quanto de cada cor o chão devolve. areia branca clareia a barriga do carro, asfalto engole quase tudo
+const TOM = {
+  asfalto: [0.095, 0.093, 0.09], bloquete: [0.2, 0.19, 0.172], paralelepipedo: [0.15, 0.145, 0.135], concreto: [0.23, 0.22, 0.2], tinta: [0.3, 0.29, 0.27], calcada: [0.23, 0.215, 0.19], terra: [0.23, 0.145, 0.085],
+  areia: [0.4, 0.35, 0.26], grama: [0.085, 0.105, 0.042], mato: [0.06, 0.075, 0.032], rocha: [0.2, 0.19, 0.172], brejo: [0.07, 0.08, 0.035], agua: [0.03, 0.045, 0.05],
+};
 
 export class Ambiente {
   constructor(x, z) {
@@ -21,6 +28,7 @@ export class Ambiente {
     this.poste = 0;
     this.cidade = 0.5;
     this.ultimo = [1e9, 0];
+    this.chao = [0.15, 0.14, 0.12];
     this.est = {};
     this.ar = { molhado: 0, rho: 1.18, vento: [0, 0], mar: 0 };
   }
@@ -51,6 +59,7 @@ export class Ambiente {
     const b = mundo.em(pos[0], pos[2]), pulou = Math.hypot(pos[0] - this.ultimo[0], pos[2] - this.ultimo[1]) > 300 || !this.viu;
     this.poste = aproximar(this.poste, mundo.posteEm(pos[0], pos[2]), pulou ? 1e3 : 1.2, dt);
     this.cidade = aproximar(this.cidade, b ? saturar(b.postes.length / 9 / 260) : 0, pulou ? 1e3 : 0.25, dt);
+    this.rebater(pos, mundo, pulou, dt);
     this.ultimo = [pos[0], pos[2]];
     this.viu = !!b;
     mundo.janela = [em(CASA, h) * acesas, em(LOJA, h), Math.floor(ms / 3600000) % 97];
@@ -60,7 +69,26 @@ export class Ambiente {
     Object.assign(this.ar, { molhado: this.clima.molhado, poca: this.clima.poca, chuva: v.chuva / 8, rho: (v.pressao * 100) / (287.05 * (v.temp + 273.15)), vento: [-s * v.vento * 0.6 * raj, c * v.vento * 0.6 * raj], mar: this.clima.nivelMar(ms), temp: v.temp });
     this.ventoDir = [-s, c];
     this.v = v;
-    return Object.assign(this.est, { astros: A, clima: v, cam: pos, cidade: this.cidade, poste: this.poste, acesas, noite, tempo: t % 3600, clarao: this.clima.raio, relampago: this.clima.relampago, frente });
+    return Object.assign(this.est, { astros: A, clima: v, cam: pos, cidade: this.cidade, poste: this.poste, acesas, noite, tempo: t % 3600, clarao: this.clima.raio, relampago: this.clima.relampago, frente, chao: this.chao });
+  }
+
+  /** Cor média do chão em volta, que é a luz que volta de baixo pra tudo: lataria, laje de viaduto, sombra da mata. */
+  rebater(pos, mundo, ja, dt) {
+    this.tChao = (this.tChao ?? 0) - dt;
+    if (this.tChao <= 0 || ja) {
+      this.tChao = 0.4;
+      const m = [0, 0, 0];
+      let n = 0;
+      for (let i = 0; i < 13; i++) {
+        const r = i ? (i < 7 ? 7 : 22) : 0, a = i * 1.047 + (i > 6 ? 0.52 : 0);
+        if (!mundo.chao(pos[0] + Math.cos(a) * r, pos[2] + Math.sin(a) * r, pos[1] + 1, CHAO)) continue;
+        const c = TOM[soloDe(CHAO.tipo, CHAO.piso)] ?? TOM.calcada;
+        for (let q = 0; q < 3; q++) m[q] += c[q];
+        n++;
+      }
+      if (n) this.alvoChao = m.map((q) => (q / n) * (1 - 0.4 * this.clima.molhado));
+    }
+    if (this.alvoChao) this.chao = this.chao.map((q, i) => aproximar(q, this.alvoChao[i], ja ? 1e3 : 1.2, dt));
   }
 
   /** Preenche a parte do bloco uniforme que é clima, luz de poste e farol. */

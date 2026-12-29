@@ -58,6 +58,7 @@ export class Ceu {
     this.fatia = 0;
     this.n = 0;
     this.sh = new Float32Array(36);
+    this.tomChao = [0.15, 0.14, 0.12];
     this.shBruto = this.chaoRad = this.ceuMedio = null;
     this.vento = [Math.random() * 40, Math.random() * 40, Math.random() * 8];
     this.sombraFoto = null;
@@ -292,8 +293,7 @@ export class Ceu {
     if (!Number.isFinite(cima[0])) return;
     // meia esfera de baixo: chão devolvendo a luz que recebeu
     const sen = Math.max(this.astro.dir[1], 0) * (1 - this.nuv.real * 0.7);
-    const alb = [0.17, 0.155, 0.115];
-    this.chaoRad = alb.map((a, q) => (a * (cima[q] + this.astro.direta[q] * sen)) / Math.PI);
+    this.chaoRad = this.tomChao.map((a, q) => (a * (cima[q] + this.astro.direta[q] * sen)) / Math.PI);
     for (let j = 0; j < 6; j++) {
       const y0 = j / 6, y1 = (j + 1) / 6, y = -(y0 + y1) / 2, h = Math.sqrt(1 - y * y);
       for (let i = 0; i < 12; i++) somar(Math.cos((i * Math.PI) / 6) * h, y, Math.sin((i * Math.PI) / 6) * h, (Math.PI / 6) * (y1 - y0), this.chaoRad);
@@ -361,6 +361,7 @@ export class Ceu {
     this.media = est.clima.media;
     this.alta = est.clima.alta;
     this.clarear = est.clarao ?? 0;
+    this.tomChao = est.chao ?? this.tomChao;
     this.luzes(est.astros, est.cidade);
   }
 
