@@ -57,7 +57,7 @@ export default class Vegetacao {
     const malhas = [
       palmeira({ alt: 8.2, inclina: 1.5, raio: 0.2, folhas: 27, compr: 4.5, larg: 0.84, semente: 11, camada: 3, cocos: 11 }),
       palmeira({ alt: 11.5, inclina: 0.1, raio: 0.27, folhas: 20, compr: 4.1, larg: 0.8, semente: 5, camada: 3, liso: true, arco: 0.8 }),
-      deCopa(cas, 1, { tronco: 0.21, esc: [1.22, 1.08, 1.22], andares: 3, poda: 2.3, densidade: 1.5, ...pouca }), deCopa(oit, 2, { tronco: 0.24, poda: 2.4, ...pouca }), deCopa(oit, 2, { tronco: 0.2, esc: [0.85, 1.12, 0.85], poda: 2.1, ...pouca }),
+      deCopa(cas, 1, { tronco: 0.21, esc: [1.22, 1.08, 1.22], andares: 3, poda: 2.3, densidade: 1.5, ...pouca }), deCopa(oit, 2, { tronco: 0.24, poda: 2.4, rasga: 0.07, ...pouca }), deCopa(oit, 2, { tronco: 0.2, esc: [0.95, 1.16, 0.95], poda: 2.1, rasga: 0.26, semente: 5, densidade: 1.9, ...pouca }),
       deCopa(cas, 1, { tronco: 0, so: [...cas.cartas[7], 1.5], tam: 0.8, densidade: 1.8 }),
       deCopa(deMastro({ semente: 71, alt: 21, saia: 0.42, raio: 1, galhos: 17, cheio: 6, sobe: 1.05, torto: 0.9, espalha: 1.05, solto: 0.8, forma: (t) => 0.8 + 3.1 * Math.sin(Math.PI * (0.16 + 0.78 * t)) }), 4, { tronco: 0.2, celas: [0], gira: 0.3, densidade: 1.2 }),
       deCopa(deMastro({ semente: 19, alt: 16, saia: 0.14, raio: 0.92, galhos: 47, cheio: 3, sobe: 0.8, torto: 0.8, espalha: 0.42, solto: 0.75, ponta: 2, plumas: [[1.12, 1, 0, 0.62], [0.9, 1, 0.05, 0.85], [0.64, 1, 0.15], [0.36, 1, 0.2]], forma: (t) => 0.22 + 4.1 * (1 - t) ** 0.9 * Math.min(1, 0.6 + t * 3) }), 4, { tronco: 0.21, celas: [1], gira: 0.3, densidade: 1.15, acende: 0.4 }),

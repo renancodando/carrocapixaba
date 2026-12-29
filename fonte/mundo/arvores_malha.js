@@ -79,7 +79,7 @@ function esqueleto(c, ramos, grossura, mastro) {
 }
 
 /** Copa: um punhado de cartas com foto das folhas, todas encarando quem olha. O shader que vira elas. */
-export function deCopa(d, camada, { tronco = 0.2, esc = [1, 1, 1], qtd = 999, tam = 1, so = null, densidade = 2.4, andares = 0, poda = 0, celas = [0, 1, 2, 3], gira = 1.1, acende = 1 } = {}) {
+export function deCopa(d, camada, { tronco = 0.2, esc = [1, 1, 1], qtd = 999, tam = 1, so = null, densidade = 2.4, andares = 0, poda = 0, celas = [0, 1, 2, 3], gira = 1.1, acende = 1, rasga = 0, semente = 3 } = {}) {
   const c = new Copa(), rnd = sorteador(17), lim = [0, 2].map((e) => d.cartas.reduce(([a, b], p) => [Math.min(a, p[e]), Math.max(b, p[e])], [9, -9])), cx = (lim[0][0] + lim[0][1]) / 2, cz = (lim[1][0] + lim[1][1]) / 2;
   const ymin = Math.min(...d.cartas.map((p) => p[1])) * esc[1], vao = Math.max(...d.cartas.map((p) => p[1])) * esc[1] - ymin;
   const pos = (p) => {
@@ -92,12 +92,24 @@ export function deCopa(d, camada, { tronco = 0.2, esc = [1, 1, 1], qtd = 999, ta
     return [q[0] * abre, ymin + ((k + 0.5 + (t - k - 0.5) * (0.42 + 0.3 * (1 - longe)) + onda) / andares) * vao, q[2] * abre];
   };
   let cartas = d.cartas.slice(0, qtd).map(pos);
+  // árvore do mato briga por luz com a vizinha: um lado estica, outro falha, e sempre tem raminho furando o contorno. sem isso a mata era um saco de brócolis
+  const eixo = [0, 1, 2].map((e) => cartas.reduce((t, p) => t + p[e], 0) / cartas.length), longe = Math.max(...cartas.map((p) => Math.hypot(...eixo.map((c, e) => p[e] - c)))), onda = (x, y, z, k) => Math.sin(x * k + semente) * Math.sin(y * k * 1.2 + semente * 1.7 + 0.6) + Math.sin(z * k * 1.1 + semente * 0.7 + 2) * Math.cos(x * k * 0.7 - y * k * 0.8 + semente);
+  const estica = (p) => {
+    if (!rasga) return p;
+    const v = eixo.map((c, e) => p[e] - c), l = Math.hypot(...v) || 1, u = v.map((x) => x / l), f = 1 + rasga * onda(u[0], u[1], u[2], 2.9) * Math.min(1, l / longe + 0.25);
+    return [...eixo.map((c, e) => c + v[e] * (e === 1 ? 1 + (f - 1) * 0.8 : f)), ...p.slice(3)];
+  };
+  if (rasga) {
+    cartas = cartas.map(estica).filter((p) => onda(p[0] * 0.9, p[1] * 0.9, p[2] * 0.9, 1) > -0.95 || Math.hypot(...eixo.map((c, e) => p[e] - c)) < longe * 0.35);
+    const fora = cartas.filter((p) => Math.hypot(...eixo.map((c, e) => p[e] - c)) > longe * 0.6);
+    for (const p of fora) if (rnd() < 0.62) { const v = eixo.map((c, e) => p[e] - c + (rnd() - 0.5) * longe * 0.7), l = Math.hypot(...v), s = d.raio * (0.75 + rnd() * 0.75) * (1 - 0.5 * Math.max(v[1] / l, 0) ** 3); cartas.push([p[0] + (v[0] / l) * s, p[1] + (Math.abs(v[1]) / l) * s * 0.9 + 0.1, p[2] + (v[2] / l) * s, 0.42 + rnd() * 0.24]); }
+  }
   // árvore de rua a prefeitura poda por baixo, senão ninguém passa na calçada
   if (poda) cartas = cartas.filter((p, i) => p[1] > poda * (0.9 + ((i * 0.618) % 1) * 0.25));
   if (so) so = [...pos(so), so[3]];
   if (so) cartas = cartas.filter((p) => Math.hypot(p[0] - so[0], p[1] - so[1], p[2] - so[2]) < so[3]).map((p) => [p[0] - so[0], Math.max(p[1] - so[1] + so[3] * 0.45, 0.15), p[2] - so[2]]);
   if (d.mastro) esqueleto(c, d.ramos.map(pos), tronco, d.mastro.map(pos));
-  else if (tronco) esqueleto(c, d.ramos.map(pos).filter((r) => r[1] > poda * 0.85 && cartas.filter((p) => Math.hypot(p[0] - r[0], p[1] - r[1], p[2] - r[2]) < d.raio * 1.3).length > 3), tronco);
+  else if (tronco) esqueleto(c, d.ramos.map(pos).map(estica).filter((r) => r[1] > poda * 0.85 && cartas.filter((p) => Math.hypot(p[0] - r[0], p[1] - r[1], p[2] - r[2]) < d.raio * 1.3).length > 3), tronco);
   const n = cartas.length, meio = [0, 1, 2].map((e) => cartas.reduce((t, p) => t + p[e], 0) / n), R = Math.max(...cartas.map((p) => Math.hypot(p[0] - meio[0], (p[1] - meio[1]) * 1.3, p[2] - meio[2]))) || 1;
   const lista = cartas.map(([x, y, z, k = 1]) => ({ p: [x, y, z], cel: celas[(rnd() * celas.length) | 0], r: d.raio * tam * k * (0.82 + rnd() * 0.4), g: (rnd() - 0.5) * (andares ? 0.5 : gira), lado: rnd() < 0.5 ? -1 : 1, broto: rnd() })), chato = andares ? 0.56 : 1;
   // cada ramalhete é uma bola de folha que tapa os outros: sai daí o ramo aceso em cima e o vão escuro embaixo, que bola lisa não tem

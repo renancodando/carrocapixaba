@@ -106,7 +106,7 @@ void main() {
     cor = vec4(neblina(iluminar(c, nt, vP, .9, .04, Luzes(sombraMapa(vP + uSol.xyz * .55, nt) * sombraNuvem(vP), ao * .8, poste * .6)), vP), 0.);
     return;
   }
-  c *= mix(vec3(1), vec3(1.25, 1.02, .72), fract(vQ.w * 7.3) * .5) * (.78 + .5 * fract(vQ.w * 3.1));
+  c *= tomDoPe(vQ.w);
   if (uTintas[e].a > 0. && vQ.w > .84) c = mix(c, uFlores[e].rgb, uTintas[e].a * smoothstep(.2, .5, ao) * step(.4, vUV.y));
   // o quadrado é chato, mas a copa não: acha onde o olho bate nela e conta a sombra a partir dali
   vec3 o = vP - vMiolo;

@@ -1,6 +1,8 @@
 // folha de perto e de longe usam a mesma conta, senão a troca de árvore pra cartaz aparece. RNCWEB
 #incluir luz
 #incluir copa
+// cada pé tem o verde dele: uns puxam pro amarelo de folha nova, outros pro cinza-azulado, e tem o que vive na sombra
+vec3 tomDoPe(float q) { return mix(mix(vec3(1), vec3(1.34, 1.05, .62), fract(q * 7.3) * .62), vec3(.8, .93, 1.02), step(.72, fract(q * 11.7)) * .75) * (.72 + .56 * fract(q * 3.1)); }
 vec3 folhagem(vec3 c, vec3 n, vec3 redonda, vec3 p, float sol, float oc, float poste, float viva) {
   vec3 v = -normalize(p), h = normalize(v + uSol.xyz), luz = uSolCor.rgb * sol;
   float nl = dot(n, uSol.xyz), nv = max(dot(n, v), .05), cera = .24;

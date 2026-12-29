@@ -122,7 +122,7 @@ void main() {
     n = normalize((T * w.x - B * w.y) * m + normalize(geo) * sqrt(max(1. - dot(w, w), .04)) + redonda * .22);
     c *= uTinta.rgb;
 #ifndef ASSAR
-    c *= mix(vec3(1), vec3(1.25, 1.02, .72), fract(vQ.y * 7.3) * .5) * (.78 + .5 * fract(vQ.y * 3.1)); // tom de cada pé. no assado não, que o cartaz já faz o dele
+    c *= tomDoPe(vQ.y); // tom de cada pé. no assado não, que o cartaz já faz o dele
 #endif
     float qual = acaso(floor(j.xy * 23.) + floor(vUV * 7.));
     c *= (.8 + .42 * qual) * mix(vec3(1), vec3(1.42, 1.3, .92), clamp(vBanho.w, 0., 1.)) * (1. + .3 * min(vBanho.w, 0.));
