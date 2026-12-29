@@ -57,11 +57,8 @@ function superficie(c, { x, y, z, oy, oz, cel: CEL }) {
   return { pos: Float32Array.from(pos), tri: Uint32Array.from(tri) };
 }
 
-/**
- * Da conta pra malha: superfície, roupa de cada triângulo, normal, oclusão, peso das juntas e três níveis de detalhe.
- * c.l = grupos {mat, k, p}, pesos(c, grupo, x, y, z) = [tipo, junta 1..4], depois(p, nor, pe) mexe na pose antes de guardar.
- */
-export function assar(nome, c, { caixa, pesos, depois, tris, erro = [0.05, 0.05, 0.2], alcance = [0.02, 0.05, 0.1, 0.17] }) {
+/** Da conta pra malha cheia: superfície, de quem é cada triângulo, normal e oclusão. c.l = grupos {mat, k, p} */
+export function esculpir(c, caixa, alcance = [0.02, 0.05, 0.1, 0.17]) {
   const { pos, tri } = superficie(c, caixa), donos = [];
   // cada triângulo tem uma roupa só: vértice da divisa vira dois
   const dono = (x, y, z) => { let m = 1e3, r = 0; c.l.forEach((g, i) => { const d = doGrupo(g, Math.abs(x), y, z); if (d < m) { m = d; r = i; } }); return r; };
@@ -70,15 +67,23 @@ export function assar(nome, c, { caixa, pesos, depois, tris, erro = [0.05, 0.05,
     const [a, b, d] = [tri[t] * 3, tri[t + 1] * 3, tri[t + 2] * 3], g = dono((pos[a] + pos[b] + pos[d]) / 3, (pos[a + 1] + pos[b + 1] + pos[d + 1]) / 3, (pos[a + 2] + pos[b + 2] + pos[d + 2]) / 3);
     for (const i of [a, b, d]) { const k = (i / 3) * 16 + g; let j = mapa.get(k); if (j === undefined) { mapa.set(k, (j = donos.length)); donos.push(g); de.push(i / 3); } idx.push(j); }
   }
-  const N = donos.length, p = new Float32Array(N * 3), nor = new Float32Array(N * 3), oc = new Float32Array(N), pe = [], E = 0.004;
+  const N = donos.length, p = new Float32Array(N * 3), nor = new Float32Array(N * 3), oc = new Float32Array(N), E = 0.004;
   for (let i = 0; i < N; i++) {
     const [x, y, z] = [pos[de[i] * 3], pos[de[i] * 3 + 1], pos[de[i] * 3 + 2]], g = c.l[donos[i]], f = (u, w, s) => doGrupo(g, Math.abs(u), w, s), n = [f(x + E, y, z) - f(x - E, y, z), f(x, y + E, z) - f(x, y - E, z), f(x, y, z + E) - f(x, y, z - E)], l = Math.hypot(...n) || 1;
     p.set([x, y, z], i * 3); nor.set(n.map((e) => e / l), i * 3);
     let s = 0;
     for (const [h, w] of alcance.map((q, i) => [q, [0.9, 0.6, 0.35, 0.2][i]])) { let d = 1e3; for (const o of c.l) d = Math.min(d, doGrupo(o, Math.abs(x + (n[0] / l) * h), y + (n[1] / l) * h, z + (n[2] / l) * h)); s += (Math.max(0, h - d) / h) * w; }
     oc[i] = Math.max(0.12, 1 - s * 0.62);
-    pe.push(pesos(c, g, x, y, z));
   }
+  return { p, nor, oc, donos, idx };
+}
+
+/**
+ * Malha cheia mais peso das juntas e três níveis de detalhe.
+ * pesos(c, grupo, x, y, z) = [tipo, junta 1..4], depois(p, nor, pe) mexe na pose antes de guardar.
+ */
+export function assar(nome, c, { caixa, pesos, depois, tris, erro = [0.05, 0.05, 0.2], alcance }) {
+  const { p, nor, oc, donos, idx } = esculpir(c, caixa, alcance), N = donos.length, pe = donos.map((g, i) => pesos(c, c.l[g], p[i * 3], p[i * 3 + 1], p[i * 3 + 2]));
   depois?.(p, nor, pe);
   const at = new Float32Array(N * 9);
   for (let i = 0; i < N; i++) at.set([nor[i * 3], nor[i * 3 + 1], nor[i * 3 + 2], oc[i], pe[i][0], ...pe[i].slice(1)], i * 9);
@@ -103,7 +108,7 @@ export function assar(nome, c, { caixa, pesos, depois, tris, erro = [0.05, 0.05,
     });
     return { v: b, i: Buffer.from(Uint16Array.from(novo).buffer), nv: l.length, ni: novo.length };
   });
-  console.log(nome.padEnd(10), 'cheia', tri.length / 3, 'níveis', partes.map((e) => `${e.ni / 3}t/${e.nv}v`).join(' '));
+  console.log(nome.padEnd(10), 'cheia', idx.length / 3, 'níveis', partes.map((e) => `${e.ni / 3}t/${e.nv}v`).join(' '));
   return partes;
 }
 

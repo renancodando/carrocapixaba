@@ -4,7 +4,7 @@ import { abrirPacote } from './materiais.js';
 import { RAD, limitar, misturar, saturar, suavizar, anguloCurto, aproximar, aproximarAngulo } from '../base/matematica.js';
 import { CADEIRAS } from './objetos.js';
 
-const N = {}, PASSO = 64, TIPOS = ['rapaz', 'senhor', 'banhista', 'moca', 'jeans', 'verao'];
+const N = {}, HOMEM = { 0: 1, 1: 1, 2: 1, 6: 1 }, PASSO = 64, TIPOS = ['rapaz', 'senhor', 'banhista', 'moca', 'jeans', 'verao', 'gordo'];
 const [CE, CD, JE, JD, TE, TD, INC, GIR, OE, OD, VE, VD, AE, AD, NOD, OLHA] = Array(16).keys();
 /** Ângulo das juntas ao longo da passada, em graus: medida de laboratório de marcha, 10 amostras por ciclo. */
 const ANDA = { coxa: [28, 24, 14, 4, -5, -10, -4, 14, 28, 31], joelho: [4, 16, 16, 9, 5, 12, 36, 60, 40, 10], pe: [0, -5, 3, 7, 10, 2, -16, -6, 1, 2] };
@@ -137,7 +137,7 @@ export default class Gente {
     for (const o of this.l) if (Math.abs(o.x - px) < 7 && Math.abs(o.z - pz) < 7) return;
     const orla = this.areiaPerto(px, pz), n = Math.random() < 0.34 ? 2 : 1, sent = Math.random() < 0.5 ? 1 : -1, sorte = Math.random(), corre = orla && sorte < 0.2, para = !corre && sorte > 0.8, vel = corre ? 2.6 + Math.random() * 0.8 : 1.05 + Math.random() * 0.4;
     for (let k = 0; k < n; k++) {
-      const q = Math.random(), tipo = corre ? (q < 0.5 ? 0 : 4) : orla && q < 0.4 ? (q < 0.2 ? 2 : 5) : q < 0.6 ? 0 : q < 0.7 ? 1 : q < 0.83 ? 3 : 4, p = this.nova(tipo, para ? 'para' : 'anda');
+      const q = Math.random(), tipo = corre ? (q < 0.5 ? 0 : 4) : orla && q < 0.4 ? (q < 0.2 ? 2 : 5) : q < 0.42 ? 0 : q < 0.6 ? 6 : q < 0.7 ? 1 : q < 0.83 ? 3 : 4, p = this.nova(tipo, para ? 'para' : 'anda');
       Object.assign(p, { via: r.v, s: r.s + (para ? 0 : k * 0.1), sent, lado, fora: fora - r.v.meia + (n > 1 && !para ? (k - 0.5) * 0.62 : 0), ritmo: vel, x: px + (para && k ? r.dx * 0.95 : 0), z: pz + (para && k ? r.dz * 0.95 : 0), papo: para && n > 1 });
       p.y = s.y;
       p.g = para ? (n > 1 ? Math.atan2(r.dx, r.dz) + (k ? Math.PI : 0) : Math.atan2(r.dz * lado, -r.dx * lado) + (Math.random() - 0.5) * 2) : Math.atan2(r.dx * sent, r.dz * sent);
@@ -180,7 +180,7 @@ export default class Gente {
       l.push(p);
       return p;
     };
-    const quem = (k) => (sorte(k) < 0.48 ? 2 : sorte(k) < 0.9 ? 5 : 0);
+    const quem = (k) => (sorte(k) < 0.44 ? 2 : sorte(k) < 0.84 ? 5 : sorte(k) < 0.92 ? 6 : 0);
     CADEIRAS.forEach(([a, k], n) => { if (sorte(n) < 0.58) por(a, k - 0.1, g, 'senta', quem(n + 4)); });
     if (sorte(8) < 0.36) { const p = por(-2.15, 0.35, g + (sorte(9) - 0.5) * 0.8, 'deita', sorte(10) < 0.5 ? 2 : 5); if (p) p.canga = sorte(11); }
     if (sorte(12) < 0.3) por(1.7 + sorte(13), 1.6, g + (sorte(14) - 0.5) * 5, 'para', quem(15));
@@ -199,7 +199,7 @@ export default class Gente {
       const d = s0 + (s0 ? -34 : -14) + Math.random() * 48, onde = perc.fechado ? (d + L) % L : limitar(d, 0.5, L - 0.5), lado = k % 2 ? 1 : -1, { x, z, dx, dz } = perc.em(onde, lado * (perc.em(onde, 0).meia + 1 + Math.random() ** 1.6 * 2.4));
       if (!this.mundo.chao(x, z, 1e4, s) || s.tipo < 2 || perc.dentro(x, z, 0.6)) continue;
       if (this.l.some((o) => Math.hypot(o.x - x, o.z - z) < 0.6)) continue;
-      const p = this.nova([0, 4, 0, 3, 1, 5][Math.floor(Math.random() * 6)], 'torce');
+      const p = this.nova([0, 4, 6, 3, 1, 5, 0][Math.floor(Math.random() * 7)], 'torce');
       Object.assign(p, { x, y: s.y, z, g: Math.atan2(dz * lado, -dx * lado) + (Math.random() - 0.5) * 0.9, fixo: true });
       this.l.push(p);
     }
@@ -363,7 +363,7 @@ export default class Gente {
   pintar(p, desde = 0) {
     for (const t of [...this.modelos, ...this.acessorios]) {
       const e = t.eixos;
-      p.v4('uJunta', e.ombro[0], e.ombro[1], e.cotovelo[1], e.cotovelo[2]).f('uCalca', t === this.modelos[1] || t === this.modelos[4] ? 1 : 0);
+      p.v4('uJunta', e.ombro[0], e.ombro[1], e.cotovelo[1], e.cotovelo[2]).v3('uVeste', t === this.modelos[1] || t === this.modelos[4] ? 1 : 0, this.modelos.indexOf(t) in HOMEM ? 1 : 0, t === this.modelos[1] ? 1 : 0);
       // na sombra o nível de perto usa a malha do meio: ninguém confere dedo em sombra
       t.nivel.forEach((m, n) => { if (m.qtd && n <= 2 - (desde > 1 ? 1 : 0)) desenhar(m, 0, m.n, m.qtd); });
     }
