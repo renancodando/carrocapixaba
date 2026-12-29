@@ -98,9 +98,10 @@ void main() {
     // afiar o que já saiu borrado é comparar com vizinho sem borrão: dava uma trama xadrez na roupa de quem passava e céu com cara de pintura a óleo
     nitido *= smoothstep(1.5, .4, l);
     if (l > 1.5 && a.w > 0.) {
-      float g = grao(gl_FragCoord.xy + uQuadroN * 5.588) - .5, w = 1.;
-      for (int i = 0; i < BORRAO; i++) {
-        vec2 o = uv + v * ((float(i) + .5 + g) / float(BORRAO) - .5);
+      // amostra conforme o tamanho do risco. com seis pra todo mundo, poste na beira da tela virava pontinho de revista
+      float g = grao(gl_FragCoord.xy + uQuadroN * 5.588) - .5, w = 1., n = clamp(ceil(min(l, 46.) / 3.4), 3., float(BORRAO));
+      for (float i = 0.; i < n; i++) {
+        vec2 o = uv + v * ((i + .5 + g) / n - .5);
         float ido = textureLod(tCena, o, 0.).a, mesmo = (chao ? ido < .98 : abs(ido - id) < .5) ? 1. : 0.;
         c += textureLod(tImagem, o, 0.).rgb * mesmo;
         w += mesmo;

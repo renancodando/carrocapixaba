@@ -428,8 +428,9 @@ function muros(gs, H, ocup, balcao, parede, plano, paredes, b, chao, folga, prai
         }
         // primavera caindo por cima do muro, ou uma moita qualquer que ninguém poda
         if (subiu && sem % 37 < 14 && dist > 2.4) {
-          const [gx, gz, hx, hz] = em(s + lote * (0.2 + (sem % 61) / 100)), x = gx + hx * 0.62, z = gz + hz * 0.62;
-          if (!tem(x, z) && folga(gx, gz) > 1.2) jardim.push(x, H.em(gx, gz) + (t === P.muro ? hM - 1.05 : -0.1), z, 0.62 + (sem % 23) / 70, sem % 37 < 8 ? 1 : 0);
+          // a copa nasce atrás do muro e só a beirada debruça na rua. encostada demais ela brotava do meio do tijolo
+          const [gx, gz, hx, hz] = em(s + lote * (0.2 + (sem % 61) / 100)), esc = 0.62 + (sem % 23) / 70, x = gx + hx * (0.13 + esc), z = gz + hz * (0.13 + esc);
+          if (!tem(x, z) && folga(gx, gz) > 1.2) jardim.push(x, H.em(gx, gz) + (t === P.muro ? hM + 0.37 - esc : -0.1), z, esc, sem % 37 < 8 ? 1 : 0);
         }
         // divisa: o muro dobra e vai até a casa. testada sozinha parecia cenário de papelão visto da coxia
         if (subiu) for (const q of [s, s + lote]) {

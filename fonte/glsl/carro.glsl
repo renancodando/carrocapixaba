@@ -306,16 +306,21 @@ vec3 pintura(vec4 tinta, vec3 n, vec3 v, float oc, float suj) {
   }
 #endif
   float lama = suj * smoothstep(.95, .1, vL.y + ruidoV(vL.xz * 9. + vL.y * 5.) * .5) * (.6 + .4 * ruidoV(vL.zy * 31.));
+  vec3 faisca = vec3(0);
   if (met > .05) { // floco de alumínio: cada grãozinho aponta pra um lado
-    // só aparece se couber no pixel. antes o prata de longe parecia geladeira velha descongelando
-    float k = smoothstep(2.6, .6, length(fwidth(vL)) * 650.) * met;
-    nf = normalize(n + (acaso3(floor(vL * 650.)) - .5) * (.025 + .36 * k));
+    // o grão acompanha o pixel e perde força conforme cresce. com tamanho fixo o prata virava purpurina de perto e geladeira descongelando de longe
+    float esc = min(exp2(floor(log2(.62 / max(length(fwidth(vL)), 1e-5)) + (grao(gl_FragCoord.xy + 5.588 * mod(uQuadroN, 8.)) - .5) * .7)), 1500.), k = met * clamp(esc / 1500., .08, 1.);
+    vec3 h = acaso3(floor(vL * esc)) - .5;
+    nf = normalize(n + h * (.02 + .13 * k));
+#ifdef HEROI
+    faisca = step(.44, h.z) * k * smoothstep(300., 1100., esc) * brilhoSol(normalize(n + h * .55), v, .22, vec3(.5) + c * .5) * .5; // um floco em cada vinte pega o sol em cheio
+#endif
   }
   vec3 f0 = c * met * .85;
-  vec3 b = fosco(c * (1. - met * .72), n, oc) + entorno(reflect(-v, nf), .5) * envBRDF(f0, .45, nv) * oc + brilhoSol(nf, v, .42, f0) * met + lampadas(nf, v, .4, f0);
+  vec3 b = fosco(c * (1. - met * .72), n, oc) + entorno(reflect(-v, nf), .5) * envBRDF(f0, .45, nv) * oc + brilhoSol(nf, v, .42, f0) * met + lampadas(nf, v, .4, f0) + faisca;
 #ifdef HEROI
   // casca de laranja: pintura de verdade nunca é espelho perfeito, e pó de estrada assenta no que é deitado
-  vec3 nc = normalize(n + (vec3(ruidoV(vL.zy * 210. + vL.x * 90.), ruidoV(vL.xz * 210.), ruidoV(vL.xy * 210. + 7.)) - .5) * .009 * smoothstep(7., 2., d));
+  vec3 nc = normalize(n + (vec3(ruidoV(vL.zy * 210. + vL.x * 90.), ruidoV(vL.xz * 210.), ruidoV(vL.xy * 210. + 7.)) - .5) * .005 * smoothstep(3.6, 1.2, d));
   float po = suj * .35 + .05 * smoothstep(.4, .95, n.y) * (.5 + .5 * ruidoV(vL.xz * 14.)) * (1. - uMolhado);
 #else
   vec3 nc = n;

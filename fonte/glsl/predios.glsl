@@ -391,6 +391,13 @@ void main() {
     vec3 e = mix(a.rgb, a.rgb * parede, a.a);
     // faixa de cor na sacada dos prédios altos, moda que nunca passa
     vidro = b.a;
+    if (vidro > .02 && k != 13) {
+      // de raspão quem aparece é a quina do vão, não o vidro. sem isso o prédio de longe virava espelho e sobrava só a sacada boiando no céu
+      bool funda = k == 7 || k == 8 || k == 17;
+      float tapa = clamp(abs(dot(v, tan)) / max(dot(v, -n), .03) * (funda ? .36 : .13), 0., 1.) * (1. - .6 * perto);
+      e = mix(e, parede * .55, tapa * vidro);
+      vidro *= 1. - tapa;
+    }
     m.cor = e;
     float lampada = 0.;
     if (vidro > .02) {
