@@ -110,7 +110,7 @@ export class Atlas {
     return pts.reverse();
   }
 
-  encostar(x, z) {
+  encostar(x, z, vale) {
     let r = null, m = 12000;
     for (const e of this.arestas) {
       const p = e.p;
@@ -118,7 +118,7 @@ export class Atlas {
       let s = 0;
       for (let i = 2; i < p.length; i += 2) {
         const sx = p[i] - p[i - 2], sz = p[i + 1] - p[i - 1], L2 = sx * sx + sz * sz || 1, t = saturar(((x - p[i - 2]) * sx + (z - p[i - 1]) * sz) / L2), qx = p[i - 2] + sx * t, qz = p[i - 1] + sz * t, d = Math.hypot(qx - x, qz - z), l = Math.sqrt(L2);
-        if (d < m) { m = d; r = { e, s: s + l * t, x: qx, z: qz, d }; }
+        if (d < m && (!vale || vale(qx, qz))) { m = d; r = { e, s: s + l * t, x: qx, z: qz, d }; }
         s += l;
       }
     }
@@ -267,11 +267,11 @@ export class MapaGrande {
   constructor(tela, atlas, { aoTocar, pinos = () => [], eu = () => null } = {}) {
     Object.assign(this, { tela, atlas, aoTocar, pinos, eu, ctx: tela.getContext('2d', { alpha: false }), x: 0, z: 0, esc: 0.01, dedos: new Map(), detalhe: new Map(), rota: null });
     for (const [t, f] of [['pointerdown', 'baixou'], ['pointermove', 'moveu'], ['pointerup', 'subiu'], ['pointercancel', 'subiu']]) tela.addEventListener(t, (e) => this[f](e));
-    tela.addEventListener('wheel', (e) => { e.preventDefault(); this.zoom(Math.exp(-e.deltaY * 0.0016), e.offsetX, e.offsetY); }, { passive: false });
+    tela.addEventListener('wheel', (e) => { e.preventDefault(); this.rodinha = true; clearTimeout(this.assenta); this.assenta = setTimeout(() => { this.rodinha = false; this.pedir(); }, 140); this.zoom(Math.exp(-e.deltaY * 0.0016), e.offsetX, e.offsetY); }, { passive: false });
     this.obs = new ResizeObserver(() => this.medir());
     this.obs.observe(tela);
   }
-  fim() { this.obs.disconnect(); cancelAnimationFrame(this.pedido); this.detalhe.clear(); }
+  fim() { this.obs.disconnect(); cancelAnimationFrame(this.pedido); clearTimeout(this.assenta); this.detalhe.clear(); this.folha = null; }
   medir() { const d = (this.d = Math.min(devicePixelRatio || 1, 2.5)); this.w = this.tela.clientWidth; this.h = this.tela.clientHeight; this.tela.width = Math.round(this.w * d); this.tela.height = Math.round(this.h * d); this.pedir(); }
 
   ver(x, z, esc = this.esc) { Object.assign(this, { x, z, esc }); this.pedir(); }
@@ -284,7 +284,8 @@ export class MapaGrande {
       this.x = a[0] + (x - a[0]) * f; this.z = a[1] + (z - a[1]) * f;
       this.esc = Math.exp(q < 0.5 ? Math.log(a[2]) + (Math.log(alto) - Math.log(a[2])) * (q * 2) ** 0.8 : Math.log(alto) + (Math.log(esc) - Math.log(alto)) * ((q - 0.5) * 2) ** 1.25);
       this.pedir();
-      if (q < 1 && this.voo === passo) requestAnimationFrame(passo);
+      if (this.voo !== passo) return;
+      if (q < 1) requestAnimationFrame(passo); else this.voo = null; // pousou: a folha esticada do voo dá lugar a uma nítida
     };
     this.voo = passo;
     requestAnimationFrame(passo);
@@ -312,9 +313,10 @@ export class MapaGrande {
     const t = this.toque;
     if (e.type === 'pointerup' && t && t.andou < 9 && e.timeStamp - t.t < 600) this.aoTocar?.(this.x + (t.x - this.w / 2) / this.esc, this.z + (t.y - this.h / 2) / this.esc, 26 / this.esc);
     this.toque = null;
+    if (!this.dedos.size) this.pedir();
   }
 
-  pedir() { this.pedido ??= requestAnimationFrame(() => { this.pedido = null; this.pintar(); }); }
+  pedir(suja) { if (suja && this.folha) this.folha.suja = true; this.pedido ??= requestAnimationFrame(() => { this.pedido = null; this.pintar(); }); }
 
   /** Rua miúda do bloco, baixada na hora que o zoom pede. */
   ruas(bx, by) {
@@ -334,17 +336,35 @@ export class MapaGrande {
       }
       if (this.detalhe.size > 90) for (const j of [...this.detalhe.keys()].slice(0, 30)) this.detalhe.delete(j);
       this.detalhe.set(k, { c, nomes });
-    }).catch(() => {}).finally(() => { this.baixando--; this.pedir(); });
+    }).catch(() => {}).finally(() => { this.baixando--; this.pedir(true); });
     return null;
   }
 
+  /** O estado inteiro tem uns 60 mil pontos. Riscar tudo a cada dedada travava o celular: risca uma folha maior que a tela e dps só desliza ela. */
   pintar() {
-    const { ctx: c, atlas, esc, d, w, h } = this;
+    const { ctx: c, esc, d, w, h } = this;
     if (!w) return;
-    const E = esc * d, x0 = this.x - w / 2 / esc, x1 = this.x + w / 2 / esc, z0 = this.z - h / 2 / esc, z1 = this.z + h / 2 / esc;
+    let f = this.folha;
+    const k = f ? esc / f.esc : 0, mexendo = this.dedos.size > 0 || !!this.voo || this.rodinha, cobre = f && Math.abs(this.x - f.x) + w / 2 / esc <= f.w / 2 / f.esc && Math.abs(this.z - f.z) + h / 2 / esc <= f.h / 2 / f.esc;
+    const torta = Math.abs(k - 1) > 1e-3;
+    if (!f || f.suja || !cobre || k > 1.9 || k < 0.5 || (torta && !mexendo)) f = this.riscar();
+    const q = esc / f.esc, L = f.w * q, A = f.h * q;
+    c.setTransform(d, 0, 0, d, 0, 0);
+    c.drawImage(f.tela, w / 2 + (f.x - this.x) * esc - L / 2, h / 2 + (f.z - this.z) * esc - A / 2, L, A);
+    const X = (x) => (x - this.x) * esc + w / 2, Y = (z) => (z - this.z) * esc + h / 2;
+    for (const p of this.pinos()) this.pino(X(p.x), Y(p.z), p);
+    const eu = this.eu();
+    if (eu) { const x = X(eu.x), y = Y(eu.z), q = 9; c.save(); c.translate(x, y); c.rotate(Math.PI - eu.giro); c.beginPath(); c.moveTo(0, -q * 1.3); c.lineTo(q, q); c.lineTo(0, q * 0.45); c.lineTo(-q, q); c.closePath(); c.lineWidth = 4; c.strokeStyle = '#f7f8f5'; c.stroke(); c.fillStyle = '#e4578f'; c.fill(); c.restore(); }
+  }
+
+  riscar() {
+    const { atlas, esc, d } = this, f = (this.folha ??= { tela: document.createElement('canvas') });
+    Object.assign(f, { x: this.x, z: this.z, esc, w: Math.ceil(this.w * 1.5), h: Math.ceil(this.h * 1.36), suja: false });
+    const c = (f.c ??= f.tela.getContext('2d', { alpha: false })), { w, h } = f, E = esc * d, x0 = f.x - w / 2 / esc, x1 = f.x + w / 2 / esc, z0 = f.z - h / 2 / esc, z1 = f.z + h / 2 / esc;
+    if (f.tela.width !== Math.round(w * d) || f.tela.height !== Math.round(h * d)) { f.tela.width = Math.round(w * d); f.tela.height = Math.round(h * d); }
     c.setTransform(1, 0, 0, 1, 0, 0);
-    c.fillStyle = COR.mar; c.fillRect(0, 0, this.tela.width, this.tela.height);
-    c.setTransform(E, 0, 0, E, (w / 2) * d - this.x * E, (h / 2) * d - this.z * E);
+    c.fillStyle = COR.mar; c.fillRect(0, 0, f.tela.width, f.tela.height);
+    c.setTransform(E, 0, 0, E, (w / 2) * d - f.x * E, (h / 2) * d - f.z * E);
     c.lineCap = c.lineJoin = 'round';
     c.fillStyle = COR.terra; c.fill(atlas.terra, 'evenodd');
     c.fillStyle = COR.agua; c.fill(atlas.agua, 'evenodd');
@@ -361,17 +381,24 @@ export class MapaGrande {
       if (perto && blocos.length && k <= 3 && casca) { c.strokeStyle = COR.rua[k]; for (const q of placas) if (q.c[k]) c.stroke(q.c[k]); }
     }
     if (this.rota) { c.strokeStyle = '#17191b'; c.lineWidth = 8 / esc; c.stroke(this.rota); c.strokeStyle = '#f283ae'; c.lineWidth = 5 / esc; c.stroke(this.rota); }
-    this.rotulos(x0, x1, z0, z1, blocos);
+    this.rotulos(c, f, x0, x1, z0, z1, blocos);
+    return f;
   }
 
-  rotulos(x0, x1, z0, z1, blocos) {
-    const { ctx: c, esc, d, w, h } = this, X = (x) => (x - this.x) * esc + w / 2, Y = (z) => (z - this.z) * esc + h / 2, ocup = [];
+  rotulos(c, f, x0, x1, z0, z1, blocos) {
+    const { esc, d } = this, { w, h } = f, X = (x) => (x - f.x) * esc + w / 2, Y = (z) => (z - f.z) * esc + h / 2, ocup = [];
     const cabe = (x, y, a, b) => { if (x - a < 2 || x + a > w - 2 || y - b < 2 || y + b > h - 2) return false; for (const o of ocup) if (Math.abs(o[0] - x) < o[2] + a && Math.abs(o[1] - y) < o[3] + b) return false; ocup.push([x, y, a, b]); return true; };
     c.setTransform(d, 0, 0, d, 0, 0);
     c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
     const lista = this.pinos();
-    for (const p of lista) ocup.push([X(p.x), Y(p.z) - 12, 15, 17]);
+    for (const p of lista) ocup.push([X(p.x), Y(p.z) - 14, 13, 14]);
     const escrever = (t, x, y, tam, peso, cor) => { c.font = `${peso} ${tam}px Overpass, sans-serif`; c.lineWidth = 3.5; c.strokeStyle = 'rgba(24,28,30,.85)'; c.strokeText(t, x, y); c.fillStyle = cor; c.fillText(t, x, y); };
+    // o nome vai grudado na plaquinha: um monte de interrogação sem legenda ninguém sabe onde é
+    c.font = '800 13px Overpass, sans-serif';
+    for (const p of lista) if (p.nome && !p.solto && p.x > x0 && p.x < x1 && p.z > z0 && p.z < z1) {
+      const l = c.measureText(p.nome).width, x = X(p.x), y = Y(p.z);
+      for (const [dx, dy] of [[0, 9], [l / 2 + 18, -15], [-l / 2 - 18, -15]]) if (cabe(x + dx, y + dy, l / 2 + 3, 8)) { escrever(p.nome, x + dx, y + dy, 13, 800, '#ffe9b8'); break; }
+    }
     for (const tipo of [0, 1, 2, 3, 4, 5]) {
       if (esc < [0, 0.0042, 0.011, 0.02, 0.045, 0.06][tipo]) continue;
       for (const l of this.atlas.lugares) {
@@ -389,9 +416,6 @@ export class MapaGrande {
       const a = Math.cos(n.a) < 0 ? n.a + Math.PI : n.a;
       c.save(); c.translate(X(n.x), Y(n.z)); c.rotate(a); escrever(n.t, 0, 0, 11, 600, '#f7f8f5'); c.restore();
     }
-    for (const p of lista) this.pino(X(p.x), Y(p.z), p);
-    const eu = this.eu();
-    if (eu) { const x = X(eu.x), y = Y(eu.z), q = 9; c.save(); c.translate(x, y); c.rotate(Math.PI - eu.giro); c.beginPath(); c.moveTo(0, -q * 1.3); c.lineTo(q, q); c.lineTo(0, q * 0.45); c.lineTo(-q, q); c.closePath(); c.lineWidth = 4; c.strokeStyle = '#f7f8f5'; c.stroke(); c.fillStyle = '#e4578f'; c.fill(); c.restore(); }
   }
 
   /** Plaquinha marrom de atrativo turístico espetada no lugar. */

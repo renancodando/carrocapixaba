@@ -183,6 +183,9 @@ h1, h2, h3 { font-size: inherit; font-weight: 900; line-height: 1.05; text-wrap:
 .dados div { display: grid; line-height: 1.12; }
 .dados dt { font-size: .82rem; opacity: .85; }
 .dados dd { margin: 0; font-weight: 900; font-size: 1.22rem; }
+.atalhos { display: grid; grid-auto-flow: column; grid-template-rows: repeat(2, auto); justify-content: start; gap: .45rem; margin: 0 -.4rem; padding: .15rem .4rem; overflow-x: auto; overscroll-behavior: contain; touch-action: pan-x; scrollbar-width: none; }
+.atalhos button { min-height: 2.75rem; padding: .5rem .9rem .36rem; border-radius: .45rem; box-shadow: inset 0 0 0 .12rem rgb(247 248 245 / .6); font-size: .98rem; font-weight: 800; white-space: nowrap; }
+.atalhos button:active { background: var(--branco); color: #17191b; }
 .acoes { display: flex; gap: .55rem; flex-wrap: wrap; }
 .acoes .botao { flex: 1 1 auto; }
 .acoes .rosa { flex-grow: 2; }

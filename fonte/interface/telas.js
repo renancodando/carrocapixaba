@@ -159,13 +159,13 @@ export function garagem(ui) {
 export function explorar(ui) {
   const { jogo, prog, atlas } = ui, tela = el('canvas', { 'aria-label': 'Mapa do litoral' }), ficha = el('section.ficha.placa.marrom', { hidden: true });
   const lugares = LUGARES.map((l) => { const [x, z] = pontoDe(l); return { ...l, x, z }; });
+  const cidades = [...new Set(['Vila Velha', 'Vitória', 'Piúma', ...lugares.map((l) => l.cidade)])].map((c) => lugares.find((l) => l.cidade === c));
   let sel = null, mapa, conchas = [];
   const andando = () => jogo.modo?.tipo === 'passeio';
   const raiz = el('div.tela.mapao', {}, tela, voltar(ui), el('div.lado-botoes', {}, el('button.redondo', { type: 'button', 'aria-label': 'Aproximar', texto: '+', onclick: () => mapa.zoom(1.7) }), el('button.redondo', { type: 'button', 'aria-label': 'Afastar', texto: '−', onclick: () => mapa.zoom(1 / 1.7) }), el('button.redondo', { type: 'button', 'aria-label': 'Onde eu tô', svg: ICONES.alvo, onclick: () => { const p = jogo.jogador.p; mapa.voar(p[0], p[2], 0.14); } }), el('button.redondo', { type: 'button', 'aria-label': 'Hora e tempo', svg: ICONES.agora, onclick: () => ui.ir('ceu') })), ficha, el('small.creditos-mapa', { texto: '© colaboradores do OpenStreetMap' }));
   const mostrar = (l, voa = true) => {
     sel = l;
-    ver(ficha, !!l);
-    if (!l) { mapa.pedir(); return; }
+    ver(ficha, true);
     const p = jogo.jogador.p, d = Math.hypot(l.x - p[0], l.z - p[2]), achou = prog.d.lugares.includes(l.id), dentro = andando(), perto = l.solto ? atlas.onde(l.x, l.z) : null;
     ficha.replaceChildren(el('div.rola', {}, el('h2', { texto: l.nome }), el('p', { texto: l.solto ? perto.cidade : `${l.cidade}${achou ? '' : ', ainda não visitado'}` }), l.texto && el('p', { texto: l.texto }), dentro && el('p', { texto: `A ${distancia(d)} daqui em linha reta` })),
       el('div.acoes', {}, dentro && botao('Traçar rota', 'rosa', () => { ui.rota(l); }, 'alvo'), botao(dentro ? 'Ir direto' : 'Rodar aqui', dentro ? 'verde' : 'rosa', () => ui.passear(l), dentro ? 'troca' : null)));
@@ -179,12 +179,15 @@ export function explorar(ui) {
         eu: () => ({ x: jogo.jogador.p[0], z: jogo.jogador.p[2], giro: Math.atan2(jogo.jogador.Z[0], jogo.jogador.Z[2]) }),
         pinos: () => [...conchas.filter((c) => prog.d.moedas.includes(c.id)).map((c) => ({ x: c.x, z: c.z, sinal: '', cor: '#c65c86' })), ...lugares.map((l) => ({ ...l, sinal: prog.d.lugares.includes(l.id) ? '✓' : '?', aceso: sel?.id === l.id })), ...(sel?.solto ? [{ ...sel, cor: '#e4578f', sinal: '', aceso: true }] : [])],
         aoTocar: (x, z, raio) => {
-          let m = raio, r = null;
-          for (const l of lugares) { const d = Math.hypot(l.x - x, l.z - z + 14 / mapa.esc); if (d < m) { m = d; r = l; } }
+          let m = raio * 1.5, r = null;
+          // o dedo mira na plaquinha, que fica uns 19 px acima do lugar de verdade
+          for (const l of lugares) { const d = Math.min(Math.hypot(l.x - x, l.z - z - 19 / mapa.esc), Math.hypot(l.x - x, l.z - z)); if (d < m) { m = d; r = l; } }
           if (r) { mostrar(r); return; }
-          if (mapa.esc < 0.02) { mostrar(null); return; }
-          const o = atlas.onde(x, z);
-          mostrar({ solto: true, nome: o.bairro ?? o.perto ?? 'Ponto no mapa', x, z, giro: 0 }, false);
+          // errou todas? vale a rua mais perto. tocar e não acontecer nada é o msm que travar
+          const e = atlas.encostar(x, z, (a, b) => !jogo.mundo.alem(a, b));
+          if (!e) { mostrar(lugares.reduce((a, b) => (Math.hypot(b.x - x, b.z - z) < Math.hypot(a.x - x, a.z - z) ? b : a))); return; }
+          const o = atlas.onde(e.x, e.z);
+          mostrar({ solto: true, nome: o.bairro ?? o.perto ?? 'Ponto no mapa', x: e.x, z: e.z, giro: 0 }, mapa.esc < 0.02);
         },
       });
       const p = jogo.jogador.p, w = innerWidth, h = innerHeight;
@@ -196,7 +199,7 @@ export function explorar(ui) {
       if (!andando()) {
         const o = prog.d.onde;
         ver(ficha, true);
-        ficha.replaceChildren(el('div.rola', {}, el('h2', { texto: 'Pra onde vamos?' }), el('p', { texto: 'Toca numa plaquinha ou em qualquer rua do mapa.' })), el('div.acoes', {}, botao('Sair daqui mesmo', 'rosa', () => ui.passear(null)), o && botao('De onde parei', 'verde', () => ui.passear({ nome: 'onde vc parou', x: o[0], z: o[1], giro: o[2] }))));
+        ficha.replaceChildren(el('div.rola', {}, el('h2', { texto: 'Pra onde vamos?' }), el('p', { texto: 'Escolhe a cidade ou toca em qualquer rua do mapa.' }), el('div.atalhos', { role: 'group', 'aria-label': 'Cidades' }, cidades.map((l) => el('button', { type: 'button', texto: l.cidade, onclick: () => mostrar(l) })))), el('div.acoes', {}, botao('Sair daqui mesmo', 'rosa', () => ui.passear(null)), o && botao('De onde parei', 'verde', () => ui.passear({ nome: 'onde vc parou', x: o[0], z: o[1], giro: o[2] }))));
       }
     },
     sair() { mapa?.fim(); mapa = null; },

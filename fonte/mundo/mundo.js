@@ -183,6 +183,7 @@ export class Mundo {
   /** Espera o entorno ficar pronto (carregamento e viagem rápida). */
   async encher(cam, raio, andar) {
     if (this.tombos > 3) { this.tombos = 0; this.peoes = this.peoes.map((_, i) => this.contratar(i)); }
+    cam = { pos: [...cam.pos] }; // destino é destino: ninguém muda no meio da viagem
     this.planejar(cam.pos[0], cam.pos[2]);
     const alvo = this.quer.filter(([, , bx, by]) => { const [ox, oz] = cantoDe(bx, by); return Math.hypot(Math.max(ox - cam.pos[0], 0, cam.pos[0] - ox - LADO), Math.max(oz - cam.pos[2], 0, cam.pos[2] - oz - LADO)) < raio; }).map((q) => q[1]);
     for (let antes = -1, parado = 0, relogio = performance.now(); ;) {

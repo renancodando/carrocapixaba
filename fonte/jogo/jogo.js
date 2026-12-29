@@ -203,8 +203,9 @@ export class Jogo {
     if (this.progresso.ajustes.fps === 30 && ms < 31) return;
     this.ultimo = t;
     const dt = limitar(ms / 1000, 0.001, 0.1);
-    // mapa ou ajuste tampando tudo: pra que desenhar cidade que ninguém vê?
-    if (document.hidden || this.coberto) return;
+    // mapa ou ajuste tampando tudo: pra que desenhar cidade que ninguém vê? e na viagem é obrigatório parar: a câmera grudada no carro
+    // velho mandava descarregar a cidade nova antes dela chegar, e Piúma nunca abria
+    if (document.hidden || this.coberto || this.estado === 'carregando') return;
     this.quadro(dt);
     if (this.progresso.ajustes.dinamica !== false) { const e = this.rend.dinamica.medir(ms, dt); if (e) this.rend.redimensionar(); }
   }
