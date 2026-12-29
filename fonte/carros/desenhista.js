@@ -8,11 +8,13 @@ import { Cabine } from './cabine.js';
 
 /** Solta só o que é da cópia: vértice e índice são do modelo e continuam em uso. */
 const largar = (m) => { if (m) { gl.deleteVertexArray(m.vao); gl.deleteBuffer(m.inst); } };
-const VIRA = [0, 1, 0, 0], PARADA = new Uint8Array(4), semId = new Uint8Array(4), ARO = { padrao: [178, 180, 184, 255] };
+const VIRA = [0, 1, 0, 0], PARADA = new Uint8Array(4), semId = new Uint8Array(4), ARO = { padrao: [178, 180, 184, 255], escuro: [40, 41, 43, 255], ferro: [152, 154, 158, 70] };
 /** quem estaciona na rua: [modelo, peso] */
 const PARADOS = [['milzinho', 0.24], ['firma', 0.04], ['mare', 0.12], ['besouro', 0.11], ['tucano', 0.2], ['sertao', 0.19], ['itaunas', 0.06], ['moreno', 0.04]];
 /** cor de carro brasileiro: branco, prata, preto, cinza, vermelho... e um azul perdido. rgb em sRGB + metalicidade */
 export const CORES_RUA = [[236, 236, 232, 0], [236, 236, 232, 0], [236, 236, 232, 0], [176, 179, 182, 235], [176, 179, 182, 235], [24, 25, 27, 60], [24, 25, 27, 60], [92, 95, 99, 225], [92, 95, 99, 225], [150, 18, 20, 40], [168, 30, 26, 0], [30, 58, 112, 200], [196, 184, 156, 180], [58, 74, 58, 170], [212, 176, 40, 0]];
+/** Popular roda de ferro pintada. No resto, um em cada cinco pintou de preto. */
+export const aroDe = (id, sem = 1) => (id === 'milzinho' || id === 'firma' || id === 'busao' ? ARO.ferro : sem % 5 ? ARO.padrao : ARO.escuro);
 export const tintaDe = (c, c2 = c, aro = ARO.padrao) => ({ corpo: Uint8Array.from([...c, ...c2]), roda: Uint8Array.from([...aro, ...aro]) });
 
 export default class Carros {
@@ -45,7 +47,14 @@ export default class Carros {
 
   async carregar(base = '') {
     this.garagem.base = base;
+  }
+
+  /** Os carros da rua chegam dps do menu: são 1,8 MB que ninguém precisa ver pra escolher onde quer ir. Quem já tava com vaga marcada estaciona de novo. */
+  async trazerRua() {
     await Promise.all(PARADOS.map(([id]) => this.garagem.rua(id)));
+    if (this.rua) return;
+    this.rua = true;
+    for (const g of this.parados.values()) g.l = null;
   }
 
   /** Sentou no banco: monta a cabine na primeira vez e baixa o miolo do carro. Enquanto não chega, a câmera fica no capô. */
@@ -77,7 +86,7 @@ export default class Carros {
       const g = this.garagem.pega(m), a = this.livre?.dentro(x, z, 1.4) || !g ? null : this.assentar(x, z, giro, C[i + 1] + 2, g.meta, s);
       if (!a) continue;
       const q = deitar(giro, ...a.n), cor = m === 'firma' ? CORES_RUA[0] : CORES_RUA[(sem * 31) % CORES_RUA.length];
-      const c = { m, pos: [a.x, a.y, a.z], q, tinta: tintaDe(cor, m === 'besouro' ? CORES_RUA[0] : [30, 31, 33, 0], (sem % 5) ? ARO.padrao : [40, 41, 43, 255]), luz: PARADA, mais: Uint8Array.from([0, (sem * 17) % 120, 1 + (sem % (CHAPAS - 1)), 0]), azar: C[i + 5], parado: true };
+      const c = { m, pos: [a.x, a.y, a.z], q, tinta: tintaDe(cor, m === 'besouro' ? CORES_RUA[0] : [30, 31, 33, 0], aroDe(m, sem)), luz: PARADA, mais: Uint8Array.from([0, (sem * 17) % 120, 65 + (sem % (CHAPAS - 1)), 0]), azar: C[i + 5], parado: true };
       c.rodas = g.meta.rodas.map((w, k) => { const p = qGirar(q, w); return { p: [a.x + p[0], limitar(a.y + p[1], a.chao[k] + g.meta.raio[k] - 0.02, a.chao[k] + g.meta.raio[k] + 0.05), a.z + p[2]], q: k % 2 ? qMult(q, VIRA) : q, e: g.meta.raio[k] / g.meta.raio[0] }; });
       l.push(c);
     }
@@ -259,7 +268,7 @@ export default class Carros {
     for (const g of this.usa) for (const [n, tudo] of [['c0', 0], ['r0', 0], ['c1', 0], ['r1', 0], ['c2', 1], ['c3', 1]]) {
       const m = g[n];
       if (!m?.pilha.n) continue;
-      p.f('uEsc', m.esc);
+      p.f('uEsc', m.esc).f('uSalao', g.meta.compr > 9 ? 1 : 0);
       desenhar(m, 0, tudo ? m.n : m.opaco, m.pilha.n);
     }
     gl.enable(gl.CULL_FACE);
@@ -288,7 +297,7 @@ export default class Carros {
     if (!usa.size) return;
     gl.disable(gl.CULL_FACE);
     const p = this.comum(this.p.corpo.usar());
-    for (const m of usa) { subirPilha(m); p.f('uEsc', m.esc); desenhar(m, 0, m.n, m.pilha.n); }
+    for (const m of usa) { subirPilha(m); p.f('uEsc', m.esc).f('uSalao', 0); desenhar(m, 0, m.n, m.pilha.n); }
     gl.enable(gl.CULL_FACE);
     if (!luz.length) return;
     this.lumeR ??= (() => { const b = gl.createBuffer(); return Object.assign(criarMalha([{ buffer: b, passo: 28, campos: [[0, 3, gl.FLOAT, 0], [1, 4, gl.FLOAT, 12]] }], null, gl.POINTS), { inst: b }); })();

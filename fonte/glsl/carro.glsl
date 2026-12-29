@@ -39,6 +39,8 @@ invariant gl_Position; // a cabine é desenhada três vezes por quadro e tem que
 void main() {
   vec3 p = aPos * (uEsc / 3200.) * iPos.w, n = aNor.xyz;
   int peca = int(aCl.x + .5);
+  float puxa = 0.;
+  if (peca == 25) { puxa = .012; peca = 3; } // fresta e borracha: um dedo na frente da lata, que a malha enxuta nunca passa certinho embaixo
 #ifdef HEROI
   vec3 torto, foi = amassado(p, n, torto);
   p += foi;
@@ -62,15 +64,31 @@ void main() {
 #endif
   vN = gira(iQ, n);
   vP = curvar(gira(iQ, p) + iPos.xyz);
-  vC = peca; vAo = aCl.y / 255.;
+  vAo = aCl.y / 255.;
   vCor = aCor;
+  float placa = floor(iMais.z * 255. + .5), vazio = step(63.5, placa);
+#ifndef DENTRO
+  // quem vai dentro: camisa, pele, cabelo e boné saem no sorteio da placa com a cor do carro e o lugar no banco
+  bool some = false;
+  if (peca == 23 || peca > 25) {
+    vec3 s = fract(sin(vec3(12.9, 78.2, 37.7) * (placa + aCor.r * 61. + dot(iPinta.rgb, vec3(3.1, 7.7, 5.3)))) * 437.585), t = fract(s.yzx * 7.31 + s);
+    some = vazio > .5 || aCor.r > .01 && t.x > .72 || peca == 28 && s.x > .42 || peca == 29 && (s.x < .42 || s.y > .3);
+    vCor.rgb = peca == 23 ? (s.y < .3 ? vec3(.82, .82, .8) : s.y < .45 ? vec3(.2, .21, .23) : .32 + .5 * abs(fract(s.z + vec3(0., .67, .33)) * 2. - 1.))
+      : peca == 26 ? mix(vec3(.46, .32, .24), vec3(.83, .65, .54), s.z)
+      : peca == 29 ? mix(vec3(.2, .22, .3), vec3(.72, .16, .14), step(.5, s.z))
+      : peca == 27 && aCor.g > .5 ? mix(vec3(.13, .15, .2), vec3(.38, .35, .3), t.z) : mix(vec3(.09, .075, .065), vec3(.26, .17, .11), t.y * t.y);
+    peca = 9;
+  }
+#endif
+  vC = peca;
   if (vC == 11) vCor = vec4(abs(aNor.x), aCor.yzx); // pneu: quanto disso é flanco, altura na lateral, raio de fora e raio do aro
-  vT1 = iPinta; vT2 = iPinta2; vLz = iLuz; vMs = vec4(iMais.xy, floor(iMais.zw * 255. + .5));
+  vT1 = iPinta; vT2 = iPinta2; vLz = iLuz; vMs = vec4(iMais.xy, placa - vazio * 64., floor(iMais.w * 255. + .5));
   vFre = gira(iQ, vec3(0, 0, 1));
-  gl_Position = uVP * vec4(vP, 1.);
+  if (puxa > 0.) puxa /= max(abs(dot(vN, vP)), .2 * length(vP)); // de raspão precisa de mais folga
+  gl_Position = uVP * vec4(vP * (1. - puxa), 1.);
 #if !defined(DENTRO) && !defined(PASSE_SOMBRA)
   // embalou: os raios saem de cena e quem aparece é o borrão deles. parada, é o contrário
-  if (raio ? iLuz.y > .99 : peca == 24 && iLuz.y < .01) gl_Position = vec4(0, 0, 2, 1);
+  if (some || (raio ? iLuz.y > .99 : peca == 24 && iLuz.y < .01)) gl_Position = vec4(0, 0, 2, 1);
 #endif
 #ifdef DENTRO
   // o plano de perto do jogo é 22 cm, bom pra rua e péssimo pra porta do lado. aqui dentro a profundidade ganha uma emenda e vai até 6 cm
@@ -83,6 +101,7 @@ void main() {}
 #else
 #incluir mundo
 uniform sampler2D tChapa;
+uniform float uSalao; // ônibus roda de noite com a lâmpada do teto acesa
 uniform vec2 uHorizonte[16]; // tangente da altura do que tem em volta, quanto disso é prédio
 #ifdef HEROI
 uniform vec4 uLampadas[8];
@@ -502,7 +521,7 @@ void main() {
   if (vC < 2 && nv0 < -.3) c = fosco(vec3(.012, .012, .013), n, oc * .5); // avesso da lata: por dentro é forro, não é cor de fábrica
   else if (vC == 0) c = pintura(vT1, nl, v, oc, suj);
   else if (vC == 1) c = pintura(vT2, nl, v, oc, suj);
-  else if (vC == 2) c = envernizar(fosco(vec3(.012, .013, .014), n, oc * .6), nl, v, oc, .03, 1.);
+  else if (vC == 2) c = envernizar(fosco(vec3(.012, .013, .014), n, oc * .6) + uEmissao * uNoite * uSalao * vec3(2.6, 2.5, 2.4), nl, v, oc, .03, 1.);
 #ifndef DENTRO
   else if (vC == 3) c = fosco(alb * mix(1., .6, uMolhado) + suj * .02, n, oc) + reflexo(n, v, .5) * .03 * oc;
 #endif
@@ -532,7 +551,7 @@ void main() {
   else if (vC == 19) c = retrovisor(v);
   else if (vC == 20) c = relogio(n, v, oc, luz);
 #endif
-  else if (vC == 9) { gSol *= .3; c = fosco(alb * .8, n, oc * .5) + uEmissao * uNoite * alb * .4; }
+  else if (vC == 9) { gSol *= .3; c = fosco(alb * .8, n, oc * .5) + uEmissao * uNoite * alb * (.4 + uSalao * vec3(.86, .95, 1.) * (17. + 11. * n.y)); }
   else if (vC == 10) c = envernizar(fosco(alb, n, oc), nl, v, oc, .04, 1.);
   else if (vC == 11) c = borracha(n, v, oc, suj);
   else if (vC == 12) {
