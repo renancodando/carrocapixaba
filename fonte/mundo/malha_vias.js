@@ -1,5 +1,6 @@
 // Asfalto, cruzamento, calçada, meio-fio, acostamento, canteiro e ponte numa malha só por bloco.
 import { Montador, triangular, subdividir, porQuadra, limparAnel } from './montador.js';
+import { viasPerto } from './vizinhanca.js';
 
 export const T = { fita: 0, cruz: 1, calcada: 2, guia: 3, acostamento: 4, canteiro: 5, ilha: 6, concreto: 7, faixa: 8, lomba: 9, aco: 10, refletor: 11 };
 const GUIA = 0.15, VAO_POSTE = 4, COSPE = 3.8;
@@ -176,12 +177,13 @@ export function comCabeceiras(H, vs) {
 
 /** Quebra-molas e faixa de pedestre do OSM grudados na via certa. */
 export function detalhes(b, vs) {
-  const { ot, oxy } = b.s, l = vs.map(() => []);
+  const { ot, oxy } = b.s, l = vs.map(() => []), perto = viasPerto(vs, 6);
   for (let k = 0; k < ot.length; k++) {
     if (ot[k] > 5) continue;
     const x = oxy[k * 2] / 16, z = 1024 - oxy[k * 2 + 1] / 16;
     let melhor = null, dm = 6;
-    vs.forEach((v, i) => {
+    perto(x, z).forEach((i) => {
+      const v = vs[i];
       if (v.ponte && ot[k] === 4) return;
       for (let j = 1; j < v.c.length; j++) {
         const ax = v.p[j * 2 - 2], az = v.p[j * 2 - 1], bx = v.p[j * 2] - ax, bz = v.p[j * 2 + 1] - az, t = Math.min(Math.max(((x - ax) * bx + (z - az) * bz) / (bx * bx + bz * bz || 1), 0), 1), d = Math.hypot(x - ax - bx * t, z - az - bz * t);
@@ -197,7 +199,7 @@ export const perfilLomba = (d, meio, alt) => (Math.abs(d) >= meio ? 0 : alt * Ma
 
 /** todas: as vias daqui mais as que invadem a divisa, só pra guarda-corpo não fechar a pista dos outros. */
 export function malhaVias(vs, det, cz, gs, H, chaoBaixo, todas = vs, oz = 0) {
-  const m = new Montador(32, 6000), col = [], muros = [], pilares = [];
+  const m = new Montador(32, 6000), col = [], muros = [], pilares = [], vizinhas = viasPerto(todas, 6);
   const vert = (x, y, z, v, u, meia, d0, d1, t, piso, f, c, nx = 0, ny = 1, nz = 0) => {
     const k = m.novo(), o = k * 8, h = o * 2, q = o * 4;
     m.f[o] = x; m.f[o + 1] = y; m.f[o + 2] = z; m.f[o + 3] = v;
@@ -434,7 +436,8 @@ export function malhaVias(vs, det, cz, gs, H, chaoBaixo, todas = vs, oz = 0) {
   /** Tem outra pista passando aqui, na msm altura? */
   function noCaminho(v, x, z, y) {
     const r = {};
-    return todas.some((o) => {
+    return vizinhas(x, z).some((k) => {
+      const o = todas[k];
       if (o.a === v.a && o.b === v.b) return false;
       const s = projeta(o, x, z, o.meia + 0.15);
       if (s < 0 || s < 0.05 || s > o.L - 0.05) return false;
@@ -455,7 +458,8 @@ export function malhaVias(vs, det, cz, gs, H, chaoBaixo, todas = vs, oz = 0) {
   /** A rua que passa aqui é de chão? Beira dela é capim, brita é coisa de rodovia. */
   function deTerra(x, z) {
     let d = 6, piso = 0;
-    for (const o of todas) {
+    for (const k of vizinhas(x, z)) {
+      const o = todas[k];
       if (o.ponte) continue;
       const s = projeta(o, x, z, o.meia + d);
       if (s < 0) continue;
@@ -467,7 +471,7 @@ export function malhaVias(vs, det, cz, gs, H, chaoBaixo, todas = vs, oz = 0) {
   /** Classe da rua que encosta neste meio-fio: 0 rodovia … 4 rua de bairro. */
   function ruaDe(x, z) {
     let d = 5, c = 9;
-    for (const o of todas) { if (projeta(o, x, z, o.meia + d) < 0) continue; const q = perto(o, x, z) - o.meia; if (q < d - 0.3 || (q < d + 0.3 && o.classe < c)) { d = Math.min(d, q); c = o.classe; } }
+    for (const k of vizinhas(x, z)) { const o = todas[k]; if (projeta(o, x, z, o.meia + d) < 0) continue; const q = perto(o, x, z) - o.meia; if (q < d - 0.3 || (q < d + 0.3 && o.classe < c)) { d = Math.min(d, q); c = o.classe; } }
     return c;
   }
   function perto(o, x, z) {

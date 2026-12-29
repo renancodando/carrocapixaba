@@ -1,6 +1,7 @@
 // O pedaço do Espírito Santo que tá em volta da câmera: carrega, guarda, desenha e responde "o que tem embaixo da roda?".
 import { gl, programa, criarTextura, assar, recortar, amarrar, UNIDADES, malhaAosPoucos, criarMalha, desenhar, apagarMalha } from '../motor/gl.js';
 import { caixaVisivel, limitar } from '../base/matematica.js';
+import { baixarJson } from '../base/baixar.js';
 import { gradeFixa, alturaNoTriangulo } from './malha_terreno.js';
 import { pisoVia, vizinhas } from './colisao.js';
 import { VOLTA } from './anel.js';
@@ -33,6 +34,7 @@ export class Mundo {
     this.blocos = new Map();
     this.pedidos = new Map();
     this.fila = [];
+    this.folga = 9;  // quantos prontos podem esperar na porta. dirigindo são 2, que cada um pesa uns megas
     this.obra = null;
     this.existe = new Set();
     this.anel = new Set(); // vizinho que ninguém mapeou: o worker inventa, ou avisa que ali é mar
@@ -45,31 +47,39 @@ export class Mundo {
     this.detalhe = nivel.fachada; // até onde sacada e beiral são geometria
   }
 
-  async iniciar(base, andar) {
-    const [ind] = await Promise.all([fetch(`${base}mapa/indice.json`).then((r) => r.json()), this.mat.carregar(base)]);
+  /** Índice e peões não dependem da placa de vídeo: começam antes de tudo, e o entorno vai sendo montado enquanto o resto compila. */
+  abrir(base, x, z) {
+    return (this.aberto ??= this.#contratarTodos(base).then(() => { this.planejar(x, z); this.despachar(); }));
+  }
+
+  async #contratarTodos(base) {
+    const ind = await baixarJson(`${base}mapa/indice.json`);
     for (const [y, l] of Object.entries(ind.b)) for (let k = 0; k < l.length; k += 2) for (let x = 0; x < l[k + 1]; x++) this.existe.add(`${l[k] + x}_${y}`);
     for (const k of this.existe) { const [x, y] = k.split('_').map(Number); for (const [i, j] of VOLTA) { const v = `${x + i}_${y + j}`; if (!this.existe.has(v)) this.anel.add(v); } }
-    this.grade = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.grade);
-    gl.bufferData(gl.ARRAY_BUFFER, gradeFixa(), gl.STATIC_DRAW);
-    const n = Math.min(2, Math.max(1, (navigator.hardwareConcurrency || 4) >> 2));
+    const n = (navigator.hardwareConcurrency || 4) >= 4 ? 2 : 1;
     this.turno = { tipo: 'inicio', base: new URL(base || './', location.href).href, blocos: [...this.existe], longe: this.nivel.longe };
     this.tombos = 0;
     this.peoes = Array.from({ length: n }, (_, i) => this.contratar(i));
-    andar?.(1);
+  }
+
+  async iniciar(base) {
+    this.grade = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.grade);
+    gl.bufferData(gl.ARRAY_BUFFER, gradeFixa(), gl.STATIC_DRAW);
+    await Promise.all([this.aberto, this.mat.carregar(base)]);
   }
 
   /** Peão que nem chegou a carregar (rede piscou no 4G) é trocado. Depois de quatro tombos desiste, e quem tá na tela de espera fica sabendo. */
   contratar(i) {
     const w = new Worker(new URL('./bloco.worker.js', import.meta.url), { type: 'module' });
     w.postMessage(this.turno);
-    w.livre = true;
-    w.onmessage = ({ data }) => { w.livre = true; this.receber(data); };
+    w.serve = new Set(); // o que ele tem na mão
+    w.onmessage = ({ data }) => { w.serve.delete(data.id); this.receber(data); };
     w.onerror = (e) => {
       console.error('montador de blocos', e.message ?? 'não carregou');
-      w.livre = false;
       w.terminate();
-      this.pedidos.delete(w.faz);
+      w.foi = true;
+      for (const k of w.serve) this.pedidos.delete(k);
       if (++this.tombos < 4) setTimeout(() => { this.peoes[i] = this.contratar(i); }, 1200);
     };
     return w;
@@ -93,13 +103,13 @@ export class Mundo {
   }
 
   despachar() {
-    if (this.fila.length > 2) return;
-    for (const w of this.peoes) {
-      if (!w.livre) continue;
+    if (this.fila.length > this.folga) return;
+    // na tela de espera cada um já leva o próximo na mão: se a tela engasgar, ninguém fica de braço cruzado
+    for (let mao = 0; mao < (this.folga > 2 ? 2 : 1); mao++) for (const w of this.peoes) {
+      if (w.foi || w.serve.size > mao) continue;
       const q = this.quer.find(([, k]) => !this.blocos.has(k) && !this.pedidos.has(k));
       if (!q) return;
-      w.livre = false;
-      w.faz = q[1];
+      w.serve.add(q[1]);
       this.pedidos.set(q[1], ++this.id);
       w.postMessage({ id: q[1], bx: q[2], by: q[3] });
     }
@@ -114,6 +124,7 @@ export class Mundo {
       return;
     }
     this.fila.push(r);
+    this.despachar(); // peão não espera o próximo quadro pra saber o que fazer
   }
 
   * subir(r) {
@@ -184,13 +195,14 @@ export class Mundo {
   async encher(cam, raio, andar) {
     if (this.tombos > 3) { this.tombos = 0; this.peoes = this.peoes.map((_, i) => this.contratar(i)); }
     cam = { pos: [...cam.pos] }; // destino é destino: ninguém muda no meio da viagem
+    this.folga = 9;
     this.planejar(cam.pos[0], cam.pos[2]);
     const alvo = this.quer.filter(([, , bx, by]) => { const [ox, oz] = cantoDe(bx, by); return Math.hypot(Math.max(ox - cam.pos[0], 0, cam.pos[0] - ox - LADO), Math.max(oz - cam.pos[2], 0, cam.pos[2] - oz - LADO)) < raio; }).map((q) => q[1]);
     for (let antes = -1, parado = 0, relogio = performance.now(); ;) {
-      this.quadro(cam, 0, 12);
+      this.quadro(cam, 0, 28); // tela de espera na frente: dá pra pegar pesado
       const agora = performance.now(), n = alvo.filter((k) => this.blocos.has(k) || !(this.existe.has(k) || this.anel.has(k))).length;
       andar?.(alvo.length ? n / alvo.length : 1);
-      if (n >= alvo.length) return;
+      if (n >= alvo.length) { this.folga = 2; return; }
       // celular bloqueado no meio da carga não conta como espera, por isso o teto em cada passo
       parado = n !== antes ? 0 : parado + Math.min(agora - relogio, 250);
       if (this.tombos > 3 || parado > 45000) throw new Error('o mapa parou de chegar');

@@ -1,6 +1,7 @@
 // Mar do dia: altura, período e direção vêm do boletim; maré vem da tábua. A conta das ondas é a de verdade (dispersão e tudo).
 import { gl, programa, criarTextura, criarAlvo, usarAlvo, telaCheia, assar, criarMalha, desenhar, gerarMips } from '../motor/gl.js';
 import { sorteador, limitar } from '../base/matematica.js';
+import { baixar } from '../base/baixar.js';
 
 const G = 9.81, SETORES = 12, ONDAS = 30;
 const mod = (a, n) => ((a % n) + n) % n;
@@ -28,8 +29,8 @@ export default class Mar {
 
   /** Mapa grosso de quanto cada lugar enxerga o oceano. Baía e canal não têm onda, só marola. */
   async carregar(url = '') {
-    const r = await fetch(`${url}mapa/abrigo.bin`).catch(() => null);
-    if (!r?.ok) return;
+    const r = await baixar(`${url}mapa/abrigo.bin`).catch(() => null);
+    if (!r) return;
     const b = new Uint8Array(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()), d = new DataView(b.buffer);
     this.abrigo = { x0: d.getInt32(0, true), z0: d.getInt32(4, true), l: d.getInt32(8, true), a: d.getInt32(12, true), passo: d.getInt32(16, true) };
     this.tAbrigo = criarTextura({ formato: 'R8', larg: this.abrigo.l, alt: this.abrigo.a, dados: b.subarray(20) });

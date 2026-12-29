@@ -1,11 +1,10 @@
 // Texturas do mundo: detalhe (pacote CC0), fachada (assada na placa) e tudo que é letra pintada (canvas).
 import { gl, programa, criarTextura, criarAlvo, usarAlvo, apagarAlvo, apagarTextura, telaCheia, gerarMips, preencher, amarrar, UNIDADES } from '../motor/gl.js';
 import { sorteador } from '../base/matematica.js';
+import { baixar } from '../base/baixar.js';
 
 export async function abrirPacote(url) {
-  const r = await fetch(url);
-  if (!r.ok) throw new Error(`${url}: ${r.status}`);
-  let b = await r.arrayBuffer();
+  let b = await (await baixar(url)).arrayBuffer();
   const m = new Uint8Array(b, 0, 2);
   if (m[0] === 0x1f && m[1] === 0x8b) b = await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
   const n = new DataView(b).getUint32(0, true), cab = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n)));
@@ -86,9 +85,15 @@ function pintarPlacas() {
 
 const MUROS = [['VENDE-SE', 'tratar aqui', '#b0121a', '#12307a'], ['GELO E CARVÃO', '24 horas', '#12307a', '#b0121a'], ['ALUGA-SE CASA', 'temporada', '#111418', '#b0121a'], ['FORRÓ DO MIRANTE', 'todo sábado', '#b0121a', '#111418'], ['FRETE E MUDANÇA', 'qualquer bairro', '#0c5a2c', '#111418'], ['PEIXE FRESCO', 'direto do barco', '#12307a', '#0c5a2c']];
 
+/** Até o médio a textura já ia pra metade dps de baixar. Então desce na metade logo, que é 1,5 MB a menos de 4G. */
+export const metade = (nivel) => (nivel.luzCor < 2048 ? '_leve' : '');
+export const pacotesDe = (nivel) => [`tex/detalhes${metade(nivel)}.bin`, `modelos/arvores${metade(nivel)}.bin`];
+
 export class Materiais {
   constructor(nivel) {
     const L = nivel.luzCor < 2048 ? 256 : 512;
+    this.leve = !!metade(nivel);
+    [this.pacote] = pacotesDe(nivel);
     this.detalhe = criarTextura({ tipo: 'lista', larg: L, alt: L, prof: 16, niveis: 'todos', borda: 'repete', aniso: nivel.aniso });
     const F = nivel.luzCor < 2048 ? 192 : 256;
     this.fachada = criarTextura({ tipo: 'lista', larg: F, alt: F, prof: 18, niveis: 'todos', aniso: Math.min(nivel.aniso, 8) });
@@ -99,15 +104,15 @@ export class Materiais {
   }
 
   async carregar(base = '') {
-    const pac = await abrirPacote(`${base}tex/detalhes.bin`);
-    const imgs = await Promise.all(Object.keys(pac).map((k) => createImageBitmap(new Blob([pac[k].bytes], { type: 'image/webp' }), { colorSpaceConversion: 'none' })));
-    const cru = criarTextura({ larg: 1024, alt: 512 });
+    const pac = await abrirPacote(`${base}${this.pacote}`), nomes = Object.keys(pac);
+    const imgs = await Promise.all(nomes.map((k) => createImageBitmap(new Blob([pac[k].bytes], { type: 'image/webp' }), { colorSpaceConversion: 'none' })));
+    const cru = criarTextura({ larg: imgs[0].width, alt: imgs[0].height });
     imgs.forEach((im, i) => {
       preencher(cru, im);
       im.close();
       const a = criarAlvo({ cor: [this.detalhe], camada: i });
       usarAlvo(a);
-      this.p.detalhe.usar().tex('tCru', cru).f('uForca', 3.4);
+      this.p.detalhe.usar().tex('tCru', cru).f('uForca', 3.4 * (this.leve ? pac[nomes[i]].extra : 1));
       telaCheia();
       apagarAlvo(a);
     });

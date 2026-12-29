@@ -1,6 +1,7 @@
 // Marcos capixabas no lugar de verdade: Convento, igreja, farol, antena, porto, píer, navio fundeado e barco de pesca.
 import { gl, programa, criarMalha, desenhar } from '../motor/gl.js';
 import { caixaVisivel, limitar } from '../base/matematica.js';
+import { baixarJson } from '../base/baixar.js';
 import { Obra, MAT } from './obra.js';
 import { MODELOS } from './modelos_marcos.js';
 import { triangular } from './montador.js';
@@ -41,9 +42,7 @@ export default class Marcos {
   }
 
   async carregar(base = '') {
-    const r = await fetch(`${base}mapa/marcos.json`);
-    if (!r.ok) return;
-    const { itens, pieres } = await r.json();
+    const { itens, pieres } = await baixarJson(`${base}mapa/marcos.json`).catch(() => ({ itens: {}, pieres: [] }));
     for (const [t, l] of Object.entries(itens)) for (const [x, y, z, giro, sx, sy, sz, s] of l) {
       // igreja veio com a medida da planta; o modelo tem a dele
       const e = t === 'capela' ? [sx / 10.5, limitar((sx / 10.5 + sz / 22) / 2, 0.75, 1.5), sz / 22] : t === 'matriz' ? [sx / 14.6, limitar((sx / 14.6 + sz / 34) / 2, 0.7, 1.35), sz / 34] : t === 'catedral' ? [sx / 27, 1, sz / 62] : [sx, sy, sz], f = FICHA[t];

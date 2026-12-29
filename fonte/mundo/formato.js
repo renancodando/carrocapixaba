@@ -1,13 +1,13 @@
 // Abre o bloco binário (.bin) gerado pelo ferramentas/mapa/gerar.py e devolve tudo em metro, no eixo do jogo (z cresce pro sul).
+import { baixar } from '../base/baixar.js';
+
 export const BLOCO = 1024;
 export const ORIGEM = [360000, 7750000];
 
 const TIPOS = { u1: Uint8Array, i1: Int8Array, u2: Uint16Array, i2: Int16Array, u4: Uint32Array, i4: Int32Array, f4: Float32Array };
 
-export async function baixarBloco(base, bx, by, sinal) {
-  const r = await fetch(`${base}mapa/b/${bx}_${by}.bin`, { signal: sinal });
-  if (!r.ok) throw new Error(`bloco ${bx}_${by}: ${r.status}`);
-  const b = new Uint8Array(await r.arrayBuffer());
+export async function baixarBloco(base, bx, by) {
+  const b = new Uint8Array(await (await baixar(`${base}mapa/b/${bx}_${by}.bin`)).arrayBuffer());
   // servidor esperto demais às vezes já entrega descompactado. confere o número mágico do gzip antes
   if (b[0] !== 0x1f || b[1] !== 0x8b) return abrir(b.buffer);
   return abrir(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
@@ -56,9 +56,7 @@ export function relevoLonge(u) {
 }
 
 export async function baixarGz(url) {
-  const r = await fetch(url);
-  if (!r.ok) throw new Error(`${url}: ${r.status}`);
-  const b = new Uint8Array(await r.arrayBuffer());
+  const b = new Uint8Array(await (await baixar(url)).arrayBuffer());
   if (b[0] !== 0x1f || b[1] !== 0x8b) return b;
   return new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
 }
@@ -99,7 +97,13 @@ export function vias(b) {
 }
 
 export const cruzamentos = (s) => ({ tipo: s.jt, ...trilhas(s.jxy, s.jn, 16) });
-export const guias = (s) => ({ tipo: s.gt, larg: s.gl, ...trilhas(s.gxy, s.gn, 16) });
+export function guias(s) {
+  const t = trilhas(s.gxy, s.gn, 16), n = t.p.length / 2;
+  let larg = s.gl;
+  // bloco sem rua própria veio com uma largura por calçada, e não por ponto. a calçada saía com largura NaN e sumia do mapa, bem na divisa
+  if (larg.length !== n) { larg = new Uint8Array(n); for (let k = 0; k < s.gn.length; k++) larg.fill(s.gl[k], t.ini[k], t.ini[k + 1]); }
+  return { tipo: s.gt, larg, ...t };
+}
 export const predios = (s) => ({ tipo: s.pt, alt: s.ph, cor: s.pc, n: s.pn, ...trilhas(s.pxy, s.pn, 8) });
 
 export function arvores(s) {

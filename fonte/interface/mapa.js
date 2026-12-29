@@ -2,6 +2,7 @@
 import { Percurso } from '../jogo/percurso.js';
 import { baixarBloco, vias as lerVias } from '../mundo/formato.js';
 import { limitar, saturar } from '../base/matematica.js';
+import { baixarJson } from '../base/baixar.js';
 
 const COR = { mar: '#16405c', terra: '#3a4043', areia: '#8f8058', agua: '#1d4d6c', divisa: '#5b6468', rua: ['#f6c945', '#f7f8f5', '#e4e8e8', '#b9c1c4', '#8a9498', '#777f83', '#6b6a5e'] };
 const LARG = [4.2, 3.4, 2.7, 2, 1.45, 1.1, 0.9], PLACA = 8192;
@@ -22,7 +23,7 @@ class Fila {
 const CUSTO = [0.62, 0.7, 0.8, 0.95, 1.25, 1.5, 4];
 
 export class Atlas {
-  static async abrir() { return new Atlas(await fetch('mapa/atlas.json').then((r) => { if (!r.ok) throw new Error(`atlas ${r.status}`); return r.json(); })); }
+  static async abrir() { return new Atlas(await baixarJson('mapa/atlas.json')); }
 
   constructor(d) {
     const P = (this.passo = d.passo);

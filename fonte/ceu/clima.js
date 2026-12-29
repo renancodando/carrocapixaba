@@ -120,14 +120,19 @@ export class Clima {
     return ar.status === 'fulfilled';
   }
 
+  /** Vai atrás do boletim e marca a próxima. Falhou, tenta de novo em um minuto e meio. */
+  async atualizar(ms, lat, lon) {
+    this.proxima = ms + VALIDADE;
+    this.pos = [lat, lon];
+    const ok = await this.buscar(lat, lon);
+    if (!ok) this.proxima = Date.now() + 90000;
+    return ok;
+  }
+
   /** Chamado todo quadro. Busca sozinho a cada 12 min ou qdo o jogador andou uns 15 km. */
   quadro(dt, ms, lat, lon, elSol) {
     const longe = Math.hypot(lat - this.pos[0], lon - this.pos[1]) > 0.14;
-    if (ms > this.proxima || longe) {
-      this.proxima = ms + VALIDADE;
-      this.pos = [lat, lon];
-      this.buscar(lat, lon).then((ok) => { if (!ok) this.proxima = Date.now() + 90000; });
-    }
+    if (ms > this.proxima || longe) this.atualizar(ms, lat, lon);
     const a = this.manual ? { ...this.alvo, ...this.manual } : this.alvo, v = this.v, k = this.manual ? 0.6 : 0.05;
     for (const c of NUM) v[c] = aproximar(v[c] ?? 0, a[c] ?? 0, k, dt);
     for (const c of ANG) v[c] = (v[c] + (((a[c] - v[c] + 540) % 360) - 180) * (1 - Math.exp(-k * dt)) + 360) % 360;

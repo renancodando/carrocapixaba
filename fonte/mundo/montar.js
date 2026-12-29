@@ -11,6 +11,7 @@ import { mapaBeira } from './beira.js';
 import { cercar } from './pasto.js';
 import { interditar } from './interdicao.js';
 
+const juntar = (...l) => { const r = new Float32Array(l.reduce((t, a) => t + a.length, 0)); let k = 0; for (const a of l) { r.set(a, k); k += a.length; } return r; };
 const lazer = (b, nome, f) => (b[nome] ??= f(b)); // calcula na primeira vez que alguém pede
 
 export const LIMITE = 0.1;
@@ -219,7 +220,7 @@ export async function montar(bx, by, pegar, pintar) {
   // dois blocos pra lá não dá pra saber daqui: conta como mapeado e quem fecha é quem tá do lado
   const real = (x, zz) => { const dx = Math.floor(x / 1024), dy = -Math.floor(zz / 1024); if (Math.abs(dx) > 1 || Math.abs(dy) > 1) return true; const n = em(dx, dy); return !!n && !n.inventado; };
   const ligadas = (no, v) => viz.some((n) => n && lazer(n, 'vias', vias).some((w) => !w.extra && w !== (v.dono ?? v) && (w.a === no || w.b === no))), fim = interditar(vs, R, real, ligadas);
-  const chao = gradeVias([[via.malha.v, via.cru, via.col], ...(extra ? [[extra.malha.v, extra.cru, extra.col]] : [])]), muro = Float32Array.from([...casa.paredes, ...via.muros, ...(extra?.muros ?? []), ...fim.muros, ...interditar(sobra, R, real, ligadas).muros]);
+  const chao = gradeVias([[via.malha.v, via.cru, via.col], ...(extra ? [[extra.malha.v, extra.cru, extra.col]] : [])]), muro = juntar(casa.paredes, via.muros, extra?.muros ?? [], fim.muros, interditar(sobra, R, real, ligadas).muros);
   return {
     bx, by, min, max, terreno, alt: z, err, piso, cor, luz: pele, areia: areia.some((q) => q > 5) ? areia : null, buracos: buracosDe(todas, emVia),
     via: via.malha, casa: casa.malha, chao, muro: gradeParedes(muro, Float32Array.from(plant.troncos)),

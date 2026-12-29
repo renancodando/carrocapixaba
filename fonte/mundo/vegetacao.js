@@ -1,7 +1,7 @@
 // Árvore de perto é malha, de longe é cartaz com 8 vistas. A troca é pontilhada e o TAA esconde a costura. RNCWEB
 import { gl, programa, criarTextura, criarAlvo, usarAlvo, apagarAlvo, apagarTextura, criarMalha, desenhar, apagarMalha, preencher, gerarMips, telaCheia } from '../motor/gl.js';
 import { caixaVisivel } from '../base/matematica.js';
-import { abrirPacote } from './materiais.js';
+import { abrirPacote, pacotesDe } from './materiais.js';
 import { deCopa, deCopaSolta, deMangue, deMastro, deGuardaChuva, dePagode, palmeira, pintarFolha, PASSO } from './arvores_malha.js';
 
 const ESP = 11, FLUTUA = 6;
@@ -34,13 +34,13 @@ export default class Vegetacao {
   }
 
   async carregar(url = '') {
-    const pac = await abrirPacote(`${url}modelos/arvores.bin`), L = this.folha.larg, txt = (n) => JSON.parse(new TextDecoder().decode(pac[n].bytes));
-    const foto = (n, op) => createImageBitmap(new Blob([pac[n].bytes], { type: 'image/webp' }), { colorSpaceConversion: 'none', premultiplyAlpha: 'none', ...op }), menor = L < 1024 ? { resizeWidth: L, resizeHeight: L, resizeQuality: 'high' } : {};
+    const pac = await abrirPacote(`${url}${pacotesDe(this.nivel)[1]}`), L = this.folha.larg, txt = (n) => JSON.parse(new TextDecoder().decode(pac[n].bytes));
+    const foto = (n) => createImageBitmap(new Blob([pac[n].bytes], { type: 'image/webp' }), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
     const pintada = (l) => Promise.all(l.map((c, i) => createImageBitmap(c, { premultiplyAlpha: 'none', resizeWidth: L >> i, resizeHeight: L >> i, resizeQuality: 'high' })));
-    const fotos = ['castanheira', 'oiti', 'ramos'], onde = [0, 1, 3], [cor, jeito, coqueiro] = await Promise.all([Promise.all(fotos.map((n) => foto(`${n}.webp`, menor))), Promise.all(fotos.map((n) => foto(`${n}_n.webp`))), pintada(pintarFolha())]);
+    const fotos = ['castanheira', 'oiti', 'ramos'], onde = [0, 1, 3], [cor, jeito, coqueiro] = await Promise.all([Promise.all(fotos.map((n) => foto(`${n}.webp`))), Promise.all(fotos.map((n) => foto(`${n}_n.webp`))), pintada(pintarFolha())]);
     [cor[0], cor[1], coqueiro[0], cor[2]].forEach((im, i) => { preencher(this.folha, im, i); im.close(); });
     gerarMips(this.folha);
-    const cru = criarTextura({ larg: 1024, alt: 1024 });
+    const cru = criarTextura({ larg: jeito[0].width, alt: jeito[0].height });
     jeito.forEach((im, i) => {
       preencher(cru, im);
       im.close();

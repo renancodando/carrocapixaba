@@ -342,11 +342,13 @@ function ocupar(ocup, topo, xs, zs, id, h) {
 
 /** Metros até a beirada do asfalto mais perto (negativo = em cima da pista). Só enxerga 16 m em volta. */
 function folgaDaRua(vs) {
-  const g = new Map(), r = {};
-  for (const v of vs) for (let q = 0; q < v.L + 3; q += 3) { emVia(v, Math.min(q, v.L), r); const k = (r.x >> 4) * 4096 + (r.z >> 4), l = g.get(k); if (l) l.push(r.x, r.z, v.meia); else g.set(k, [r.x, r.z, v.meia]); }
+  // casa e muro só perguntam de dentro do bloco: duas células de sobra em volta e pronto
+  const N = 68, g = new Array(N * N), r = {}, cel = (q) => (q >> 4) + 2;
+  for (const v of vs) for (let q = 0; q < v.L + 3; q += 3) { emVia(v, Math.min(q, v.L), r); const i = cel(r.x), j = cel(r.z); if (i >= 0 && j >= 0 && i < N && j < N) (g[j * N + i] ??= []).push(r.x, r.z, v.meia); }
   return (x, z) => {
     let m = 16;
-    for (let i = (x >> 4) - 1; i <= (x >> 4) + 1; i++) for (let j = (z >> 4) - 1; j <= (z >> 4) + 1; j++) { const l = g.get(i * 4096 + j); if (l) for (let k = 0; k < l.length; k += 3) m = Math.min(m, Math.hypot(l[k] - x, l[k + 1] - z) - l[k + 2]); }
+    const a = cel(x), b = cel(z), i1 = Math.min(N - 1, a + 1), j1 = Math.min(N - 1, b + 1);
+    for (let j = Math.max(0, b - 1); j <= j1; j++) for (let i = Math.max(0, a - 1); i <= i1; i++) { const l = g[j * N + i]; if (l) for (let k = 0; k < l.length; k += 3) { const dx = l[k] - x, dz = l[k + 1] - z, d = Math.sqrt(dx * dx + dz * dz) - l[k + 2]; if (d < m) m = d; } }
     return m;
   };
 }

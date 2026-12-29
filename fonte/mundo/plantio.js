@@ -2,6 +2,7 @@
 import { sorteador, semente2, limitar } from '../base/matematica.js';
 import { emVia } from './malha_vias.js';
 import { arvores } from './formato.js';
+import { viasPerto } from './vizinhanca.js';
 
 export const ESPECIE = { coqueiro: 0, palmeira: 1, castanheira: 2, ipe: 3, mata: 4, arbusto: 5, eucalipto: 6, casuarina: 7, flamboyant: 8, moca: 9, mangue: 10 };
 
@@ -21,7 +22,7 @@ const distVia = (v, x, z, teto) => {
 
 /** Poste de um bloco. Função separada pq o vizinho também precisa saber onde tem luz. */
 export function postes(b, vs, H) {
-  const l = [], fios = [], r = {};
+  const l = [], fios = [], r = {}, perto = viasPerto(vs, 0.8);
   for (const v of vs) {
     const semente = semente2(Math.round(b.bx * 1024 + v.p[0]), Math.round(b.by * 1024 - v.p[1])), rnd = sorteador(semente), orla = /Beira Mar|Praiana|Dante Michelini|Gil Veloso|Saturnino|Orla|Estudante|Américo Buaiz/i.test(v.nome);
     const vai = v.ponte ? v.classe <= 2 : v.urbana ? v.classe <= 5 && v.L > 16 : v.classe <= 4 && rnd() < 0.55 && v.L > 60;
@@ -33,7 +34,7 @@ export function postes(b, vs, H) {
       const s = ((k + 0.5) * v.L) / n;
       emVia(v, s, r);
       const px = -r.tz * lado, pz = r.tx * lado, x = r.x + px * (v.meia + folga), z = r.z + pz * (v.meia + folga);
-      if (!v.ponte && vs.some((o) => o !== v && o.classe < 5 && Math.abs(o.p[0] - x) < 900 && distVia(o, x, z, o.meia + 0.8) < o.meia + 0.3)) { ant = -1; continue; }
+      if (!v.ponte && perto(x, z).some((q) => { const o = vs[q]; return o !== v && o.classe < 5 && Math.abs(o.p[0] - x) < 900 && distVia(o, x, z, o.meia + 0.8) < o.meia + 0.3; })) { ant = -1; continue; }
       const y = v.ponte ? r.y : H ? H.em(x, z) + (v.urbana ? 0.13 : 0) : 0, alt = metal ? 9.2 : 8.4, braco = metal ? 2.4 : 1.7, luz = v.urbana || v.ponte || v.classe <= 1 && rnd() < 0.15;
       const i = l.length;
       l.push({ x, y, z, giro: Math.atan2(-px, -pz), tipo: metal ? 1 : 0, alt, braco, luz, lx: x - px * braco, lz: z - pz * braco, trafo: !metal && rnd() < 0.14 });
@@ -211,19 +212,27 @@ export function mapaLuz(topo, lado, folga, lampadas) {
       if (d2 < R * R) luz[j * 256 + i] += (h2 / (h2 + d2)) ** 1.9 * (1 - d2 / (R * R)) * p.luz;
     }
   }
-  const DIR = [];
-  for (let k = 0; k < 8; k++) for (const d of [1.2, 2.6, 5, 9, 15]) DIR.push([Math.round(Math.cos(k * 0.785398) * d), Math.round(Math.sin(k * 0.785398) * d), 1 / (d * 4)]);
-  for (let j = 0; j < 256; j++) for (let i = 0; i < 256; i++) {
-    const o = (j + folga) * lado + i + folga;
-    let soma = 0;
-    for (let k = 0; k < 8; k++) {
-      let t = 0;
-      for (let q = 0; q < 5; q++) { const [a, c, inv] = DIR[k * 5 + q]; t = Math.max(t, topo[o + c * lado + a] * inv); }
-      soma += 1 / (1 + t * t);
+  const PASSOS = [1.2, 2.6, 5, 9, 15], pulo = new Int32Array(40), inv = new Float64Array(40);
+  for (let k = 0; k < 40; k++) { const d = PASSOS[k % 5], a = Math.floor(k / 5) * 0.785398; pulo[k] = Math.round(Math.sin(a) * d) * lado + Math.round(Math.cos(a) * d); inv[k] = 1 / (d * 4); }
+  // quadrado de 64 m sem nada em pé nem nele nem em volta enxerga o céu todo: nem faz a conta. na roça isso é quase o bloco inteiro
+  const Q = lado >> 4, cheio = new Uint8Array(Q * Q);
+  for (let j = 0; j < lado; j++) for (let i = 0; i < lado; i++) if (topo[j * lado + i]) cheio[(j >> 4) * Q + (i >> 4)] = 1;
+  const temEmVolta = (a, b) => { for (let j = b - 1; j <= b + 1; j++) for (let i = a - 1; i <= a + 1; i++) if (i >= 0 && j >= 0 && i < Q && j < Q && cheio[j * Q + i]) return true; return false; };
+  ceu.fill(255);
+  for (let b = 0; b < 16; b++) for (let a = 0; a < 16; a++) {
+    if (!temEmVolta(a + (folga >> 4), b + (folga >> 4))) continue;
+    for (let j = b * 16; j < b * 16 + 16; j++) for (let i = a * 16; i < a * 16 + 16; i++) {
+      const o = (j + folga) * lado + i + folga;
+      let soma = 0;
+      for (let k = 0; k < 40; k += 5) {
+        let t = 0;
+        for (let q = k; q < k + 5; q++) { const h = topo[o + pulo[q]] * inv[q]; if (h > t) t = h; }
+        soma += 1 / (1 + t * t);
+      }
+      ceu[j * 256 + i] = Math.round((soma / 8) * 255);
     }
-    poste[j * 256 + i] = Math.min(255, luz[j * 256 + i] * 150);
-    ceu[j * 256 + i] = Math.round((soma / 8) * 255);
   }
+  for (let k = 0; k < 65536; k++) poste[k] = Math.min(255, luz[k] * 150);
   return { poste, ceu };
 }
 

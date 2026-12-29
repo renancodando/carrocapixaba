@@ -3,8 +3,8 @@ const VERSAO = typeof __VERSAO__ === 'undefined' ? null : __VERSAO__;
 export const megas = VERSAO?.megas ?? 0;
 export const daPraGuardar = () => !!VERSAO && 'caches' in window && 'serviceWorker' in navigator;
 
-export function registrar() {
-  if (daPraGuardar()) navigator.serviceWorker.register(`trabalhador.js?casca=${VERSAO.casca}&mundo=${VERSAO.mundo}`).catch(() => {});
+export function registrar(leve) {
+  if (daPraGuardar()) navigator.serviceWorker.register(`trabalhador.js?casca=${VERSAO.casca}&mundo=${VERSAO.mundo}&leve=${leve ? 1 : 0}`).catch(() => {});
 }
 
 /** Código novo lendo arquivo velho é tela de erro pra sempre. Some com o que é de outra versão ANTES de pedir qualquer coisa. */

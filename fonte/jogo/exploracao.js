@@ -3,11 +3,12 @@ import { Percurso } from './percurso.js';
 import { LUGARES } from './lugares.js';
 import { rotaLocal } from '../interface/mapa.js';
 import { deGeo, deUtm } from '../base/geo.js';
+import { baixarJson } from '../base/baixar.js';
 
 const O = {}, PREMIO_LUGAR = 500, PREMIO_CONCHA = 1000, PREMIO_TUDO = 100000;
 let conchas = null;
 export const pontoDe = (l) => (l.utm ? deUtm(...l.utm) : deGeo(...l.geo));
-export async function abrirConchas() { return (conchas ??= await fetch('mapa/conchas.json').then((r) => (r.ok ? r.json() : [])).catch(() => [])); }
+export async function abrirConchas() { return (conchas ??= await baixarJson('mapa/conchas.json').catch(() => [])); }
 
 /** Valores do CTB de verdade: até 20% é média, até 50% é grave, dali pra cima é gravíssima vezes três. */
 export function multaDe(medida, limite) {

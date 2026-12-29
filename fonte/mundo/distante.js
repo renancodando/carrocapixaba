@@ -2,6 +2,7 @@
 import { gl, programa, criarTextura, recortar, criarMalha, apagarMalha, desenhar } from '../motor/gl.js';
 import { caixaVisivel, limitar, misturar, sorteador } from '../base/matematica.js';
 import { relevoLonge, baixarGz, ORIGEM, BLOCO } from './formato.js';
+import { baixarJson } from '../base/baixar.js';
 import { indices, gradeFixa, NOS } from './malha_terreno.js';
 import { esculpir, REGIAO, AGUA } from './anel.js';
 import { porQuadra } from './montador.js';
@@ -68,7 +69,7 @@ export default class Distante {
 
   async carregar(base = '') {
     this.base = base;
-    const [lista, estado, silhueta] = await Promise.all([fetch(`${base}mapa/longe/regioes.json`).then((r) => r.json()), baixarGz(`${base}mapa/distante.bin`), baixarGz(`${base}mapa/silhueta.bin`)]);
+    const [lista, estado, silhueta] = await Promise.all([baixarJson(`${base}mapa/longe/regioes.json`), baixarGz(`${base}mapa/distante.bin`), baixarGz(`${base}mapa/silhueta.bin`)]);
     this.tem = new Set(lista);
     this.estado = relevoLonge(estado);
     const { col, lin } = this.estado, { n, k } = pintar(this.estado, 512, lin, col);

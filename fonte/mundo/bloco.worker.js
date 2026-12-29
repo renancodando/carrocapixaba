@@ -1,5 +1,6 @@
 // Tira o serviço pesado da thread principal: baixa, abre e monta o bloco. RNCWEB
 import { baixarBloco, alturas, baixarGz, relevoLonge, vias } from './formato.js';
+import { baixarJson } from '../base/baixar.js';
 import { Grade } from './grade.js';
 import { esticar } from './interdicao.js';
 import { montar } from './montar.js';
@@ -11,7 +12,7 @@ const guardados = new Map(), regioes = new Map(), inventados = new Map();
 /** Região de 16 km do relevo de longe. Quem pede quase sempre é o mar aberto, então a lista do que existe vem antes. */
 function regiao(tx, ty) {
   const k = `${tx}_${ty}`;
-  if (!regioes.has(k)) regioes.set(k, (longe ??= fetch(`${base}mapa/longe/regioes.json`).then((r) => r.json()).then((l) => new Set(l))).then((tem) => (tem.has(k) ? baixarGz(`${base}mapa/longe/${k}.bin`) : null)).then((u) => { if (!u) return null; const { z, c } = relevoLonge(u); return { c, ...esculpir((i) => z[i], (i) => c[i]) }; }).catch((e) => { regioes.delete(k); longe = null; throw e; }));
+  if (!regioes.has(k)) regioes.set(k, (longe ??= baixarJson(`${base}mapa/longe/regioes.json`).then((l) => new Set(l))).then((tem) => (tem.has(k) ? baixarGz(`${base}mapa/longe/${k}.bin`) : null)).then((u) => { if (!u) return null; const { z, c } = relevoLonge(u); return { c, ...esculpir((i) => z[i], (i) => c[i]) }; }).catch((e) => { regioes.delete(k); longe = null; throw e; }));
   return regioes.get(k);
 }
 

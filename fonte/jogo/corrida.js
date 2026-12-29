@@ -5,6 +5,7 @@ import { DIFICULDADES } from './progresso.js';
 import { CARROS, fichaDe } from '../carros/catalogo.js';
 import { CHAPA_SIRENE, CHAPAS } from '../carros/chapas.js';
 import { deitar, limitar, saturar } from '../base/matematica.js';
+import { baixarJson } from '../base/baixar.js';
 
 const GENTE = ['Zé do Moreno', 'Duda Itaparica', 'Careca da Glória', 'Bia Jacaraípe', 'Neném de Iriri', 'Tonho Aghá', 'Lelê Guriri', 'Manel da Barra', 'Rafa Camburi', 'Nanda Setiba', 'Gugu Meaípe', 'Tchê de Ubu', 'Dona Neusa', 'Cabeça', 'Pri de Regência', 'Marcão da Ilha'];
 const PREMIO = [1, 0.55, 0.32, 0.12, 0.08, 0.05], ESTRELAS = [3, 2, 1];
@@ -12,7 +13,7 @@ const O = {}, A = {};
 const cache = new Map();
 
 export async function abrirPercurso(id) {
-  if (!cache.has(id)) { const r = await fetch(`mapa/corridas/${id}.json`); if (!r.ok) throw new Error(`percurso ${id}: ${r.status}`); cache.set(id, new Percurso(await r.json())); }
+  if (!cache.has(id)) { cache.set(id, new Percurso(await baixarJson(`mapa/corridas/${id}.json`))); }
   return cache.get(id);
 }
 

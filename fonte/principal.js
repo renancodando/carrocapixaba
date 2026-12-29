@@ -35,7 +35,7 @@ if (nao) { const a = abertura(); document.getElementById('painel').append(a.raiz
   jogo.ui = ui;
   addEventListener('pagehide', () => progresso.gravar());
   // registrar só dps do menu na tela: guardar arquivo disputa rede com o carregamento
-  conferir().catch(() => {}).then(() => ui.iniciar()).then(registrar).catch(async (e) => {
+  conferir().catch(() => {}).then(() => ui.iniciar()).then(() => registrar(jogo.nivel.luzCor < 2048)).catch(async (e) => {
     console.error(e);
     // antes de incomodar a pessoa, limpa o que tá guardado e tenta sozinho uma vez
     if (await recomecar()) { location.reload(); return; }

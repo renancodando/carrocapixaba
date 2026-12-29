@@ -232,7 +232,6 @@ export function criarAlvo({ cor = [], prof = null, camada = 0, nivel = 0, face =
   } else if (prof) poe(gl.DEPTH_ATTACHMENT, prof);
   if (cor.length) gl.drawBuffers(cor.map((_, i) => gl.COLOR_ATTACHMENT0 + i));
   else { gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE); }
-  a.ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
   return a;
 }
 

@@ -1,6 +1,7 @@
 // O céu inteiro: atmosfera, nuvens, sombra de nuvem, luz ambiente e exposição. Tudo parcelado pra não engasgar celular.
 import { gl, programa, criarTextura, criarAlvo, usarAlvo, telaCheia, amarrar, gerarMips, criarMalha, desenhar, UNIDADES } from '../motor/gl.js';
 import { aproximar, limitar, misturar, ponto, saturar, suavizar } from '../base/matematica.js';
+import { baixar } from '../base/baixar.js';
 
 // unidade de luz do jogo: 1 = 10 mil lux. Sol fora da atmosfera dá uns 133 mil
 const SOL_FORA = [14.26, 12.59, 12.5];
@@ -70,7 +71,7 @@ export class Ceu {
   }
 
   async carregar() {
-    const [est, lua] = await Promise.all([fetch('ceu/estrelas.bin').then((r) => r.arrayBuffer()), fetch('ceu/lua.webp').then((r) => r.blob()).then((b) => createImageBitmap(b, { imageOrientation: 'flipY' }))]);
+    const [est, lua] = await Promise.all([baixar('ceu/estrelas.bin').then((r) => r.arrayBuffer()), baixar('ceu/lua.webp').then((r) => r.blob()).then((b) => createImageBitmap(b, { imageOrientation: 'flipY' }))]);
     const d = new DataView(est), n = est.byteLength / 6, f = new Float32Array(n * 4);
     for (let i = 0; i < n; i++) f.set([d.getUint16(i * 6, true) / 65535, d.getInt16(i * 6 + 2, true) / 32767, d.getUint8(i * 6 + 4) / 255, d.getUint8(i * 6 + 5) / 255], i * 4);
     this.estrelas = criarMalha([{ dados: f, passo: 16, campos: [[0, 2, gl.FLOAT, 0], [1, 2, gl.FLOAT, 8]] }], null, gl.POINTS);
@@ -339,6 +340,8 @@ export class Ceu {
       this.vez = 0;
       this.fase = 'desenha';
       this.fazerJunto(est.cam);
+      // espera a placa sem travar a tela, senão a barra congela bem no finalzinho
+      for (let n = 0; n < 500 && this.cerca && gl.getSyncParameter(this.cerca, gl.SYNC_STATUS) !== gl.SIGNALED; n++) await new Promise((r) => setTimeout(r, 4));
       this.lerSH(true);
       this.expo = 0;
       this.exposicao(this.medir(est.poste ?? 0, est.acesas ?? 0, est.frente), 0);

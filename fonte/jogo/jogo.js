@@ -24,6 +24,8 @@ import { Carro, PASSO } from '../fisica/carro.js';
 import { paredes, lataria, carros as baterCarros } from '../fisica/batida.js';
 import { deitar, qGirar, saturar, limitar, suavizar } from '../base/matematica.js';
 import { deUtm } from '../base/geo.js';
+import { adiantar, baixarJson } from '../base/baixar.js';
+import { pacotesDe } from '../mundo/materiais.js';
 import { Ambiente } from './ambiente.js';
 import { CameraJogo } from './camera.js';
 import { Transito } from './transito.js';
@@ -55,11 +57,15 @@ export class Jogo {
   }
 
   async iniciar(andar) {
-    const [x, z] = deUtm(...INICIO.utm), base = '';
+    const [x, z] = deUtm(...INICIO.utm), base = '', carro = this.progresso.carro, t0 = performance.now();
+    adiantar('ceu/estrelas.bin', 'ceu/lua.webp', 'mapa/indice.json', ...pacotesDe(this.nivel), `modelos/carros/${carro}_rua.bin`, `modelos/carros/${carro}.bin`, 'mapa/distante.bin', 'mapa/silhueta.bin', 'mapa/longe/regioes.json', 'mapa/abrigo.bin', 'mapa/marcos.json', 'modelos/gente.bin', 'modelos/gado.bin');
     this.ceu = new Ceu(this.nivel);
     this.mundo = new Mundo(this.nivel);
     this.rede = new Rede(this.mundo);
     this.amb = new Ambiente(x, z);
+    // boletim do tempo e montagem de Vila Velha correm por fora, enquanto a placa de vídeo compila
+    const boletim = this.amb.clima.atualizar(Date.now(), ...this.amb.geo).catch(() => {});
+    this.mundo.abrir(base, x, z).catch(() => {});
     this.camera = new CameraJogo(this.rend.cam, this.mundo, this.progresso.ajustes.camera);
     const [fachadas, veg, distante, mar, marcos, grama, objetos, gente, gado, aves, pista, efeitos, carros] = [Fachadas, Vegetacao, Distante, Mar, Marcos, Grama, Objetos, Gente, Gado, Aves, Pista, Efeitos, Carros].map((C) => new C(this.mundo, this.nivel, this.rend));
     Object.assign(this, { objetos, gente, gado, aves, pista, efeitos, carros });
@@ -76,15 +82,16 @@ export class Jogo {
     await compilarTudo();
     andar(0.52, 'Estacionando os carros');
     this.rend.redimensionar();
-    await this.escalar(this.progresso.carro);
+    await this.escalar(carro);
     await this.levar(x, z, INICIO.giro, (f) => andar(0.58 + 0.3 * f, 'Montando Vila Velha'));
     andar(0.9, 'Olhando o céu lá fora');
     this.amb.quadro(0.016, this.rend.cam.pos, this.mundo, [0, 0, -1]);
-    await Promise.race([espera(2500), this.amb.clima.buscar(...this.amb.geo)]).catch(() => {});
+    await Promise.race([espera(Math.max(400, 4000 - performance.now() + t0)), boletim]);
     this.rend.cam.frente = [0, 0.05, -1];
     await this.ceu.aquecer(this.rend.quadro, this.amb.quadro(0.016, this.rend.cam.pos, this.mundo, this.rend.cam.frente));
     andar(1, 'Pronto');
     this.estado = 'menu';
+    this.carros.trazerRua().catch((e) => console.warn('carros da rua', e.message));
     requestAnimationFrame((t) => this.laco(t));
   }
 
@@ -132,6 +139,7 @@ export class Jogo {
     this.outros.length = 0;
     this.transito.limpar();
     this.gente.limpar();
+    if (this.estado !== 'abrindo') await this.carros.trazerRua();
     await this.mundo.encher(cam, this.nivel.raio > 2 ? 900 : 700, andar);
     const r = this.rede.renascer(x, z, giro);
     this.pousar(this.jogador, r?.x ?? x, r?.z ?? z, r?.giro ?? giro, 0, r && !Number.isNaN(r.y) ? r.y + 2 : 1e4);
@@ -166,7 +174,7 @@ export class Jogo {
     this.avisar('modo', modo);
   }
   /** Lista das corridas (json leve, só o cabeçalho de cada uma). */
-  async provas() { return (this.listaProvas ??= await fetch('mapa/corridas.json').then((r) => r.json())); }
+  async provas() { return (this.listaProvas ??= await baixarJson('mapa/corridas.json')); }
   async correr(id, andar) {
     const info = (await this.provas()).corridas.find((c) => c.id === id);
     this.modo?.fim?.();

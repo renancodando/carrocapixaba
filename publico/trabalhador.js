@@ -1,13 +1,15 @@
 // Segura o jogo no aparelho: abre sem internet e não baixa o mesmo quarteirão duas vezes.
 // Casca muda a cada versão, mundo só muda quando o mapa muda. Atualizar o jogo não pode custar 60 MB de 4G.
 const v = new URL(location).searchParams, CASCA = `casca-${v.get('casca')}`, MUNDO = `mundo-${v.get('mundo')}`, GUARDADO = `guardado-${v.get('mundo')}`;
-const LIMITE = 1400, DADO = /\/(mapa|modelos|tex|ceu)\//;
+const LEVE = v.get('leve') === '1', LIMITE = 1400, DADO = /\/(mapa|modelos|tex|ceu)\//;
 let postos = 0;
 
 // RNCWEB
 self.addEventListener('install', (e) => e.waitUntil((async () => {
   const lista = await fetch('pacote.json', { cache: 'no-store' }).then((r) => r.json()), [casca, mundo] = await Promise.all([caches.open(CASCA), caches.open(MUNDO)]);
-  await Promise.all([casca.addAll(['./', ...lista.casca]), ...lista.base.map(async (u) => { if (!(await mundo.match(u))) await mundo.add(u); })]);
+  // textura tem versão de celular e de pc: guarda só a que esse aparelho usa
+  const minha = (u) => { const irma = u.includes('_leve.') ? u.replace('_leve.', '.') : u.replace(/\.bin$/, '_leve.bin'); return !lista.base.includes(irma) || u.includes('_leve.') === LEVE; };
+  await Promise.all([casca.addAll(['./', ...lista.casca]), ...lista.base.filter(minha).map(async (u) => { if (!(await mundo.match(u))) await mundo.add(u); })]);
   await self.skipWaiting();
 })()));
 

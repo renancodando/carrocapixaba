@@ -2,12 +2,15 @@
 const CEL = 4, N = 256; // 256 células de 4 m = 1024 m
 
 function encher(n, caixa, larg = N, cel = CEL) {
-  const conta = new Uint32Array(larg * larg + 1), cel0 = (v) => Math.min(larg - 1, Math.max(0, Math.floor(v / cel)));
-  const passa = (fn) => { for (let k = 0; k < n; k++) { const c = caixa(k); if (!c) continue; const i1 = cel0(c[2]), j1 = cel0(c[3]); for (let j = cel0(c[1]); j <= j1; j++) for (let i = cel0(c[0]); i <= i1; i++) fn(j * larg + i, k); } };
-  passa((q) => { conta[q + 1]++; });
+  const conta = new Uint32Array(larg * larg + 1), cel0 = (v) => Math.min(larg - 1, Math.max(0, Math.floor(v / cel))), de = new Uint8Array(n * 4), c = [0, 0, 0, 0];
+  for (let k = 0, o = 0; k < n; k++, o += 4) {
+    if (!caixa(k, c)) { de[o] = 1; continue; } // início depois do fim: não entra em célula nenhuma
+    for (let q = 0; q < 4; q++) de[o + q] = cel0(c[q]);
+    for (let j = de[o + 1]; j <= de[o + 3]; j++) for (let i = de[o]; i <= de[o + 2]; i++) conta[j * larg + i + 1]++;
+  }
   for (let i = 0; i < larg * larg; i++) conta[i + 1] += conta[i];
   const lista = new Uint32Array(conta[larg * larg]), usado = conta.slice(0, larg * larg);
-  passa((q, k) => { lista[usado[q]++] = k; });
+  for (let k = 0, o = 0; k < n; k++, o += 4) for (let j = de[o + 1]; j <= de[o + 3]; j++) for (let i = de[o]; i <= de[o + 2]; i++) lista[usado[j * larg + i]++] = k;
   return { conta, lista };
 }
 
@@ -22,21 +25,26 @@ export function gradeVias(pecas) {
     for (const c of col) {
       const a = idx[c] * 8, b = idx[c + 1] * 8, d = idx[c + 2] * 8;
       if (Math.max(f[a], f[b], f[d]) < -1 || Math.max(f[a + 2], f[b + 2], f[d + 2]) < -1 || Math.min(f[a], f[b], f[d]) > 1025 || Math.min(f[a + 2], f[b + 2], f[d + 2]) > 1025) continue;
-      tri.set([f[a], f[a + 1], f[a + 2], f[b], f[b + 1], f[b + 2], f[d], f[d + 1], f[d + 2]], k * 9);
-      us.set([i16[a * 2 + 8], i16[b * 2 + 8], i16[d * 2 + 8], i16[a * 2 + 9]], k * 4);
-      tipo.set([u8[a * 4 + 24], u8[a * 4 + 25] & 7, u8[a * 4 + 26], u8[a * 4 + 27]], k * 4);
-      barro.set([a, b, d].map((v) => Math.max(sujo(v), 0) * 255), k * 3);
+      const t = k * 9, q = k * 4, w = k * 3;
+      for (let e = 0; e < 3; e++) { tri[t + e] = f[a + e]; tri[t + 3 + e] = f[b + e]; tri[t + 6 + e] = f[d + e]; }
+      us[q] = i16[a * 2 + 8]; us[q + 1] = i16[b * 2 + 8]; us[q + 2] = i16[d * 2 + 8]; us[q + 3] = i16[a * 2 + 9];
+      tipo[q] = u8[a * 4 + 24]; tipo[q + 1] = u8[a * 4 + 25] & 7; tipo[q + 2] = u8[a * 4 + 26]; tipo[q + 3] = u8[a * 4 + 27];
+      barro[w] = Math.max(sujo(a), 0) * 255; barro[w + 1] = Math.max(sujo(b), 0) * 255; barro[w + 2] = Math.max(sujo(d), 0) * 255;
       k++;
     }
   }
-  const g = encher(k, (q) => { const o = q * 9; return [Math.min(tri[o], tri[o + 3], tri[o + 6]), Math.min(tri[o + 2], tri[o + 5], tri[o + 8]), Math.max(tri[o], tri[o + 3], tri[o + 6]), Math.max(tri[o + 2], tri[o + 5], tri[o + 8])]; });
+  const g = encher(k, (q, c) => { const o = q * 9; c[0] = Math.min(tri[o], tri[o + 3], tri[o + 6]); c[1] = Math.min(tri[o + 2], tri[o + 5], tri[o + 8]); c[2] = Math.max(tri[o], tri[o + 3], tri[o + 6]); c[3] = Math.max(tri[o + 2], tri[o + 5], tri[o + 8]); return true; });
   return { tri: tri.slice(0, k * 9), tipo: tipo.slice(0, k * 4), us: us.slice(0, k * 4), barro: barro.slice(0, k * 3), ...g };
 }
 
 /** paredes e muretas: [x0, z0, x1, z1, base, topo]; troncos: [x, z, raio] */
 export function gradeParedes(segs, troncos) {
-  const g = encher(segs.length / 6, (k) => { const o = k * 6; if (Math.max(segs[o], segs[o + 2]) < -3 || Math.max(segs[o + 1], segs[o + 3]) < -3 || Math.min(segs[o], segs[o + 2]) > 1027 || Math.min(segs[o + 1], segs[o + 3]) > 1027) return null; return [Math.min(segs[o], segs[o + 2]) - 0.1, Math.min(segs[o + 1], segs[o + 3]) - 0.1, Math.max(segs[o], segs[o + 2]) + 0.1, Math.max(segs[o + 1], segs[o + 3]) + 0.1]; }, 128, 8);
-  const t = encher(troncos.length / 3, (k) => { const o = k * 3; return [troncos[o] - troncos[o + 2], troncos[o + 1] - troncos[o + 2], troncos[o] + troncos[o + 2], troncos[o + 1] + troncos[o + 2]]; }, 128, 8);
+  const g = encher(segs.length / 6, (k, c) => {
+    const o = k * 6;
+    c[0] = Math.min(segs[o], segs[o + 2]) - 0.1; c[1] = Math.min(segs[o + 1], segs[o + 3]) - 0.1; c[2] = Math.max(segs[o], segs[o + 2]) + 0.1; c[3] = Math.max(segs[o + 1], segs[o + 3]) + 0.1;
+    return c[2] >= -2.9 && c[3] >= -2.9 && c[0] <= 1026.9 && c[1] <= 1026.9;
+  }, 128, 8);
+  const t = encher(troncos.length / 3, (k, c) => { const o = k * 3, r = troncos[o + 2]; c[0] = troncos[o] - r; c[1] = troncos[o + 1] - r; c[2] = troncos[o] + r; c[3] = troncos[o + 1] + r; return true; }, 128, 8);
   return { segs, conta: g.conta, lista: g.lista, troncos, tconta: t.conta, tlista: t.lista };
 }
 
