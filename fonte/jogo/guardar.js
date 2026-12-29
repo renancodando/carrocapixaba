@@ -7,6 +7,25 @@ export function registrar() {
   if (daPraGuardar()) navigator.serviceWorker.register(`trabalhador.js?casca=${VERSAO.casca}&mundo=${VERSAO.mundo}`).catch(() => {});
 }
 
+/** Código novo lendo arquivo velho é tela de erro pra sempre. Some com o que é de outra versão ANTES de pedir qualquer coisa. */
+export async function conferir() {
+  if (!daPraGuardar()) return;
+  const velhos = (await caches.keys()).filter((n) => /^(mundo|guardado)-/.test(n) && !n.endsWith(`-${VERSAO.mundo}`));
+  await Promise.all(velhos.map((n) => caches.delete(n)));
+}
+
+/** Zera tudo que tá guardado e diz se vale recarregar. Sem internet não mexe em nada: apagar aí era perder o jogo. */
+export async function recomecar() {
+  try {
+    if (!VERSAO || sessionStorage.getItem('recomecou') > Date.now() - 60000) return false;
+    if (!(await fetch(`pacote.json?${Date.now()}`, { cache: 'no-store', signal: AbortSignal.timeout(6000) })).ok) return false;
+    sessionStorage.setItem('recomecou', Date.now());
+    await Promise.all(((await navigator.serviceWorker?.getRegistrations()) ?? []).map((r) => r.unregister()));
+    if ('caches' in window) await Promise.all((await caches.keys()).map((n) => caches.delete(n)));
+    return true;
+  } catch { return false; }
+}
+
 const abrir = () => caches.open(`guardado-${VERSAO.mundo}`);
 
 export async function jaGuardou() {
