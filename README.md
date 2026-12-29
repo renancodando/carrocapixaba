@@ -68,8 +68,9 @@ A coordenada mandada pros serviços de tempo é arredondada em 2 casas e é a do
 Corpo rígido com seis graus de liberdade a 240 passos por segundo.
 
 - **Pneu.** Curva de Pacejka combinada com relaxamento, cambagem, temperatura de superfície e de miolo, desgaste e aquaplanagem. Guia alta em velocidade fura, e o carro passa a rodar no aro.
-- **Carro.** Suspensão por roda com mergulho e rolagem, barra estabilizadora, câmbio, embreagem, semi-eixo que torce, diferencial autoblocante, turbo com atraso, freio que cansa. ABS, tração e estabilidade são de verdade e dá pra desligar um por um.
-- **Ar.** Vácuo atrás do rival, ar sujo na curva, vento lateral na ponte.
+- **Tempo.** O asfalto esquenta com o sol e a nuvem que estão lá fora agora e passa de 55 °C num meio-dia de verão: a borracha sente, o ar quente tira uns cavalos do motor e aparece miragem no fim da reta. A primeira chuva sobe o óleo da pista e escorrega mais que a pista lavada.
+- **Carro.** Suspensão por roda com mergulho e rolagem, eixo que esterça um pouco sozinho qdo o carro deita, barra estabilizadora, câmbio, embreagem, semi-eixo que torce, diferencial autoblocante, turbo com atraso. Roda girando é giroscópio: no ar, acelerar levanta o bico e frear afunda. Freio cansa, e o de lona some dps de atravessar água. ABS, tração e estabilidade são de verdade e dá pra desligar um por um.
+- **Ar.** Vácuo atrás do rival, ar sujo na curva, vento lateral na ponte e o empurrão de quem passa do lado de ônibus.
 - **Chão.** Buraco, poça, barro e areia são sentidos no msm lugar onde são desenhados. Areia fofa afunda, água segura, e o carro boia mal.
 - **Batida.** Lataria amassa e risca onde pegou, farol quebra, radiador solta vapor. Placa, cone, cerca, cadeira e guarda-sol saem voando com o peso que têm. Boi não sai voando.
 
@@ -83,7 +84,7 @@ São quatro níveis, de Leve a Ultra. O jogo escolhe pelo aparelho e ajusta a re
 |---|---|---|---|
 | Triângulos por quadro, em mil | 250 a 370 | 420 a 600 | 520 a 770 |
 
-Até o menu abrir descem 6,3 MB, com 250 kB de código. O mapa chega em blocos de 1 km com uns 25 kB cada, montados fora da linha principal. Quem quiser o estado inteiro no bolso baixa os 74 MB nos ajustes e joga sem sinal.
+Até o menu abrir descem 6,3 MB, com 250 kB de código. O mapa chega em blocos de 1 km com uns 25 kB cada, montados fora da linha principal. Quem quiser o estado inteiro no bolso baixa os 71 MB nos ajustes e joga sem sinal.
 
 ## Pastas
 
@@ -147,6 +148,7 @@ python marcos.py && python atlas.py && python abrigo.py && node silhueta.mjs && 
 | `python vias.py --respiro` | Canteiro entre as pistas de avenida |
 | `python gerar.py --ruas` | Ruas, esquinas e guias dos blocos prontos |
 | `python gerar.py --mangue` ou `--mato` | Mangue ou mata |
+| `python gerar.py --foto` | Cor do chão, onde faltava foto aérea |
 | `python marcos.py --barcos` | Barcos e navios |
 
 Mudou rua? Roda `node ferramentas/mapa/circuitos.mjs` da raiz, que ele traça as provas de novo.

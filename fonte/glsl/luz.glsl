@@ -36,7 +36,9 @@ vec3 farol(vec3 p, vec3 n, vec3 cor) {
   float corte = sobe + .004 - uFarolD.w * .3 - .2 * clamp(esp, 0., .35);
   float facho = smoothstep(.03, -.014, corte) * (.08 + .92 / (1. + corte * corte * 90.)) * (.08 + .92 * exp(-esp * esp * 5.5)) * smoothstep(.4, .86, c) * 1.5;
   float nl = max(dot(n, -l), 0.) * .85 + .15 * float(dot(n, -l) > 0.);
-  vec3 r = vec3(1., .95, .86) * (uFarolP.w * facho * nl / (d2 * .55 + 3.));
+  // o olho segura o clarão de quem tá perto. sem isso canela de pedestre virava lâmpada fluorescente
+  float lume = uFarolP.w * facho * nl / (d2 * .55 + 3.) * 1.2;
+  vec3 r = vec3(1., .95, .86) * (lume / (1. + lume * .3));
   // lanterna pinta o chão de vermelho atrás do carro, e no freio a rua inteira fica sabendo
   vec3 t = p - uFarolP.xyz + uFarolD.xyz * uPoste.w;
   float t2 = dot(t, t);

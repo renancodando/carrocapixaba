@@ -308,7 +308,7 @@ export class Jogo {
     for (const c of quem) {
       c.vacuo = c.arSujo = 1;
       c.sopros = null;
-      if (c.dormindo || c.vel < 12) continue;
+      if (c.dormindo) continue;
       const o = c.origem();
       for (const a of todos) {
         if (a === c) continue;
@@ -316,6 +316,7 @@ export class Jogo {
         if (dx * dx + dz * dz > 2700) continue;
         const g = a.giro, fx = g === undefined ? a.Z[0] : Math.sin(g), fz = g === undefined ? a.Z[2] : Math.cos(g), va = a.vel;
         if (va > 6 && a.meta.larg * a.meta.alt > 5) this.soprar(c, a, ax, az, fx, fz);
+        if (c.vel < 12) continue;
         const d = -(dx * fx + dz * fz) - (a.meta.compr + c.meta.compr) / 2, l = Math.abs(dx * fz - dz * fx), larg = a.meta.larg * 0.62 + Math.max(d, 0) * 0.075;
         if (d < 0 || d > 48 || l > larg * 1.6 || va < 8) continue;
         const k = Math.exp(-d / 17) * saturar(1.6 - l / larg) * saturar(va / 24) * Math.min(1.35, (a.meta.larg * a.meta.alt) / 2.5);

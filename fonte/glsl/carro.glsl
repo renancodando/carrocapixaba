@@ -181,6 +181,18 @@ vec3 lampadas(vec3 n, vec3 v, float rug, vec3 f0) {
 #endif
   return s;
 }
+// lente de lanterna: lâmpada no meio, prisma espalhando e a beirada escura. acesa por igual ela parecia adesivo.
+// barra de LED é chapa reta virada pra trás, então pela normal ela já sai inteira acesa
+vec3 lente(vec3 n, vec3 borda, vec3 meio, float fraca, float forte) {
+  if (fraca + forte <= 0.) return vec3(0);
+  float k = smoothstep(.0085, .003, max(fwidth(vL.x), fwidth(vL.y))), c = abs(dot(n, vFre));
+  c *= c * c;
+  float miolo = c * c, prisma = 1. + k * (.45 * sin(vL.x * 390.) * sin(vL.y * 390.) - .16 * step(.8, fract(vL.y * 38.)));
+  // o olho lê vermelho fundo na lanterna e quase laranja no freio. sem teto as duas estouravam no msm rosa
+  fraca /= 1. + fraca * .85;
+  forte /= 1. + forte * .12;
+  return (borda * fraca + mix(borda, meio, miolo) * forte) * mix(.12, 1., miolo) * prisma;
+}
 vec3 reflexo(vec3 n, vec3 v, float rug) {
   return entorno(reflect(-v, n), rug);
 }
@@ -410,11 +422,11 @@ void main() {
     luz = vec3(1., .95, .86) * uEmissao * vLz.x * (2600. + 3.2e5 * vLz.x * pow(fr, 34.) + 2.2e4 * fr * fr * fr);
   } else if (vC == 6) {
     c = envernizar(fosco(vec3(.3, .008, .008), n, oc), nl, v, oc, .03, 1.);
-    float tr = .3 + .7 * max(-dot(v, vFre), 0.), g = .7 + .3 * step(.3, fract(vL.y * 38.));
-    luz = vec3(1., .035, .02) * uEmissao * tr * g * (min(vLz.x, .5) * 900. + vLz.y * 7000.);
+    float tr = .3 + .7 * max(-dot(v, vFre), 0.);
+    luz = lente(n, vec3(1., .026, .012), vec3(1., .1, .03), uEmissao * tr * min(vLz.x, .5) * 900., uEmissao * tr * vLz.y * 7000.);
   } else if (vC == 7) {
     c = envernizar(fosco(vec3(.62, .2, .015), n, oc), nl, v, oc, .03, 1.);
-    luz = vec3(1., .36, .02) * uEmissao * 8000. * (vL.x > 0. ? vLz.z : vLz.w);
+    luz = lente(n, vec3(1., .3, .015), vec3(1., .42, .05), 0., uEmissao * 8000. * (vL.x > 0. ? vLz.z : vLz.w));
   } else if (vC == 8) { c = envernizar(fosco(vec3(.6), n, oc), nl, v, oc, .03, 1.); luz = vec3(1., .97, .9) * uEmissao * 6000. * vMs.x; }
 #ifdef DENTRO
   else if (vC == 3) c = forrar(alb, n, v, .75, oc);
@@ -428,7 +440,7 @@ void main() {
   else if (vC == 12) {
     vec2 q = vec2(mod(vMs.z, 4.), floor(vMs.z / 4.));
     vec3 t = texture(tChapa, (q + clamp(vCor.xy, .004, .996)) * vec2(.25, 1. / 12.)).rgb;
-    c = envernizar(fosco(t * .85, n, max(oc, .5)), n, v, oc, .15, .6);
+    c = envernizar(fosco(t * .85, n, max(oc, .5)), n, v, oc, .4, .6); // película é semifosca. lisa, o sol das três apagava a letra inteira
     luz = t * uEmissao * step(vFre.x * n.x + vFre.z * n.z, 0.) * vLz.x * 13.; // luzinha da placa
   } else if (vC == 17) {
     vec3 t = texture(tChapa, (vec2(3., 11.) + clamp(vCor.xy, .01, .99)) * vec2(.25, 1. / 12.)).rgb;
