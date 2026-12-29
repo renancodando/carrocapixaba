@@ -91,8 +91,9 @@ export class Materiais {
     const F = nivel.luzCor < 2048 ? 192 : 256;
     this.fachada = criarTextura({ tipo: 'lista', larg: F, alt: F, prof: 18, niveis: 'todos', aniso: Math.min(nivel.aniso, 8) });
     this.fachadaN = criarTextura({ tipo: 'lista', larg: F, alt: F, prof: 18, niveis: 'todos' });
+    this.dentro = criarTextura({ tipo: 'lista', larg: F * 2, alt: F, prof: 16, niveis: 'todos', borda: 'repete', bordaV: 'prende' });
     this.placas = criarTextura({ larg: 1024, alt: 1024, niveis: 'todos', aniso: nivel.aniso });
-    this.p = { detalhe: programa('detalhe_assar'), fachada: programa('fachada_assar') };
+    this.p = { detalhe: programa('detalhe_assar'), fachada: programa('fachada_assar'), loja: programa('loja_assar') };
   }
 
   async carregar(base = '') {
@@ -121,6 +122,15 @@ export class Materiais {
       }
       gerarMips(t);
     });
+    this.p.loja.usar();
+    for (let i = 0; i < 16; i++) {
+      const a = criarAlvo({ cor: [this.dentro], camada: i });
+      usarAlvo(a);
+      this.p.loja.f('uCamada', i);
+      telaCheia();
+      apagarAlvo(a);
+    }
+    gerarMips(this.dentro);
     preencher(this.placas, pintarPlacas());
     gerarMips(this.placas);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);

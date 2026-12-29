@@ -32,6 +32,7 @@ void main() { if (vT.x == 6 && fract(vUV.x / .13) > .3 && vUV.y > .3) discard; }
 uniform sampler2DArray tFachada;
 uniform sampler2DArray tFachadaN;
 uniform sampler2D tPlacas;
+uniform mediump sampler2DArray tDentro;
 uniform vec4 uJanela; // casa acesa, loja aberta, relógio
 in vec3 vP;
 in vec3 vN;
@@ -95,7 +96,7 @@ vec3 vizinhanca(vec3 r, float oc, vec3 ceu) {
   return mix(l, ceu, smoothstep(h - .03, h + .03, r.y));
 }
 // raio contra a caixa da sala: olha pra dentro do cômodo de verdade em vez de colar adesivo preto no vidro
-vec3 comodo(vec3 r, vec3 o, vec3 cx, vec2 h, bool loja, out float fundo) {
+vec3 comodo(vec3 r, vec3 o, vec3 cx, vec2 h, out float fundo) {
   r += sign(r) * 1e-4;
   vec3 k = (step(0., r) * cx - o) / r;
   float a = min(k.x, min(k.y, k.z));
@@ -103,11 +104,6 @@ vec3 comodo(vec3 r, vec3 o, vec3 cx, vec2 h, bool loja, out float fundo) {
   fundo = q.z;
   if (a == k.y) return r.y > 0. ? vec3(.6) : mix(vec3(.2, .12, .07), vec3(.36, .34, .31), step(.5, h.y)) * (.85 + .15 * step(.5, fract(q.x * 1.6)));
   if (a == k.x) { q.xz = q.zx; h = h.yx; }
-  if (loja) { // prateleira cheia de coisa colorida
-    vec2 g = vec2(q.x / .16, q.y / .42), c = floor(g), f = fract(g);
-    vec3 p = acaso3(c + floor(h.x * 91.)) * vec3(.62, .5, .42) + .05;
-    return q.y > 2.35 || q.y < .15 ? tom : mix(vec3(.16, .13, .1), p, step(.1, f.x) * step(f.x, .9) * step(.12, f.y) * step(f.y, .55 + .4 * acaso(c + 5.)));
-  }
   vec2 m = vec2(q.x - cx.x * (.25 + .5 * h.x), q.y - 1.55);
   if (abs(m.x) < .42 && abs(m.y) < .3) { // quadro da sala: moldura escura e uma paisagem desbotada, que é o que todo mundo tem
     vec3 p = acaso3(vec2(h.x * 77., h.y * 31.));
@@ -116,6 +112,31 @@ vec3 comodo(vec3 r, vec3 o, vec3 cx, vec2 h, bool loja, out float fundo) {
   }
   if (q.y < .85 && abs(q.x - cx.x * h.y) < .95) return mix(vec3(.13, .08, .05), vec3(.2, .22, .26), h.x); // sofá
   return tom;
+}
+// que tipo de comércio mora atrás de cada letreiro: 0 prateleira, 1 mesa e balcão, 2 roupa, 3 lavanderia, 4 salão, 5 vazia, 6 feira e carne, 7 oficina
+const int RAMO[32] = int[32](1, 1, 0, 0, 1, 4, 0, 1, 6, 4, 7, 1, 0, 0, 1, 0, 6, 1, 0, 0, 7, 0, 1, 2, 6, 2, 1, 3, 4, 1, 5, 7);
+// a loja vem assada em planos: parede do fundo e duas fileiras de móvel. aqui só se acha onde o olhar bate em cada um
+vec3 vitrine(vec3 r, vec3 o, vec3 cx, float ramo, float h, float passo, out float fundo, out float luz) {
+  r += sign(r) * 1e-4;
+  vec3 k = (step(0., r) * cx - o) / r, c;
+  float a = min(k.x, min(k.y, k.z)), nivel = log2(max(passo, 1e-4) * float(textureSize(tDentro, 0).x) * .164), lado = h > .5 ? -.164 : .164;
+  vec3 q = o + r * a;
+  luz = 0.; fundo = q.z;
+  if (a == k.y) {
+    if (r.y > 0.) { c = vec3(.5); luz = step(abs(fract(q.x / 2.4 + h) - .5), .26) * step(abs(abs(q.z - 2.1) - .9), .06); } // lâmpada tubular, que loja nenhuma apaga
+    else { vec2 w = abs(fract(q.xz / .45) - .5); c = mix(vec3(.36, .33, .28), vec3(.46, .46, .43), h) * (1. - .3 * smoothstep(.46, .49, max(w.x, w.y)) * step(passo, .02)); }
+  } else {
+    vec4 t = textureLod(tDentro, vec3((a == k.x ? q.z + 3. * h : q.x) * lado, q.y / cx.y, ramo * 2.), nivel);
+    c = t.rgb * t.rgb; luz = t.a;
+  }
+  for (float i = 1.; i >= 0.; i--) {
+    float z = 1.1 + 1.5 * i, d = (z - o.z) / r.z;
+    if (d > a) continue;
+    vec4 t = textureLod(tDentro, vec3((o.x + r.x * d + 2.3 * i) * lado, (o.y + r.y * d) / cx.y, ramo * 2. + 1.), nivel);
+    float m = smoothstep(.2, .7, t.a);
+    c = mix(c, t.rgb * t.rgb, m); luz *= 1. - m; fundo = mix(fundo, z, m);
+  }
+  return c;
 }
 void main() {
   int t = vT.x;
@@ -138,9 +159,11 @@ void main() {
     int k = t == 11 || larg < 1.5 ? 0 : modulo(t, cel, nc, vD.y, frente, est, s, loja);
     if ((k == 7 || k == 8) && dist < uJanela.w * (.86 + .14 * grao(gl_FragCoord.xy + 5.588 * mod(uQuadroN, 8.)))) k = 17;
     vec4 a = vec4(1), b = vec4(.5, .5, .5, 0.);
+    // o letreiro cobre dois módulos, então a loja também
+    float dupla = floor(g.x / 2.), letreiro = floor(acaso(vec2(dupla, s)) * 31.99), vaos = min(nc - dupla * 2., 2.);
     if (k > 0) {
       if (perto > 0.) { // profundidade falsa mas honesta: o vidro fica pra dentro da parede
-        float fundo = k == 16 ? 1.3 : k == 7 || k == 8 ? .9 : .5;
+        float fundo = k == 12 || k == 14 ? .16 : k == 16 ? 1.3 : k == 7 || k == 8 ? .9 : .5;
         vec3 vt = vec3(dot(v, tan), v.y, dot(v, -n));
         vec2 passo = vt.xy / max(vt.z, .2) * fundo / vec2(lc, pe), q = f, lim = vec2(.004, .996);
         float h0 = .5;
@@ -157,6 +180,13 @@ void main() {
       a = textureGrad(tFachada, vec3(f, k), dx, dy);
       b = textureGrad(tFachadaN, vec3(f, k), dx, dy);
       a.rgb *= a.rgb;
+      if (k == 12 && f.y < .85) { // porta de enrolar: metade é zinco cru, a outra o dono pintou com a tinta que sobrou da fachada
+        float q = acaso(vec2(cel.x * 1.7, s * .3)), pe1 = smoothstep(1.2, 0., vUV.y);
+        a.rgb *= (q < .5 ? vec3(1) : q < .66 ? vec3(.3, .5, .8) : q < .78 ? vec3(.34, .62, .4) : q < .88 ? vec3(.75, .22, .16) : vec3(1.45, 1.38, 1.2)) * (1. - vec3(.42, .5, .58) * pe1 * ruidoV(vec2(vUV.x * 2.3 + s, vUV.y * .7)));
+        a.rgb *= 1. - .16 * smoothstep(.55, .8, ruidoV(vec2(vUV.x * 6., vUV.y * .35) + s)) - .5 * step(length((vUV - vec2((cel.x + .5) * lc, .12)) * vec2(1., 1.6)), .07);
+        a.rgb = pintura(a.rgb, vec2(vUV.x - cel.x * lc, vUV.y), vec2(lc, 2.5), s + cel.x * 17.3, .3);
+        a.a = 0.;
+      }
     }
     vec3 parede = vCor;
     vec4 d = graudo(vUV * (t == 3 ? .333 : .8), t == 3 ? 13. : 12.);
@@ -274,27 +304,30 @@ void main() {
       // atrás de pele de vidro é escritório: um dono pega três panos, a película segura a luz e depois das sete quase ninguém ficou
       float pele = k == 13 ? 1. : 0., hl = acaso((pele > .5 ? vec2(floor(cel.x / 3.) + 7., cel.y) : cel) * 1.37 + s * .021 + floor(uJanela.z)), liga = loja > .5 ? step(hl, uJanela.y) : step(hl, uJanela.x * (1. - .62 * pele)) * step(float(k), 14.5);
       vec3 tom = hj.x < .45 ? vec3(1., .69, .4) : hj.x < .8 ? vec3(1., .86, .68) : vec3(.8, .92, 1.);
-      float cortina = cort * abre, acesa = liga * uEmissao * (loja > .5 ? 78. : 30. * (.3 + hj.y)) * (1. - pele * (.5 + .3 * smoothstep(.75, .15, f.y)));
+      float cortina = cort * abre, acesa = liga * uEmissao * (loja > .5 ? 36. : 30. * (.3 + hj.y)) * (1. - pele * (.5 + .3 * smoothstep(.75, .15, f.y)));
       vec3 sala = vec3(1);
+      float luz = 0.;
       if (pele > .5) tom = vec3(.93, .97, 1.);
       if (perto > 0. && (pele < .5 || acesa > 0.)) {
         float fundo;
         vec3 r = vec3(dot(v, tan), v.y, dot(v, -n));
-        sala = comodo(normalize(r), vec3(f * vec2(lc, pe), .02), vec3(lc, pe - .15, 3.2 + 2. * hj.x), acaso2(cel + s * .19), loja > .5, fundo);
+        r = normalize(r);
+        if (loja > .5) sala = vitrine(r, vec3((mod(cel.x, 2.) + f.x) * lc, f.y * pe, .02), vec3(vaos * lc, pe - .15, 4.4), float(RAMO[int(letreiro)]), acaso(vec2(dupla, s + 6.)), (length(dFdx(vUV)) + length(dFdy(vUV))) * .5, fundo, luz);
+        else sala = comodo(r, vec3(f * vec2(lc, pe), .02), vec3(lc, pe - .15, 3.2 + 2. * hj.x), acaso2(cel + s * .19), fundo);
         // de dia o cômodo só tem a claridade que entra pela própria janela
         emite = sala * (harmonico(n) * m.oc * .2 + uSolCor.rgb * max(dot(n, uSol.xyz), 0.) * .035) * exp(-fundo * .42) * (1. - cortina) * vidro * perto * (1. - pele);
         m.cor *= mix(1., cortina + (1. - cortina) * .25, perto * vidro);
+        emite += sala * luz * liga * uEmissao * 260. * vidro * perto;
         sala = mix(vec3(1), sala * 2.1 * (.75 + .5 / (1. + fundo * fundo * .12)), perto);
       }
       emite += tom * acesa * vidro * mix(sala, vec3(dobra * .6), cortina) * mix(1., .55 + .45 * smoothstep(0., .7, f.y), 1. - perto);
     }
     if (loja > .5 && vUV.y / pe < 1. && f.y > .86 && k != 0) { // letreiro
-      float q = floor(g.x / 2.), h = acaso(vec2(q, s));
-      vec2 lu = vec2(fract(g.x / 2.), 1. - (f.y - .86) / .14);
-      float id = floor(h * 31.99);
-      vec4 pl = textureGrad(tPlacas, vec2(.5 + mod(id, 2.) * .25 + lu.x * .25, (floor(id / 2.) + lu.y) / 16.), dx * vec2(.125, -.446), dy * vec2(.125, -.446));
+      vec2 lu = vec2((g.x - dupla * 2.) / vaos, 1. - (f.y - .86) / .14), gu = vec2(.25 / vaos, -.446);
+      float id = letreiro;
+      vec4 pl = textureGrad(tPlacas, vec2(.5 + mod(id, 2.) * .25 + lu.x * .25, (floor(id / 2.) + lu.y) / 16.), dx * gu, dy * gu);
       m.cor = pl.rgb * pl.rgb; m.rug = .5; vidro = 0.; nd = vec2(0);
-      emite = m.cor * uEmissao * 95. * step(acaso(vec2(q, s + 2.)), uJanela.y) * uNoite;
+      emite = m.cor * uEmissao * 62. * step(acaso(vec2(dupla, s + 2.)), uJanela.y) * uNoite;
     }
     m.n = normalize(n + tan * nd.x + vec3(0, 1, 0) * nd.y);
     m.oc *= mix(1., .55 + .9 * b.b, step(float(1), float(k)) * step(b.b, .5));
@@ -367,7 +400,8 @@ void main() {
     poste *= .15;
   }
   if (t < 7) { m.cor *= 1. - .3 * uMolhado * step(vidro, .5); m.rug = mix(m.rug, m.rug * .6, uMolhado); }
-  float alto = t < 7 || t == 11 ? smoothstep(11., 4., vUV.y) : 1.;
+  // luminária joga luz pra baixo: parede pega metade do que o chão pega, vai morrendo até a altura da lâmpada e dali pra cima só sobra o rebote da rua
+  float alto = t < 7 || t == 11 ? .035 + .47 * smoothstep(9.5, .8, vUV.y) : 1.;
   float sol = sombraMapa(vP, n) * sombraNuvem(vP) * vao;
   m.espelha = 0.;
   if (vidro > .4) {

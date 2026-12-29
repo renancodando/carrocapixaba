@@ -1,5 +1,5 @@
 // Malha das árvores: castanheira e oiti saem do pacote assado, coqueiro e palmeira nascem aqui na unha.
-import { sorteador, limitar } from '../base/matematica.js';
+import { sorteador, limitar, suavizar } from '../base/matematica.js';
 
 export const PASSO = 24;
 // metros de casca por volta da textura (o shader multiplica por 8). com volta curta ela recomeçava no meio do tronco e aparecia a emenda
@@ -86,8 +86,10 @@ export function deCopa(d, camada, { tronco = 0.2, esc = [1, 1, 1], qtd = 999, ta
     const q = [(p[0] - cx) * esc[0], p[1] * esc[1], (p[2] - cz) * esc[2]];
     if (!andares) return q;
     // castanheira de praia cresce em andar, tipo pagode: galho deitado, folha em cima, vão de céu e outro galho
-    const t = limitar((q[1] - ymin) / vao, 0, 0.999) * andares, k = Math.floor(t), abre = 1.16 - 0.3 * (k / andares), onda = Math.sin(Math.atan2(q[2], q[0]) * 2 + k * 2.1) * 0.12;
-    return [q[0] * abre, ymin + ((k + 0.5 + (t - k - 0.5) * 0.3 + onda) / andares) * vao, q[2] * abre];
+    const t = limitar((q[1] - ymin) / vao, 0, 0.999) * andares, k = Math.floor(t), az = Math.atan2(q[2], q[0]), longe = Math.min(1, Math.hypot(q[0], q[2]) / 3.2);
+    // cada lado do andar sobe ou cai por conta própria. com o disco inteiro na mesma altura, de longe virava bandeja de garçom
+    const onda = (Math.sin(az * 2 + k * 2.1) * 0.24 + Math.sin(az * 3 - k * 1.7 + 0.8) * 0.2) * longe, abre = (1.16 - 0.3 * (k / andares)) * (1 + 0.16 * Math.sin(az * 3 + k * 2.6) * longe);
+    return [q[0] * abre, ymin + ((k + 0.5 + (t - k - 0.5) * (0.42 + 0.3 * (1 - longe)) + onda) / andares) * vao, q[2] * abre];
   };
   let cartas = d.cartas.slice(0, qtd).map(pos);
   // árvore de rua a prefeitura poda por baixo, senão ninguém passa na calçada
@@ -183,15 +185,16 @@ export function palmeira({ alt, inclina, raio, folhas, compr, larg, semente, cam
     T[1] += 1.35;
   }
   for (let f = 0; f < folhas; f++) {
-    const k = f / (folhas - 1), az = f * 2.39996 + rnd() * 0.3, el = (1.32 - 1.95 * k ** 0.85) * arco + (rnd() - 0.5) * 0.16, L = compr * (0.72 + 0.34 * Math.sin((k * 0.8 + 0.2) * 3.0)) * (0.92 + rnd() * 0.16), SEG = 6, ca = Math.cos(az), sa = Math.sin(az), seca = k > 0.93 && !liso;
-    let p = [T[0], T[1] - 0.12 + 0.2 * (1 - k), T[2]], ang = el, ante = null;
-    const queda = (0.17 + 0.1 * k + rnd() * 0.05) * (liso ? 1.35 : 1), torce = (rnd() - 0.5) * 0.7;
+    const k = f / (folhas - 1), az = f * 2.39996 + rnd() * 0.3, el = (1.32 - 1.95 * k ** 0.85) * arco + (rnd() - 0.5) * 0.16, L = compr * (0.72 + 0.34 * Math.sin((k * 0.8 + 0.2) * 3.0)) * (0.92 + rnd() * 0.16), SEG = 7, flecha = f === 0 && !liso, ca = Math.cos(az), sa = Math.sin(az), seca = k > 0.93 && !liso;
+    let p = [T[0], T[1] - 0.12 + 0.2 * (1 - k), T[2]], ang = flecha ? 1.52 : el, ante = null;
+    const queda = flecha ? 0.02 : (0.15 + 0.085 * k + rnd() * 0.045) * (liso ? 1.35 : 1), torce = (rnd() - 0.5) * 0.7;
     for (let s = 0; s <= SEG; s++) {
       const t = s / SEG, d = [Math.cos(ang) * ca, Math.sin(ang), Math.cos(ang) * sa], g = torce * t, l0 = [-sa, 0, ca], u0 = [-Math.sin(ang) * ca, Math.cos(ang), -Math.sin(ang) * sa], lado = l0.map((v, e) => v * Math.cos(g) + u0[e] * Math.sin(g)), up = u0.map((v, e) => v * Math.cos(g) - l0[e] * Math.sin(g));
-      const w = larg * (0.35 + 0.65 * Math.sin(Math.min(1, t * 1.25 + 0.18) * 2.6)), cai = 0.3 + 0.3 * t + 0.25 * k, uv0 = seca ? 0.5 : 0, ao = (0.45 + 0.5 * t) * (seca ? 0.8 : 1);
+      // larga no meio e fina na ponta. a primeira terminava quadrada e o coqueiro parecia espanador
+      const w = larg * (0.5 + 0.5 * suavizar(0, 0.32, t)) * (1 - 0.62 * suavizar(0.5, 1, t)) * (flecha ? 0.22 : 1), cai = 0.2 + 0.25 * t + 0.42 * k, uv0 = seca ? 0.5 : 0, ao = (0.45 + 0.5 * t) * (seca ? 0.8 : 1);
       // folíolo não é régua: sai aberto da raque e a ponta despenca
       const q = [-1, -0.5, 0, 0.5, 1].map((b) => {
-        const m = Math.abs(b), a1 = cai, a2 = cai + 0.75, f1 = Math.min(m, 0.5), f2 = Math.max(m - 0.5, 0), sg = Math.sign(b), x = sg * w * (f1 * Math.cos(a1) + f2 * Math.cos(a2)), y = -w * (f1 * Math.sin(a1) + f2 * Math.sin(a2)), an = m < 0.25 ? 0 : m < 0.75 ? (a1 + a2) / 2 : a2;
+        const m = Math.abs(b), a1 = cai, a2 = cai + (liso ? 0.75 : 0.95), f1 = Math.min(m, 0.5), f2 = Math.max(m - 0.5, 0), sg = Math.sign(b), x = sg * w * (f1 * Math.cos(a1) + f2 * Math.cos(a2)), y = -w * (f1 * Math.sin(a1) + f2 * Math.sin(a2)), an = m < 0.25 ? 0 : m < 0.75 ? (a1 + a2) / 2 : a2;
         return c.por([0, 1, 2].map((e) => p[e] + lado[e] * x + up[e] * y * 0.55 + (e === 1 ? y * 0.45 : 0)), [0, 1, 2].map((e) => up[e] * Math.cos(an) + lado[e] * sg * Math.sin(an)), [uv0 + (0.5 + b * 0.485) * 0.485, 1 - t * 0.995], 0.5 + 0.5 * t, camada, ao);
       });
       if (ante) for (let i = 0; i < 4; i++) c.quad(ante[i], ante[i + 1], q[i + 1], q[i]);
@@ -201,8 +204,10 @@ export function palmeira({ alt, inclina, raio, folhas, compr, larg, semente, cam
     }
   }
   for (let k = 0; k < cocos; k++) {
-    const a = rnd() * 6.28, o = [T[0] + Math.cos(a) * 0.3, T[1] - 0.28 - rnd() * 0.25, T[2] + Math.sin(a) * 0.3], r = 0.125, vs = [[0, 1, 0], [1, 0, 0], [0, 0, 1], [-1, 0, 0], [0, 0, -1], [0, -1, 0]].map((n) => c.por(n.map((x, e) => o[e] + x * r), n, [0.985, 0.2 + rnd() * 0.05], 0.5, camada, 0.55));
-    for (let q = 0; q < 4; q++) { const x = vs[1 + q], y = vs[1 + ((q + 1) % 4)]; c.i.push(vs[0], y, x, vs[5], x, y); }
+    const cacho = (k % 3) * 2.09 + 0.4, a = cacho + (rnd() - 0.5) * 0.75, longe = 0.27 + rnd() * 0.16, r = 0.105 + rnd() * 0.03, tom = 0.12 + 0.5 * rnd(), G = 6;
+    const o = [T[0] + Math.cos(a) * longe, T[1] - 0.24 - rnd() * 0.42, T[2] + Math.sin(a) * longe], de = (n) => c.por(n.map((x, e) => o[e] + x * r * (e === 1 ? 1.18 : 1)), n, [0.985, tom], 0.5, camada, 0.5 - 0.2 * n[1]);
+    const topo = de([0, 1, 0]), pe = de([0, -1, 0]), [al, ba] = [0.5, -0.5].map((h) => Array.from({ length: G }, (_, q) => de([Math.cos((q / G) * 6.2832) * 0.866, h, Math.sin((q / G) * 6.2832) * 0.866])));
+    for (let q = 0; q < G; q++) { const z = (q + 1) % G; c.i.push(topo, al[z], al[q], pe, ba[q], ba[z], al[q], al[z], ba[q], al[z], ba[z], ba[q]); }
   }
   // palma é rala: vale o elipsoide inteiro com pouca folha dentro
   const eixos = [compr * 0.85, compr * 0.55, compr * 0.85], o = [T[0], T[1] - 0.1 * compr, T[2]];
@@ -282,7 +287,7 @@ export function pintarFolha() {
     const cx = ox + 248, N = 92;
     // de baixo pra cima: o de cima tapa o de baixo, igual telha
     for (let k = 0; k < N; k++) for (const lado of rnd() < 0.5 ? [-1, 1] : [1, -1]) {
-      const v = k / (N - 1), py0 = 1012 - v * 985, comp = 236 * Math.sin(Math.min(1, v * 1.3 + 0.16) * 2.5) ** 0.7 * (0.86 + rnd() * 0.18), sobe = 50 + 120 * v + rnd() * 44 - 14, w = 4.2 + rnd() * 2.6;
+      const v = k / (N - 1), py0 = 1012 - v * 850, comp = 240 * (0.6 + 0.4 * suavizar(0, 0.25, v)) * (1 - 0.72 * suavizar(0.55, 1, v)) * (0.82 + rnd() * 0.18), sobe = 44 + 96 * v + 40 * v ** 4 + rnd() * 52 - 20, w = 3.5 + rnd() * 2.1;
       if (rnd() < (ox ? 0.3 : 0.05)) continue;
       const px = cx + lado * comp, py = py0 - sobe, mx = cx + lado * comp * 0.5, my = py0 - sobe * 0.62 - 9 + (rnd() - 0.5) * 12, L = Math.hypot(px - cx, py - py0), nx = -(py - py0) / L, ny = -(px - cx) / L, s = nx * lado < 0 ? -1 : 1, giro = (rnd() - 0.5) * 0.7;
       const lamina = (ctx, a, b, estilo) => { ctx.fillStyle = estilo; ctx.beginPath(); ctx.moveTo(cx, py0 + a * w * 0.5); ctx.quadraticCurveTo(mx, my + a * w * 1.35, px, py); ctx.quadraticCurveTo(mx, my + b * w * 1.35, cx, py0 + b * w * 0.5); ctx.fill(); };
@@ -297,7 +302,7 @@ export function pintarFolha() {
       lamina(y, -1, 0, g1);
       lamina(y, 0, 1, g2);
     }
-    [[x, raque], [y, normal(0, 0, 1)]].forEach(([c, e]) => { c.fillStyle = e; c.beginPath(); c.moveTo(cx - 8, 1024); c.lineTo(cx - 1, 10); c.lineTo(cx + 1, 10); c.lineTo(cx + 8, 1024); c.fill(); });
+    [[x, raque], [y, normal(0, 0, 1)]].forEach(([c, e]) => { c.fillStyle = e; c.beginPath(); c.moveTo(cx - 8, 1024); c.lineTo(cx - 1, 130); c.lineTo(cx + 1, 130); c.lineTo(cx + 8, 1024); c.fill(); });
   });
   const g = x.createLinearGradient(0, 0, 0, 1024); // canto liso pra coco e palmito
   g.addColorStop(0.15, '#a8a044');
