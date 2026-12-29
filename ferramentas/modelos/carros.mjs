@@ -35,7 +35,7 @@ const perto = (t, x, y, r) => Math.hypot(Math.abs(t.x) - x, t.y * t.alt - y) < r
 
 /* frente: pra onde o carro aponta no arquivo original. placas: altura (ou [x, altura]) da [dianteira, traseira]; o encaixe na lataria é por raio */
 const CARROS = {
-  agha: { arq: 'khronos_conceito', frente: '+z', compr: 4.36, larg: 2.12, roda: (t) => /Wheel(Front|Rear)[LR]\//.test(`${t.nome}/`) && !/BrakePad/.test(t.nome), tris: 30000,
+  agha: { arq: 'khronos_conceito', frente: '+z', compr: 4.36, larg: 2.12, roda: (t) => /Wheel(Front|Rear)[LR]\//.test(`${t.nome}/`) && !/BrakePad/.test(t.nome), tris: 30000, palitos: /Wipers$/,
     classe: porMat({ 0: C.preto, 1: C.vidro, 2: (t) => (/Interior/.test(t.nome) ? C.interior : C.preto), 5: (t) => (/Interior/.test(t.no) ? C.interior : C.metal), 9: null, 10: C.pintura2, 11: C.pintura, 12: C.seta, 13: C.lanterna, 14: C.farol, 15: C.metal, 16: C.brilho, 17: C.disco, 18: C.pneu, 19: C.pneu, 20: C.metal, 21: C.roda }, C.interior), placas: [0.36, 0.33], traseira: true },
   moreno: { arq: '70fbe62656ec4bd0b136c4a52ee39904', frente: '-x', compr: 4.28, roda: (t) => /wheel00\d/.test(t.no), tris: 26000,
     classe: porMat({ 0: (t) => (t.z < 0.2 ? (t.lado > 0.6 && t.y < 0.62 ? C.lanterna : C.vidro) : /Cyber/.test(t.no) ? null : C.brilho), 1: (t) => (t.z > 0.5 ? C.seta : C.lanterna), 2: C.farol, 3: (t) => (t.roda ? C.pneu : C.preto), 4: null, 5: C.pintura, 6: (t) => (/hub/.test(t.no) ? C.brilho : t.z > 0.5 ? null : C.lanterna), 7: C.vidro, 8: C.roda, 9: C.disco, 10: C.disco, 11: C.roda, 12: C.brilho, 13: null }, C.preto), placas: [0.42, 0.6] },
@@ -395,6 +395,48 @@ function separar({ m, idx, ao, de }, { corte, aro }) {
   return [{ m, idx: Uint32Array.from(fica), ao, de }, { m: { ...m, cl: Array.from(m.cl, (v) => v + SOME) }, idx: Uint32Array.from(some), ao, de }];
 }
 
+/**
+ * Limpador e antena esfarelam no simplificador: 24 mil triângulos pra dois palitos e sobrava só caco.
+ * Cada pedaço solto vira uma barra varrida em fatias, medida cortando a malha de origem. Devolve [[centro, meia largura, meia altura], ...] e os eixos.
+ */
+function palitos(p, minimo = 0.04) {
+  const chave = new Map(), v = Array.from(p.idx, (i) => { const k = [0, 1, 2].map((e) => Math.round(p.pos[i * 3 + e] * 5000)).join(); if (!chave.has(k)) chave.set(k, chave.size); return chave.get(k); }), pai = Int32Array.from({ length: chave.size }, (_, i) => i);
+  const raiz = (a) => { while (pai[a] !== a) a = pai[a] = pai[pai[a]]; return a; }, P = [...chave.keys()].map((k) => k.split(',').map((q) => q / 5000)), solto = new Map();
+  for (let t = 0; t < v.length; t += 3) for (const b of [v[t + 1], v[t + 2]]) pai[raiz(b)] = raiz(v[t]);
+  for (let t = 0; t < v.length; t += 3) { const r = raiz(v[t]); if (!solto.has(r)) solto.set(r, []); solto.get(r).push([P[v[t]], P[v[t + 1]], P[v[t + 2]]]); }
+  const esc = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], un = (a) => { const l = Math.hypot(...a) || 1; return a.map((q) => q / l); }, cruz = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], saida = [];
+  for (const tris of solto.values()) {
+    const l = tris.flat(), c = [0, 1, 2].map((e) => l.reduce((s, q) => s + q[e], 0) / l.length);
+    let x = [1, 0.3, 0.2];
+    for (let k = 0; k < 40; k++) { const s = [0, 0, 0]; for (const q of l) { const d = q.map((w, e) => w - c[e]), f = esc(d, x); for (let e = 0; e < 3; e++) s[e] += d[e] * f; } x = un(s); }
+    const z = un(cruz(x, [0, 1, 0])), y = cruz(z, x), sq = l.map((q) => esc(q, x)), a = Math.min(...sq), b = Math.max(...sq);
+    if (b - a < minimo) continue;
+    const n = Math.max(2, Math.min(14, Math.round((b - a) / 0.05))), fatias = [];
+    for (let k = 0; k <= n; k++) {
+      const s0 = a + (b - a) * (0.004 + 0.992 * (k / n)), m = [9, -9, 9, -9];
+      for (const T of tris) for (let e = 0; e < 3; e++) {
+        const A = T[e], B = T[(e + 1) % 3], da = esc(A, x) - s0, db = esc(B, x) - s0;
+        if (da * db > 0 || da === db) continue;
+        const f = da / (da - db), q = A.map((w, i) => w + (B[i] - w) * f), u = esc(q, y), w = esc(q, z);
+        m[0] = Math.min(m[0], u); m[1] = Math.max(m[1], u); m[2] = Math.min(m[2], w); m[3] = Math.max(m[3], w);
+      }
+      if (m[0] < 9) fatias.push([s0, ...m]);
+    }
+    if (fatias.length > 1) saida.push({ x, y, z, fatias });
+  }
+  return saida;
+}
+function varrer(m, { x, y, z, fatias }, pula, cl, cor) {
+  const f = fatias.filter((_, k) => k % pula === 0 || k === fatias.length - 1), P = (s, u, w) => [0, 1, 2].map((e) => x[e] * s + y[e] * u + z[e] * w), quad = (a, b, c, d, n) => { const q = [a, b, c, d].map((v) => m.vert(v, n, cl, cor, 0.6, 0)); m.idx.push(q[0], q[1], q[2], q[0], q[2], q[3]); }, menos = (n) => n.map((q) => -q);
+  for (let k = 0; k + 1 < f.length; k++) {
+    const [s, a, b, c, d] = f[k], [S, A, B, G, D] = f[k + 1];
+    quad(P(s, b, d), P(S, B, D), P(S, B, G), P(s, b, c), y); quad(P(s, a, c), P(S, A, G), P(S, A, D), P(s, a, d), menos(y));
+    quad(P(s, a, d), P(S, A, D), P(S, B, D), P(s, b, d), z); quad(P(s, b, c), P(S, B, G), P(S, A, G), P(s, a, c), menos(z));
+  }
+  const [s, a, b, c, d] = f[0], [S, A, B, G, D] = f.at(-1);
+  quad(P(s, a, c), P(s, a, d), P(s, b, d), P(s, b, c), menos(x)); quad(P(S, A, D), P(S, A, G), P(S, B, G), P(S, B, D), x);
+}
+
 /** Pneu torneado: mede o perfil no modelo e gira. O simplificador deixava roda de rua com 12 lados, parecia carro de papelão. */
 function tornear(roda, lados, cheio) {
   const x = [], r = [], cor = [0, 0, 0];
@@ -502,8 +544,10 @@ for (const id of ids) {
   const rodas = quad.map((q) => ({ c: [0, 1, 2].map((e) => (q[e] + q[3 + e]) / 2), r: (q[4] - q[1]) / 2, l: q[3] - q[0] }));
   const corpo = new Malha(), roda = new Malha();
   const conta = {};
+  const varas = [];
   g.partes.forEach((p, i) => {
     const inf = info[i];
+    if (cfg.palitos?.test(p.no)) { varas.push(...palitos(p)); return; }
     for (let t = 0; t < p.idx.length; t += 3) {
       const c = cenT(p, t), w = rodas[(c[0] > 0 ? 0 : 1) + (c[2] > 0 ? 0 : 2)], ehR = ehRoda(inf, c) && [0, 1, 2].every((k) => { const o = p.idx[t + k] * 3; return Math.hypot(p.pos[o + 1] - w.c[1], p.pos[o + 2] - w.c[2]) < w.r * 1.06; }), qd = (c[0] > 0 ? 0 : 1) + (c[2] > 0 ? 0 : 2);
       if (ehR && qd !== 0) continue; // só a dianteira esquerda, o resto é cópia
@@ -550,7 +594,9 @@ for (const id of ids) {
     return m;
   };
   cfg.placas.forEach((onde, k) => {
-    const [x0, y] = [onde].flat().length > 1 ? onde : [0, onde], s = k ? -1 : 1, z = [-1, 0, 1].map((e) => Math.max(...[-0.17, 0, 0.17].map((x) => casca(x0 + x, y + e * 0.055, s)))), inc = Math.max(-0.7, Math.min(0.5, (z[2] - z[0]) / 0.11)), zc = Math.max(z[1], z[0] + inc * 0.055, z[2] - inc * 0.055) + 0.008, h = 1 / Math.hypot(1, inc);
+    const [x0, y] = [onde].flat().length > 1 ? onde : [0, onde], s = k ? -1 : 1, fila = Array.from({ length: 15 }, (_, e) => e / 7 - 1), z = fila.map((e) => Math.max(...[-0.19, -0.14, -0.09, -0.045, 0, 0.045, 0.09, 0.14, 0.19].map((x) => casca(x0 + x, y + e * 0.066, s))));
+    // encosta no ponto mais saliente de uma grade fina. com 9 pontos um vinco no meio da grade furava a placa do Colibri
+    const inc = Math.max(-0.7, Math.min(0.5, (z[14] - z[0]) / 0.132)), zc = Math.max(...z.map((q, e) => q - inc * fila[e] * 0.066)) + 0.01, h = 1 / Math.hypot(1, inc);
     const q = [[-0.2, -0.065], [0.2, -0.065], [0.2, 0.065], [-0.2, 0.065]].map(([a, b]) => corpo.vert([x0 + a * s, y + b * h, s * (zc + b * h * inc)], [0, -inc * h, s * h], C.placa, [a > 0 ? 1 : 0, b > 0 ? 0 : 1, 0], 0.4, 0));
     corpo.idx.push(q[0], q[1], q[2], q[0], q[2], q[3]);
   });
@@ -594,7 +640,12 @@ for (const id of ids) {
   const calcar = (nr, lados, cheio) => { const p = lados && tornear(roda, lados, cheio); return [{ ...reduzir(roda, nr, p ? { ...oR, tira: [C.pneu] } : oR), ao: aoR }, ...(p ? [p] : [])]; };
   const embala = (nr, lados, cheio, aneis, volta) => { const l = calcar(nr, lados, cheio), b = borrar(roda, aoR, aneis, volta); gira3 = `vão ${b.vao.toFixed(2)} torce ${b.torce.toFixed(3)}`; return b.disco ? [...separar(l[0], b), ...l.slice(1), b.disco] : l; };
   // entra depois da oclusão: colada na lata, ela mesma se fazia sombra
-  const veste = (grau) => { if (!cfg.traseira) return []; const m = new Malha(); vestirTraseira(m, C, casca, grau); return [{ m, idx: m.idx, ao: new Float32Array(m.cl.length).fill(0.92) }]; };
+  const veste = (grau) => {
+    const m = new Malha();
+    if (cfg.traseira) vestirTraseira(m, C, casca, grau);
+    if (grau < 2) for (const v of varas) varrer(m, v, 1 + grau * 2, C.preto, [0.0135, 0.0135, 0.014]);
+    return m.idx.length ? [{ m, idx: m.idx, ao: new Float32Array(m.cl.length).fill(0.92) }] : [];
+  };
   const solto = (nc, min, grau, ...r) => [serializar([{ ...reduzir(corpo, nc, oC(min)), ao: aoC }, ...veste(grau)].flatMap((p, k) => (k || grau ? [p] : [p, remendar(p)])), esq), serializar(embala(...r))];
   const junto = (nc, min, ...r) => { const l = calcar(...r); return serializar([{ ...reduzir(corpo, nc, oC(min, [C.interior])), ao: aoC }, ...(nc > 1000 ? veste(2) : []), ...rodas.flatMap((w, k) => l.map((p) => ({ ...p, d: w.c, s: k % 2 ? -1 : 1, k: w.r / rodas[0].r })))], esq); };
   const [c0, r0] = cfg.transito ? solto(cfg.tris, 0.2, 0, 900, 48, 3, 12, 28) : solto(cfg.tris, 0.2, 0, 2600, 72, 3, 16, 40), [c1, r1] = solto(7400, 1, 1, 500, 36, 2, 9, 20), c2 = junto(2300, 3, 70, 18, 1), c3 = junto(620, 8, 14, 10, 0), malhas = { c0, r0, c1, r1, c2, c3 };

@@ -25,7 +25,7 @@ export class Mundo {
     recortar(this.tAltura, 0, 0, 0, 1024, 1024, new Float32Array(1024 * 1024).fill(FUNDO), gl.FLOAT);
     this.tPisada = assar('areia_assar', { aniso: Math.min(nivel.aniso, 8) });
     this.mat = new Materiais(nivel);
-    const defs = { SSR: nivel.ssr, SOMBRA_LEVE: nivel.sombraLeve, ALCANCE: nivel.alcanceArv.toFixed(1), CAPIM: alcanceCapim(nivel) ? alcanceCapim(nivel).toFixed(1) : false };
+    const defs = { SSR: nivel.ssr, CONTATO: nivel.contato || false, SOMBRA_LEVE: nivel.sombraLeve, ALCANCE: nivel.alcanceArv.toFixed(1), CAPIM: alcanceCapim(nivel) ? alcanceCapim(nivel).toFixed(1) : false };
     this.luzesPista = new LuzesPista(nivel.luzesPista);
     const daPista = { ...defs, LUZES: nivel.luzesPista, SSR_LEVE: nivel.ssrLeve };
     this.p = Object.fromEntries(['terreno', 'vias', 'predios'].flatMap((n) => [[n, programa(n, n === 'vias' ? daPista : defs)], [`${n}_s`, programa(n, { PASSE_SOMBRA: true })]]));

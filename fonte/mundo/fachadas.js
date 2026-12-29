@@ -32,7 +32,7 @@ function moldes() {
 export default class Fachadas {
   constructor(mundo, nivel) {
     Object.assign(this, { mundo, raio: nivel.fachada });
-    this.p = { cor: programa('fachadas', { SSR: nivel.ssr, SOMBRA_LEVE: true }), sombra: programa('fachadas', { PASSE_SOMBRA: true }) };
+    this.p = { cor: programa('fachadas', { SSR: nivel.ssr, CONTATO: nivel.contato || false, SOMBRA_LEVE: true }), sombra: programa('fachadas', { PASSE_SOMBRA: true }) };
     this.tipos = moldes().map(({ v, i }) => {
       const inst = gl.createBuffer();
       return Object.assign(criarMalha([{ dados: new Float32Array(v), passo: 28, campos: [[0, 3, gl.FLOAT, 0], [1, 3, gl.FLOAT, 12], [2, 1, gl.FLOAT, 24]] }, { buffer: inst, passo: 32, campos: [[3, 4, gl.FLOAT, 0, false, 1], [4, 4, gl.FLOAT, 16, false, 1]] }], new Uint16Array(i)), { inst, qtd: 0, perto: 0 });

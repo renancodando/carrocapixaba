@@ -6,7 +6,9 @@ vec3 tomDoPe(float q) { return mix(mix(vec3(1), vec3(1.34, 1.05, .62), fract(q *
 vec3 folhagem(vec3 c, vec3 n, vec3 redonda, vec3 p, float sol, float oc, float poste, float viva) {
   vec3 v = -normalize(p), h = normalize(v + uSol.xyz), luz = uSolCor.rgb * sol;
   float nl = dot(n, uSol.xyz), nv = max(dot(n, v), .05), cera = .24;
-  vec3 r = c * mix(harmonico(normalize(redonda + n * .7)), uSH[0].rgb, .42) * oc + c * vec3(.75, 1.05, .45) * uChao.rgb * (1. - oc) * .35;
+  // na sombra a folha tb tem dois lados: o que tá virado pro céu e o que só recebe o que vazou por dentro dela, bem mais amarelo
+  vec3 frente = harmonico(normalize(redonda * .8 + n)), tras = harmonico(normalize(redonda * .8 - n));
+  vec3 r = c * (mix(frente, uSH[0].rgb, .2) * .8 + mix(tras, uSH[0].rgb, .2) * vec3(1.3, 1.32, .42) * viva * .42) * oc + c * vec3(.75, 1.05, .45) * uChao.rgb * (1. - oc) * .35;
   r += c / PI * luz * max(nl, 0.);
   // do outro lado da folha a luz sai mais amarela, é o que faz a copa acender contra o sol
   r += c * vec3(1.3, 1.32, .42) / PI * luz * (viva * .72 * max(-nl, 0.));

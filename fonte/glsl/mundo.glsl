@@ -45,7 +45,7 @@ float areiaSolta(vec2 xz, float perto, float baixo) {
   float q = m - 1.02 + perto * .56;
   return smoothstep(0., .3, q) * .8 + smoothstep(-.3, .1, q) * .16; // montinho + aquele véu fininho que range no chinelo
 }
-#if defined(SSR) || defined(MACIO) || defined(SSR_LEVE)
+#if defined(SSR) || defined(MACIO) || defined(SSR_LEVE) || defined(CONTATO)
 uniform sampler2D tProfAnterior;
 float linear(float z) { return 2. * .22 * 90000. / (90000.22 - (z * 2. - 1.) * 89999.78); }
 // quantos metros de ar tem entre o ponto e o que tava atrás dele no quadro passado
@@ -95,22 +95,23 @@ vec4 espelho(vec3 p, vec3 r, float piso) {
   return vec4(0);
 }
 #endif
-#ifdef SSR
+#ifdef CONTATO
 // sombra de contato: apalpa a profundidade do quadro passado em volta do ponto. sai de graça, sem passe nenhum a mais
 float contato(vec3 p, vec3 n) {
+  const float N = float(CONTATO), LONGE = N < 5. ? 45. : 80.;
   float d = length(p);
-  if (d > 80.) return 1.;
+  if (d > LONGE) return 1.;
   float R = mix(.5, 2.4, smoothstep(2., 50., d)), g = grao(gl_FragCoord.xy + 5.588 * mod(uQuadroN, 16.)), oc = 0.;
   vec3 t = normalize(cross(n, vec3(.31, .27, .91))), b = cross(n, t);
-  for (int i = 0; i < 6; i++) {
-    float u = (float(i) + g) / 6., a = (float(i) + g) * 2.39996 * 2.61, l = R * (.25 + .75 * fract(u * 3.7 + g));
+  for (int i = 0; i < CONTATO; i++) {
+    float u = (float(i) + g) / N, a = (float(i) + g) * 2.39996 * 2.61, l = R * (.25 + .75 * fract(u * 3.7 + g));
     vec4 c = uVPant * vec4(p + ((t * cos(a) + b * sin(a)) * sqrt(u) + n * sqrt(1. - u * .92)) * l, 1.);
     vec2 s = c.xy / c.w * .5 + .5;
     if (c.w < .2 || s.x < 0. || s.y < 0. || s.x > 1. || s.y > 1.) continue;
     float f = c.w - linear(textureLod(tProfAnterior, s, 0.).r);
     oc += step(.015 + .004 * d, f) * smoothstep(R * 2.2, R * .8, f);
   }
-  return 1. - oc / 6. * .9 * smoothstep(80., 55., d);
+  return 1. - oc / N * .9 * smoothstep(LONGE, LONGE * .69, d);
 }
 #endif
 struct Material { vec3 cor; vec3 n; float rug; float f0; float oc; float espelha; };
@@ -177,7 +178,7 @@ vec3 acender(Material m, vec3 p, float sol, float poste) {
   // filme d'água visto de raspão vira espelho. é por isso que a rua molhada brilha longe e fica preta no pé
   if (m.espelha > .02) m.rug = mix(m.rug, m.rug * .3, m.espelha * smoothstep(.25, .02, abs(dot(m.n, normalize(p)))));
   float ceuLivre = m.oc;
-#ifdef SSR
+#ifdef CONTATO
   m.oc *= contato(p, m.n);
 #endif
   vec3 c = iluminar(m.cor, m.n, p, m.rug, m.f0, Luzes(sol, m.oc, poste));

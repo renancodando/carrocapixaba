@@ -21,7 +21,7 @@ float campoNuvem(vec2 xz, float h, bool fino) {
     float e = mix(w.r, .5, smoothstep(14., 40., gLonge)) * .68 + mix(k.r, .5, smoothstep(5., 15., gLonge)) * .32;
     d = remapa(d, mix(1. - e, e, clamp(h * 5., 0., 1.)) * .62 * (1. - d * .8), 1.);
   }
-  return d;
+  return d * mix(.1, 1., smoothstep(0., .34, h)); // barriga é bruma, topo é couve-flor. com a msm densidade embaixo ela ficava mordida
 }
 // distância até uma casca esférica, sem jogar fora a precisão do float32 com o raio da Terra
 float casca(float h0, float mu, float h1) {
