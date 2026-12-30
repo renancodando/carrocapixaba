@@ -164,7 +164,8 @@ h1, h2, h3 { font-size: inherit; font-weight: 900; line-height: 1.05; text-wrap:
 .tempo-real span { font-size: .92rem; line-height: 1.22; max-width: 15rem; background: rgb(27 29 31 / .7); border-radius: .45rem; padding: .42rem .7rem .32rem; }
 
 .lado { position: absolute; z-index: 2; top: calc(var(--st) + var(--beira) + 3.6rem); bottom: calc(var(--sb) + var(--beira)); left: calc(var(--sl) + var(--beira)); width: min(25rem, 44vw); display: flex; flex-direction: column; }
-.rola { overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; scrollbar-width: thin; scrollbar-color: rgb(247 248 245 / .5) transparent; -webkit-overflow-scrolling: touch; }
+/* o painel deixa o dedo passar pro jogo. sem o auto aqui os ajustes só mexiam em cima dos botões, e metade da tela ficava inalcançável */
+.rola { pointer-events: auto; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; scrollbar-width: thin; scrollbar-color: rgb(247 248 245 / .5) transparent; -webkit-overflow-scrolling: touch; }
 .distancias { --m: .3rem; --f: .16rem; flex: 1; min-height: 0; padding: .62rem .5rem; display: flex; }
 .distancias .rola { flex: 1; padding: 0 .5rem; }
 .distancias h2 { display: flex; justify-content: space-between; align-items: baseline; font-size: 1.05rem; padding: .85rem .3rem .4rem; position: sticky; top: 0; background: var(--verde); z-index: 1; border-bottom: .13rem solid var(--branco); }
@@ -237,7 +238,7 @@ input[type=range]::-moz-range-thumb { width: 1.7rem; height: 1.7rem; border: 0; 
 .emplaca { font: 900 1.5rem/1 Overpass, sans-serif; text-transform: uppercase; letter-spacing: .06em; text-align: center; width: 10.5rem; padding: 1.15rem .4rem .35rem; color: #17191b; background: linear-gradient(#0b3f8c 0 .85rem, #f7f8f5 .85rem); border: .14rem solid #17191b; border-radius: .4rem; pointer-events: auto; user-select: text; -webkit-user-select: text; }
 
 .janela { position: absolute; inset: 0; background: rgb(15 17 18 / .55); display: grid; place-items: center; padding: 1rem; z-index: 5; pointer-events: auto; }
-.janela > .placa { width: min(31rem, 100%); max-height: 100%; padding: 1.4rem 1.5rem 1.3rem; display: grid; gap: .9rem; overflow: auto; }
+.janela > .placa { width: min(31rem, 100%); max-height: 100%; padding: 1.4rem 1.5rem 1.3rem; display: grid; gap: .9rem; overflow: auto; overscroll-behavior: contain; touch-action: pan-y; }
 .janela h2 { font-size: 1.5rem; }
 .dia { position: relative; border-radius: .5rem; }
 .dia input { position: relative; z-index: 1; height: 4.4rem; --v: 0%; }
@@ -296,7 +297,7 @@ input[type=range]::-moz-range-thumb { width: 1.7rem; height: 1.7rem; border: 0; 
   .avisos { top: calc(var(--st) + clamp(88px, 25vmin, 190px) + 7rem); }
   .sinal { top: max(24%, calc(var(--st) + clamp(88px, 25vmin, 190px) + 7.3rem)); }
   .com-toque .velo { bottom: calc(var(--sb) + clamp(118px, 33vmin, 170px) + 6.6rem); }
-  .quadro-final { grid-template-columns: minmax(0, 27rem); align-content: end; padding-bottom: calc(var(--sb) + 1rem); overflow: auto; }
+  .quadro-final { grid-template-columns: minmax(0, 27rem); align-content: end; padding-bottom: calc(var(--sb) + 1rem); overflow: auto; touch-action: pan-y; }
   .chegada { max-height: 30vh; }
 }
 /* celular deitado: altura é ouro */
