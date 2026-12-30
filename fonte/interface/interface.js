@@ -6,6 +6,8 @@ import * as TELAS from './telas.js';
 import { Exploracao } from '../jogo/exploracao.js';
 import { CARROS } from '../carros/catalogo.js';
 
+import { vigiar, vivo, caiu, noFundo } from '../jogo/socorro.js';
+
 const respiro = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
 
 export class Interface {
@@ -19,9 +21,15 @@ export class Interface {
   async iniciar() {
     const { jogo } = this;
     this.ab.abrir('Ligando a chave');
+    jogo.em('perdeu', () => {
+      const leve = noFundo();
+      if (jogo.frio) { caiu(); if (!leve) { location.reload(); return; } }
+      this.ab.erro('A placa de vídeo reiniciou', jogo.frio ? 'Faltou memória até no nível Leve. Fecha as outras abas e tenta de novo.' : 'Seu progresso tá salvo. Recarrega que volta.');
+    });
+    vigiar(() => { caiu(); this.ab.erro('Travou no caminho', `Parou em "${this.passo}", nível ${jogo.nivel.nome}. Tenta de novo que eu abro mais leve.`); });
     // o mapa vem junto com o resto: ninguém repara em 200 KB no meio do carregamento
     const extras = Promise.all([Atlas.abrir(), jogo.provas()]);
-    await jogo.iniciar((f, t) => this.ab.andar(f * 0.98, t));
+    await jogo.iniciar((f, t) => { vivo(); this.passo = t ?? this.passo; this.ab.andar(f * 0.98, t); });
     [this.atlas, this.provas] = await extras;
     this.painel = new Painel(jogo, this.atlas);
     this.raiz.prepend(this.painel.raiz);
@@ -30,6 +38,7 @@ export class Interface {
     this.ouvir();
     this.abrirSo('menu');
     this.ab.fechar();
+    this.passo = 'Esquentando a cidade';
     jogo.aquecer(() => jogo.estado === 'menu');
   }
 
@@ -63,7 +72,6 @@ export class Interface {
     em('voltou', () => som?.tocar('volta'));
     em('terminou', (r) => this.bandeirada(r));
     em('evento', (e) => som?.evento(e));
-    em('perdeu', () => this.ab.erro('A placa de vídeo reiniciou', 'Seu progresso tá salvo. Recarrega que volta.'));
     jogo.comandos.aoTrocar = (f) => painel.fonte(f);
     const acorda = () => { som?.ligar(); if (jogo.comandos.fonte === 'toque' && !this.pediuTela) { this.pediuTela = true; this.telaCheia(true); } };
     addEventListener('pointerup', acorda);

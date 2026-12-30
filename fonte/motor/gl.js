@@ -128,14 +128,16 @@ export const UNIDADES = { tSombra: 0, tAereo: 1, tCeu: 2, tDetalhe: 3, tCor: 4, 
 export async function compilarTudo(aoAndar) {
   const total = fila.length;
   const ext = recursos.compilaParalelo;
+  let t = performance.now();
   while (fila.length) {
     const p = fila[0];
-    if (ext && !gl.getProgramParameter(p.id, ext.COMPLETION_STATUS_KHR)) {
+    if (ext && performance.now() - t < 12000 && !gl.getProgramParameter(p.id, ext.COMPLETION_STATUS_KHR)) { // tem driver que nunca responde que acabou
       await new Promise((r) => setTimeout(r, 8));
       continue;
     }
     p.finalizar();
     fila.shift();
+    t = performance.now();
     aoAndar?.(1 - fila.length / total);
     await new Promise((r) => setTimeout(r));
   }

@@ -37,7 +37,7 @@ export function abertura() {
     andar(f, texto) { faixas.forEach((e, i) => e.classList.toggle('on', i < Math.round(f * 28))); if (texto) por(passo, texto); },
     abrir(texto) { raiz.classList.remove('vai'); ver(raiz, true); por(passo, texto ?? ''); por(dica, DICAS[Math.floor(Math.random() * DICAS.length)]); clearInterval(t); t = setInterval(() => por(dica, DICAS[Math.floor(Math.random() * DICAS.length)]), 6000); this.andar(0); },
     fechar() { clearInterval(t); raiz.classList.add('vai'); setTimeout(() => { if (raiz.classList.contains('vai')) ver(raiz, false); }, 520); },
-    erro(titulo, texto, acao) { clearInterval(t); raiz.classList.remove('vai'); ver(raiz, true); por(passo, titulo); por(dica, texto); raiz.querySelector('.faixa').replaceWith(botao('Tentar de novo', 'amarelo', acao ?? (() => location.reload()), 'volta')); },
+    erro(titulo, texto, acao) { clearInterval(t); raiz.classList.remove('vai'); ver(raiz, true); por(passo, titulo); por(dica, texto); raiz.querySelector('.faixa')?.replaceWith(botao('Tentar de novo', 'amarelo', acao ?? (() => location.reload()), 'volta')); },
   };
 }
 

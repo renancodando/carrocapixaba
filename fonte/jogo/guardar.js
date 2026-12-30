@@ -10,8 +10,9 @@ export function registrar(leve) {
 /** Código novo lendo arquivo velho é tela de erro pra sempre. Some com o que é de outra versão ANTES de pedir qualquer coisa. */
 export async function conferir() {
   if (!daPraGuardar()) return;
-  const velhos = (await caches.keys()).filter((n) => /^(mundo|guardado)-/.test(n) && !n.endsWith(`-${VERSAO.mundo}`));
-  await Promise.all(velhos.map((n) => caches.delete(n)));
+  // Safari às vezes esquece de responder o cache, e a abertura ficava esperando pra sempre
+  const nomes = await Promise.race([caches.keys(), new Promise((r) => setTimeout(r, 2500, []))]), velhos = nomes.filter((n) => /^(mundo|guardado)-/.test(n) && !n.endsWith(`-${VERSAO.mundo}`));
+  await Promise.race([Promise.all(velhos.map((n) => caches.delete(n))), new Promise((r) => setTimeout(r, 2500))]);
 }
 
 /** Zera tudo que tá guardado e diz se vale recarregar. Sem internet não mexe em nada: apagar aí era perder o jogo. */

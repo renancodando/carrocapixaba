@@ -31,6 +31,7 @@ import { CameraJogo } from './camera.js';
 import { Transito } from './transito.js';
 import { INICIO } from './lugares.js';
 import { novaProva } from './corrida.js';
+import { escolher, vivo, abriu } from './socorro.js';
 
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -51,7 +52,7 @@ export class Jogo {
   avisar(nome, dado) { for (const f of this.ouvintes[nome] ?? []) f(dado); }
 
   definirNivel(n) {
-    this.nomeNivel = n && n !== 'auto' ? n : sugerirNivel();
+    this.nomeNivel = escolher(n ?? 'auto', n && n !== 'auto' ? n : sugerirNivel());
     this.nivel = { ...NIVEIS[this.nomeNivel] };
     this.rend.obturador = this.progresso.ajustes.borrao === false ? 0 : 0.5;
     this.rend.configurar(this.nivel);
@@ -105,13 +106,13 @@ export class Jogo {
     if (this.frio) await (this.fogo = this.estrear(vale, andar).catch((e) => { console.warn('aquecer', e.message); this.esquentou(); }));
   }
 
-  esquentou() { this.frio = false; this.avisar('quente'); }
+  esquentou() { this.frio = false; abriu(); this.avisar('quente'); }
 
   async estrear(vale, andar = () => {}) {
     const { rend, mundo } = this, { cam } = rend, ja = this.boletim ? 0.4 : 0;
     let k = 0;
     // no menu espera a placa a cada passo, senão o dedo não responde. na viagem ninguém toca em nada: vai de quatro em quatro
-    const folga = () => (this.estado === 'menu' || ++k % 4 === 0 ? rend.alcancar() : espera(0));
+    const folga = () => (vivo(), this.estado === 'menu' || ++k % 4 === 0 ? rend.alcancar() : espera(0));
     this.acc = 0;
     if (this.boletim) {
       await this.boletim;

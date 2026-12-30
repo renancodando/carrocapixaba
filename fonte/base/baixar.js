@@ -1,5 +1,6 @@
 // Tudo que o jogo baixa passa aqui: começa antes da hora e, se o 4G piscar, insiste em vez de derrubar a abertura.
 const vindo = new Map();
+export const ultimaChegada = () => chegou;
 let chegou = 0; // última vez que QUALQUER coisa desceu
 
 /**
